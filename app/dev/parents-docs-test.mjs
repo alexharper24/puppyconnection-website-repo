@@ -188,7 +188,7 @@ async function portalChecks() {
   const pup = (await A.c.post('/api/puppies', { litter_id: litter, name: 'Pip', price: '1800', description: 'Pip is playful.' })).data.id;
   await raw(A.c, `/api/puppies/${pup}/photos`, JPG, 'image/jpeg');
   const pubDoc = await raw(A.c, `/api/puppies/${pup}/documents?kind=health&visibility=public&title=${encodeURIComponent('Vet check, week 8')}`, PDF, 'application/pdf');
-  const privDoc = await raw(A.c, `/api/puppies/${pup}/documents?kind=guarantee&visibility=private&title=${encodeURIComponent('Signed guarantee')}`, PDF, 'application/pdf');
+  const privDoc = await raw(A.c, `/api/puppies/${pup}/documents?kind=other&visibility=private&title=${encodeURIComponent('Signed guarantee')}`, PDF, 'application/pdf');
   const momDoc = await raw(A.c, `/api/parents/${mom}/documents?kind=health&visibility=public&title=${encodeURIComponent('OFA hips certificate')}`, JPG, 'image/jpeg');
   check('a breeder uploads a public and a private PDF for a puppy, and an image for the mom', pubDoc.status === 201 && privDoc.status === 201 && momDoc.status === 201,
     JSON.stringify([pubDoc.data, privDoc.data, momDoc.data]));

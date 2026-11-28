@@ -41,7 +41,12 @@ import { extractFromDocument, extractRefusal, nameDocument, tidyFileName } from 
 import { rotatePdf } from '../lib/pdfrotate.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
-import { serveParentPhoto, serveDocument, serveEmailPicture } from '../lib/media.js';
+import { serveParentPhoto, serveDocument, serveEmailPicture, serveGuarantee } from '../lib/media.js';
+import {
+  loadGuarantee, guaranteeView, storeGuarantee, guaranteeFile, visibilityOf, MAX_GUARANTEE_BYTES, SIGN_DAYS,
+  familyFields, createSigning, signingView, signingsFor, signingByToken, signingStatus, typedName, recordSignature, sentFile, signedCopy,
+  deleteSignings, longTime, NOT_THE_SELLER,
+} from '../lib/guarantees.js';
 import {
   personFor, kennelsFor, onKennel, checkMakeMain, acceptKennelStmts, credentialFor, kennelPeople, checkNewPerson, addPersonStmts, removePersonStmts, makeMainStmts, newAuthToken,
   spendAuthToken, peekAuthToken, sendInvitation, hashPassword, checkPassword, passwordProblem, useSecondFactor, failureState,
@@ -913,6 +918,8 @@ async function me(request, env) {
     breeds: await breederBreeds(env, breeder.id),
     logo_url: brandUrl('', breeder.id, 'logo', breeder.logo_key),
     kennel_url: brandUrl('', breeder.id, 'kennel', breeder.kennel_key),
+    // migrations/0105. The kennel's one health guarantee, which families sign from a puppy.
+    guarantee: await guaranteeState(env, breeder.id),
   };
   // Plan P3.4. The current listing terms, and whether this breeder has accepted that version.
   const terms = await currentTerms(env);
@@ -2039,7 +2046,7 @@ async function updateDocument(request, env, ctx, id) {
   const doc = await owned(env, 'document', id, breeder.id);
   const body = await readJson(request);
   const kind = body.kind == null ? doc.kind : String(body.kind);
-  if (!DOC_KINDS[kind]) throw bad('Choose what the document is: a health record, a health guarantee, a pedigree or other.');
+  if (!DOC_KINDS[kind]) throw bad('Choose what the document is: a health record, a pedigree or other.');
   const visibility = body.visibility == null ? doc.visibility : String(body.visibility);
   if (!['public', 'private'].includes(visibility)) throw bad('Choose whether families can see the document.');
   const title = body.title == null ? doc.title : (clean(body.title, 120) || DOC_KINDS[kind]);
@@ -2213,6 +2220,10 @@ async function listings(request, env) {
   const inact = await inactivitySettings(env);
   const docs = {};
   for (const d of await documentsFor(env, breeder.id)) if (d.puppy_id) (docs[d.puppy_id] ||= []).push(d);
+  // migrations/0105. The signing links sent for each puppy, newest first.
+  const signings = {};
+  for (const r of await signingsFor(env, breeder.id)) (signings[r.puppy_id] ||= []).push(signingView(r, SIGNING_BASE));
+  const guarantee = await guaranteeState(env, breeder.id);
   const parents = (await env.DB.prepare('SELECT id, name, sex, archived_at FROM parent_dogs WHERE breeder_id = ? ORDER BY name').bind(breeder.id).all()).results;
   const vids = {};
   for (const v of (await env.DB.prepare('SELECT id, puppy_id, stream_uid, status, duration_s FROM puppy_videos WHERE breeder_id = ? ORDER BY position, created_at').bind(breeder.id).all()).results) {
@@ -2222,6 +2233,7 @@ async function listings(request, env) {
     for (const p of l.puppies) {
       p.videos = vids[p.id] || [];
       p.documents = docs[p.id] || [];
+      p.signings = signings[p.id] || [];
       // Workplan A12. Where the puppy is in the photo schedule and by when it needs a new photo.
       p.schedule = scheduleFor(p, breeder, inact);
       p.photos = p.photos.map((ph) => ({ id: ph.id, url: photoUrl(ph), position: ph.position, quality: ph.quality, messages: reasonText(ph.quality_reasons), focus_x: ph.focus_x, focus_y: ph.focus_y, w: ph.width, h: ph.height }));
@@ -2242,7 +2254,7 @@ async function listings(request, env) {
   }
   return json({ litters, fee_cents: s.feeCents, listing_days: s.listingDays, warn_days: s.warnDays, min_photos: s.minPhotos,
     registries: s.registries, videos: { on: !!streamMode(env), max: s.maxVideos, max_seconds: s.videoMaxSeconds, max_bytes: MAX_UPLOAD_BYTES },
-    parents, doc_kinds: DOC_KINDS, max_doc_bytes: MAX_DOC_BYTES, max_docs: MAX_DOCS });
+    parents, doc_kinds: DOC_KINDS, max_doc_bytes: MAX_DOC_BYTES, max_docs: MAX_DOCS, guarantee, sign_days: SIGN_DAYS });
 }
 
 async function startCheckout(request, env) {
@@ -2529,9 +2541,242 @@ async function unsubscribe(request, env) {
   return html(page('Unsubscribed', `<h1>You are unsubscribed</h1><p>${esc(row.email)} will not get Puppy Connection emails any more. If that was a mistake, you can sign up again from the bottom of any page on the site.</p>`));
 }
 
+// ------------------------------------------------------------------ health guarantee (migrations/0105)
+// Alex, 2026-11-27, approved by the client 2026-11-28. One guarantee per kennel on its profile, and a
+// private signing link the breeder sends a family from the puppy they are buying (lib/guarantees.js).
+
+const GUARANTEE_FILE = '/api/profile/guarantee/file';
+const SIGNING_BASE = '/api/guarantee-signings';
+const MAX_WAITING_PER_PUPPY = 10;
+
+async function guaranteeState(env, breederId) {
+  return guaranteeView(await loadGuarantee(env, breederId), GUARANTEE_FILE);
+}
+
+/** Upload or replace the kennel's guarantee. Links already sent keep the copy they were sent with. */
+async function uploadGuarantee(request, env) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  requireDrafting(breeder);
+  if (Number(request.headers.get('content-length') || 0) > MAX_GUARANTEE_BYTES) throw bad('Your guarantee can be up to 10 MB. A scan at a lower resolution will fit.');
+  const url = new URL(request.url);
+  const raw = new Uint8Array(await request.arrayBuffer());
+  const g = await storeGuarantee(env, breeder.id, raw, { title: url.searchParams.get('title'), visibility: url.searchParams.get('visibility') });
+  const stmts = [g.stmt, auditStmt(env, ...who(breeder), g.old ? 'guarantee.replace' : 'guarantee.add', 'breeder', breeder.id, null,
+    { visibility: g.row.visibility, bytes: g.row.bytes, type: g.row.content_type })];
+  if ((g.row.visibility === 'public' || (g.old && g.old.visibility === 'public')) && await isPublicBreeder(env, breeder.id)) stmts.push(dirtyStmt(env));
+  await env.DB.batch(stmts);
+  if (g.oldKey) await env.FILES.delete(g.oldKey);
+  return json({ guarantee: await guaranteeState(env, breeder.id) }, 201);
+}
+
+/** Show the guarantee to families on the site or keep it private, or rename it. */
+async function updateGuarantee(request, env) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  requireDrafting(breeder);
+  const g = await loadGuarantee(env, breeder.id);
+  if (!g) throw notFound();
+  const body = await readJson(request);
+  const visibility = visibilityOf(body.visibility, g.visibility);
+  const title = body.title == null ? g.title : (clean(body.title, 120) || 'Health guarantee');
+  const stmts = [
+    env.DB.prepare('UPDATE breeder_guarantees SET visibility = ?, title = ?, updated_at = ? WHERE breeder_id = ?').bind(visibility, title, now(), breeder.id),
+    auditStmt(env, ...who(breeder), 'guarantee.update', 'breeder', breeder.id, { visibility: g.visibility, title: g.title }, { visibility, title }),
+  ];
+  if ((visibility === 'public' || g.visibility === 'public') && await isPublicBreeder(env, breeder.id)) stmts.push(dirtyStmt(env));
+  await env.DB.batch(stmts);
+  return json({ guarantee: await guaranteeState(env, breeder.id) });
+}
+
+/** Remove the guarantee from the profile. Signed guarantees and links already sent keep their copies. */
+async function removeGuarantee(request, env) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  requireDrafting(breeder);
+  const g = await loadGuarantee(env, breeder.id);
+  if (!g) throw notFound();
+  const stmts = [
+    env.DB.prepare('DELETE FROM breeder_guarantees WHERE breeder_id = ?').bind(breeder.id),
+    auditStmt(env, ...who(breeder), 'guarantee.remove', 'breeder', breeder.id, { title: g.title }, null),
+  ];
+  if (g.visibility === 'public' && await isPublicBreeder(env, breeder.id)) stmts.push(dirtyStmt(env));
+  await env.DB.batch(stmts);
+  await env.FILES.delete(g.r2_key);
+  return json({ guarantee: null });
+}
+
+async function ownGuaranteeFile(request, env) {
+  const { breeder } = await needSession(request, env);
+  const res = await guaranteeFile(env, await loadGuarantee(env, breeder.id));
+  if (!res) throw notFound();
+  return res;
+}
+
+/** The guarantee families see on the site, while it is marked for them and the kennel is public. */
+async function publicGuaranteeFile(request, env, ctx, breederId) {
+  const res = await serveGuarantee(env, breederId);
+  if (!res) throw notFound();
+  return res;
+}
+
+/** Send a family the signing link for one puppy. The link is shown once and never stored. */
+async function sendSigning(request, env, ctx, puppyId) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  requireDrafting(breeder);
+  const puppy = await owned(env, 'puppy', puppyId, breeder.id);
+  const guarantee = await loadGuarantee(env, breeder.id);
+  if (!guarantee) throw bad('Upload your health guarantee on your profile first.');
+  const body = await readJson(request);
+  const family = familyFields(body);
+  const waiting = await env.DB.prepare('SELECT COUNT(*) AS n FROM guarantee_signings WHERE puppy_id = ? AND signed_at IS NULL AND expires_at > ?').bind(puppy.id, now()).first();
+  if (waiting.n >= MAX_WAITING_PER_PUPPY) throw bad(`${puppy.name} already has ${MAX_WAITING_PER_PUPPY} links waiting. Cancel one first.`);
+  const s = await createSigning(env, { breeder, puppy, guarantee, family, sentBy: who(breeder)[1] });
+  // The audit log names the signing only, never the family.
+  await env.DB.batch([s.stmt, auditStmt(env, ...who(breeder), 'guarantee.send', 'puppy', puppy.id, null, { signing: s.row.id })]);
+  const link = `${env.PORTAL_ORIGIN || new URL(request.url).origin}/guarantee/${s.token}`;
+  let emailed = false;
+  if (body.send_email !== false) {
+    try {
+      await sendMail(env, family.email, 'guarantee_request', { business: s.row.business_name, puppy: puppy.name, name: family.name, link, days: SIGN_DAYS });
+      emailed = true;
+    } catch (e) {
+      console.error('guarantee_request', String(e.message || e).slice(0, 160));
+    }
+  }
+  return json({ signing: signingView(s.row, SIGNING_BASE), link, emailed }, 201);
+}
+
+/** Cancel a link that has not been signed. It is deleted at once, with its copy. */
+async function cancelSigning(request, env, ctx, id) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  requireDrafting(breeder);
+  const row = await owned(env, 'signing', id, breeder.id);
+  if (row.signed_at) throw bad('A signed guarantee stays on record and cannot be canceled.');
+  await deleteSignings(env, 'id = ? AND signed_at IS NULL', [id]);
+  await auditStmt(env, ...who(breeder), 'guarantee.cancel', 'puppy', row.puppy_id, { signing: id }, null).run();
+  return json({ ok: true });
+}
+
+async function breederSignedCopy(request, env, ctx, id) {
+  const { breeder } = await needSession(request, env);
+  const row = await owned(env, 'signing', id, breeder.id);
+  const res = await signedCopy(env, row, `${SIGNING_BASE}/${id}/file`);
+  if (!res) throw notFound();
+  return res;
+}
+
+async function breederSentFile(request, env, ctx, id) {
+  const { breeder } = await needSession(request, env);
+  const res = await sentFile(env, await owned(env, 'signing', id, breeder.id));
+  if (!res) throw notFound();
+  return res;
+}
+
+function signingGone() {
+  return html(page('Link not available', '<h1>This signing link is not available</h1><p>It may have run out, been canceled, or been copied only in part. Ask the breeder to send you a new one.</p>'), 404);
+}
+
+/** The family's page. Opening it changes nothing, because mail scanners open links first. */
+function signingPage(row, token, { error = '', name = '' } = {}) {
+  const base = `/guarantee/${encodeURIComponent(token)}`;
+  const pdf = row.content_type === 'application/pdf';
+  const doc = pdf
+    // A phone shows a framed PDF as an empty box, so there the button alone opens it.
+    ? `<style>@media (max-width:760px){.sg-frame{display:none}}</style>
+<p><a class="btn btn-ghost" href="${base}/document" target="_blank" rel="noopener">Open the guarantee (PDF)</a></p>
+<iframe class="sg-frame" src="${base}/document" title="${esc(row.business_name)}'s health guarantee" style="width:100%;height:70vh;border:1px solid #e2ddd1;border-radius:4px;background:#fff"></iframe>`
+    : `<p><a href="${base}/document" target="_blank" rel="noopener"><img src="${base}/document" alt="${esc(row.business_name)}'s health guarantee" style="display:block;max-width:100%;height:auto;border:1px solid #e2ddd1;border-radius:4px"></a></p>`;
+  if (row.signed_at) {
+    return page('Signed health guarantee', `<h1>Your health guarantee for ${esc(row.puppy_name)} is signed</h1>
+<p>${esc(row.signed_name)} signed ${esc(row.business_name)}'s health guarantee on ${esc(longTime(row.signed_at))}.</p>
+<p><a class="btn btn-primary" href="${base}/copy" target="_blank" rel="noopener">Save or print your signed copy</a></p>
+<p class="hint">The guarantee is between you and ${esc(row.business_name)}, so any question about it goes to them. ${esc(NOT_THE_SELLER)}</p>`, { wide: true });
+  }
+  return page('Health guarantee to sign', `<h1>Health guarantee for ${esc(row.puppy_name)}, from ${esc(row.business_name)}</h1>
+<p>${esc(row.business_name)} sent ${esc(row.family_name)} their health guarantee to read and sign.</p>
+${doc}
+<p class="hint">The guarantee is between you and ${esc(row.business_name)}. ${esc(NOT_THE_SELLER)}</p>
+<form method="post" action="${base}" novalidate style="margin-top:1.2rem">
+${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
+<div class="field"><label for="sg-name">Your full name</label><input id="sg-name" name="name" type="text" autocomplete="name" maxlength="120" required value="${esc(name)}"></div>
+<label class="check" for="sg-agree"><input type="checkbox" id="sg-agree" name="agree" value="1"> I have read this health guarantee and agree to it.</label>
+<div class="btn-row" style="margin-top:1rem"><button class="btn btn-primary" type="submit">Sign</button></div>
+</form>
+<p class="hint">The link works until ${esc(longTime(row.expires_at))}.</p>`, { wide: true });
+}
+
+async function liveSigning(env, token) {
+  const row = await signingByToken(env, token);
+  if (!row) return null;
+  return signingStatus(row) === 'expired' ? null : row;
+}
+
+async function signingView_(request, env, ctx, token) {
+  const row = await liveSigning(env, token);
+  return row ? html(signingPage(row, token)) : signingGone();
+}
+
+async function signGuarantee(request, env, ctx, token) {
+  requireSameOrigin(request);
+  await limit(env, `guarantee:${request.headers.get('cf-connecting-ip') || 'local'}`, 'Too many tries just now. Please wait a minute and try again.');
+  const row = await liveSigning(env, token);
+  if (!row) return signingGone();
+  if (row.signed_at) return html(signingPage(row, token));
+  const form = await request.formData().catch(() => null);
+  const typed = String(form?.get('name') || '');
+  let name;
+  try {
+    name = typedName(typed);
+    if (String(form?.get('agree') || '') !== '1') throw bad('Tick the box to agree to the guarantee.');
+  } catch (e) {
+    return html(signingPage(row, token, { error: e.message, name: typed }), 400);
+  }
+  const signed = await recordSignature(env, row, name);
+  if (!signed) return signingGone();
+  await auditStmt(env, 'system', 'signing link', 'guarantee.signed', 'puppy', row.puppy_id, null, { signing: row.id, copy: !!signed.signed_copy_key }).run();
+  const link = `${env.PORTAL_ORIGIN || new URL(request.url).origin}/guarantee/${token}/copy`;
+  const data = { business: row.business_name, puppy: row.puppy_name, signedName: name, signedAt: longTime(signed.signed_at), familyEmail: row.family_email, link };
+  const breeder = await loadBreeder(env, row.breeder_id);
+  for (const [to, template] of [[row.family_email, 'guarantee_signed_family'], [breeder && breeder.email, 'guarantee_signed_breeder']]) {
+    if (!to) continue;
+    try { await sendMail(env, to, template, data); } catch (e) { console.error(template, String(e.message || e).slice(0, 160)); }
+  }
+  return html(signingPage(signed, token));
+}
+
+async function familyDocument(request, env, ctx, token) {
+  const row = await liveSigning(env, token);
+  const res = row && await sentFile(env, row);
+  if (!res) throw notFound();
+  return res;
+}
+
+async function familyCopy(request, env, ctx, token) {
+  const row = await liveSigning(env, token);
+  const res = row && await signedCopy(env, row, `/guarantee/${encodeURIComponent(token)}/document`);
+  if (!res) throw notFound();
+  return res;
+}
+
 // ------------------------------------------------------------------ router
 
 const ROUTES = [
+  ['POST', /^\/api\/profile\/guarantee$/, uploadGuarantee],
+  ['PUT', /^\/api\/profile\/guarantee$/, updateGuarantee],
+  ['DELETE', /^\/api\/profile\/guarantee$/, removeGuarantee],
+  ['GET', /^\/api\/profile\/guarantee\/file$/, ownGuaranteeFile],
+  ['POST', /^\/api\/puppies\/([\w-]+)\/guarantee-signings$/, sendSigning],
+  ['POST', /^\/api\/guarantee-signings\/([\w-]+)\/cancel$/, cancelSigning],
+  ['GET', /^\/api\/guarantee-signings\/([\w-]+)\/copy$/, breederSignedCopy],
+  ['GET', /^\/api\/guarantee-signings\/([\w-]+)\/file$/, breederSentFile],
+  ['GET', /^\/guarantee\/([\w-]+)$/, signingView_],
+  ['POST', /^\/guarantee\/([\w-]+)$/, signGuarantee],
+  ['GET', /^\/guarantee\/([\w-]+)\/document$/, familyDocument],
+  ['GET', /^\/guarantee\/([\w-]+)\/copy$/, familyCopy],
+  ['GET', /^\/media\/guarantee\/([\w-]+)$/, publicGuaranteeFile],
   // Launch workplan A26. Emailed sign-in codes and links are off, and these answer so.
   ['POST', /^\/auth\/start$/, emailSigninGone],
   ['POST', /^\/auth\/code$/, emailSigninGone],

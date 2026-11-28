@@ -233,10 +233,10 @@
       b.textContent = 'Choose a document'; b.disabled = false;
     }
     function docsSection(word, docs) {
-      return '<section class="docs"><h3>Documents</h3><p class="hint">Health records, health guarantees and pedigrees, as a PDF or a photo of the page, up to 10 MB each. ' +
+      return '<section class="docs"><h3>Documents</h3><p class="hint">Health records and pedigrees, as a PDF or a photo of the page, up to 10 MB each. ' +
         'Choose for each one whether families can see it on ' + word + ', or keep it for Puppy Connection staff only.</p>' +
         (docs || '<p class="muted small" data-nodocs>No documents yet.</p>') +
-        '<div class="grid-2">' + field('What it is', select('kind', ['Health record', 'Health guarantee', 'Pedigree', 'Other document'], 'Health record')) +
+        '<div class="grid-2">' + field('What it is', select('kind', ['Health record', 'Pedigree', 'Other document'], 'Health record')) +
         field('Name', text('dtitle'), 'Optional. The file name is used otherwise.') + '</div>' +
         '<fieldset class="doc-vis"><legend>Who can see it</legend><label class="check"><input type="radio" name="vis-' + word.length + '"><span>Families, on the site</span></label>' +
         '<label class="check"><input type="radio" name="vis-' + word.length + '" checked><span>Puppy Connection staff only</span></label></fieldset>' +

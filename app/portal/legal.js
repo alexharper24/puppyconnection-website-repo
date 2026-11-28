@@ -39,8 +39,8 @@ const CONTACT = `<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>`;
 export function privacyPage() {
   return `<div class="legal">
 <h1>Privacy policy</h1>
-<p class="small muted">Confirmed by Puppy Connection on October 25, 2026.</p>
-<p>Puppy Connection is a listing service for family breeders. Breeders list their puppies with us, and families find them and contact the breeder directly. This page explains what we keep about breeders, about people on our email list and about visitors to the site, what shows publicly, who helps us run the service and how long we keep each thing.</p>
+<p class="small muted">Updated by Puppy Connection on November 28, 2026.</p>
+<p>Puppy Connection is a listing service for family breeders. Breeders list their puppies with us, and families find them and contact the breeder directly. This page explains what we keep about breeders, about people on our email list, about families who sign a breeder's health guarantee and about visitors to the site, what shows publicly, who helps us run the service and how long we keep each thing.</p>
 
 <h2>Visitors to the site</h2>
 <p>You can browse every breed, breeder and puppy without an account, and the site asks you for nothing. It uses no advertising tools.</p>
@@ -52,6 +52,11 @@ export function privacyPage() {
 <h2>Reporting a listing</h2>
 <p>Every puppy and breeder page has a link to report the listing to Puppy Connection, for example if the details look wrong or you are worried about the animals. We keep the reason you choose, what you write and the listing it is about. Your email address is optional, and we keep it only if you give it so we can reply. We keep a report for 2 years from when it was made, and then delete it.</p>
 <p>A report is emailed to Puppy Connection's owner and listed in our own tools. It is not shown on the site, and staff who help run Puppy Connection cannot see reports. The form uses Cloudflare's Turnstile check to keep out automated reports, and we look at the internet address a report came from to stop repeated reports. We do not save it.</p>
+
+<h2>Signing a breeder's health guarantee</h2>
+<p>Some breeders offer a written health guarantee with their puppies. When you agree to buy a puppy, its breeder can use the portal to send you a private link to sign their guarantee. The guarantee is the breeder's own document and an agreement between you and the breeder. Puppy Connection does not write it and is not part of it.</p>
+<p>When the breeder sends the link, we keep your name and email address as the breeder entered them, and a copy of the breeder's guarantee as it was then. When you sign, we keep the name you type and the date and time you signed. We email you and the breeder a copy with those details. We do not keep anything else about you, such as the internet address you signed from.</p>
+<p>Your signed guarantee can be seen by the breeder and the people on their account, and by Puppy Connection's owner and staff, who may look at it if you or the breeder ask for help. It is never shown on the site.</p>
 
 <h2>Our email list</h2>
 <p>If you join our email list, we keep your email address, the name you give if you give one, the date you joined and how you joined. You may be on the list because you signed up on this site, or because you signed up on the earlier Puppy Connection website and your address was carried over when the site moved.</p>
@@ -102,13 +107,14 @@ export function privacyPage() {
 <li><b>Cloudflare</b> hosts the site, the portal, the database, the photos and documents, and the puppy videos. Its AI service runs the photo check, and its Turnstile check on the sign-up and report forms helps keep out automated use.</li>
 <li><b>Stripe</b> takes listing payments.</li>
 <li><b>Google</b> handles sign-in for breeders who choose to sign in with Google, and Google Analytics counts visits to the site.</li>
-<li><b>Resend</b> sends account confirmations, password links, invitations, account notices and our emails to the list.</li>
+<li><b>Resend</b> sends account confirmations, password links, invitations, account notices, signing links for health guarantees and the signed copies, and our emails to the list.</li>
 </ul>
 <p>We do not sell your information, and we do not share it with anyone else except where the law requires it.</p>
 
 <h2>How long we keep things</h2>
 <ul>
 <li>Your account, profile, listings, photos, videos, saved moms and dads, and documents are kept while your account is open, and removed when it closes, as the next section explains.</li>
+<li>A signed health guarantee, with the name and email of the person who signed it, is kept while the breeder's account is open and removed when it closes. A signing link that is not used stops working after 30 days and is deleted then.</li>
 <li>The activity record is kept for 2 years, and then each entry is deleted.</li>
 <li>Payment records are kept for 7 years, and then they are deleted.</li>
 <li>Listing reports, and Puppy Connection's own notes about a breeder, are kept for 2 years from when each was written, and then deleted.</li>
@@ -120,7 +126,7 @@ export function privacyPage() {
 
 <h2>Closing your account</h2>
 <p>To close your account, use Ask to close my account on the Account screen of the portal, or write to ${CONTACT} from your sign-in email address. We confirm with you first, and then mark your account closed.</p>
-<p>Within 30 days of your account being closed, we remove your profile, photos, videos, documents, listings, saved moms and dads, the people on your account, the reference you named and every sign-in session, including the stored files. Your breeder page and puppies leave the public site when it next updates. Your payment records and the activity record are kept for the periods above, together with your sign-in email address, which they belong to. Listing reports about your listings and Puppy Connection's notes about your account are kept for their 2 years too.</p>
+<p>Within 30 days of your account being closed, we remove your profile, photos, videos, documents, signed health guarantees, listings, saved moms and dads, the people on your account, the reference you named and every sign-in session, including the stored files. Your breeder page and puppies leave the public site when it next updates. Your payment records and the activity record are kept for the periods above, together with your sign-in email address, which they belong to. Listing reports about your listings and Puppy Connection's notes about your account are kept for their 2 years too.</p>
 
 <h2>Children</h2>
 <p>Puppy Connection is meant for adults buying or selling puppies. A breeder account is for people 18 or older, and we do not knowingly collect information from anyone under 18.</p>

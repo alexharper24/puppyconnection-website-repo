@@ -24,6 +24,7 @@ import {
 } from '../lib/accounts.js';
 import { checkLitterParents, parentsFor, documentsFor, storeParentPhoto, storeParentCard } from '../lib/parents.js';
 import { serveParentPhoto, serveDocument } from '../lib/media.js';
+import { loadGuarantee, guaranteeView, guaranteeFile, signingsFor, signingView, signedCopy, sentFile } from '../lib/guarantees.js';
 import { buildExport } from '../lib/export.js';
 import { runJob, JOBS } from '../lib/jobs.js';
 import { KEEP } from '../lib/retention.js';
@@ -169,7 +170,11 @@ async function breederDetail(req, env, ctx, id) {
   const addedRow = await env.DB.prepare("SELECT actor, at FROM audit_log WHERE action = 'breeder.add' AND entity = 'breeder' AND entity_id = ? ORDER BY id LIMIT 1").bind(id).first();
   const added = addedRow ? { by: addedRow.actor, at: addedRow.at,
     runs: (await env.DB.prepare("SELECT COUNT(*) AS n FROM breeders WHERE email = ? AND status = 'approved' AND id != ?").bind(addedRow.actor, id).first()).n } : null;
-  return json({ breeder: b, litters, added, parents, checkouts, audit, extras, members, people, access, portal: !!env.PORTAL_ORIGIN, reference, close_request: closeRequest || null,
+  // migrations/0105. The kennel's health guarantee and every signing link sent, which operators can
+  // print to give the breeder a paper copy (the client, 2026-11-28).
+  const guarantee = guaranteeView(await loadGuarantee(env, id), `/guarantees/${id}/file`);
+  const signings = (await signingsFor(env, id)).map((r) => signingView(r, '/guarantee-signings'));
+  return json({ breeder: b, litters, added, parents, checkouts, audit, extras, members, people, access, portal: !!env.PORTAL_ORIGIN, reference, close_request: closeRequest || null, guarantee, signings,
     closed: closed ? { ...closed, remove_after: new Date(Date.parse(closed.resolved_at) + KEEP.closeDays * 86400000).toISOString().slice(0, 19) + 'Z' } : null, notes: await notesFor(env, id),
     terms: { current: terms.version, accepted: b.terms_version || null }, breeds, registries: (await settings(env)).registries });
 }
@@ -1806,6 +1811,33 @@ async function adminOrderPhotos(req, env, ctx, puppyId, who) {
   return json({ ok: true });
 }
 
+// ------------------------------------------------------------------ health guarantees (migrations/0105)
+// Owners and staff open a kennel's guarantee and print a signed copy for the breeder.
+
+async function guaranteeAdmin(req, env, ctx, breederId) {
+  const res = await guaranteeFile(env, await loadGuarantee(env, breederId));
+  if (!res) throw notFound();
+  return res;
+}
+
+async function signingRow(env, id) {
+  const row = await env.DB.prepare('SELECT * FROM guarantee_signings WHERE id = ?').bind(id).first();
+  if (!row) throw notFound();
+  return row;
+}
+
+async function signedCopyAdmin(req, env, ctx, id) {
+  const res = await signedCopy(env, await signingRow(env, id), `/guarantee-signings/${id}/file`);
+  if (!res) throw notFound();
+  return res;
+}
+
+async function sentFileAdmin(req, env, ctx, id) {
+  const res = await sentFile(env, await signingRow(env, id));
+  if (!res) throw notFound();
+  return res;
+}
+
 // ------------------------------------------------------------------ staff
 // Owners can do everything. Staff manage listings for breeders and nothing more (the draft
 // Amber marks up, hs-proposals/puppyconnection/staff-permissions.html). This is an allow list,
@@ -1819,6 +1851,8 @@ const STAFF_ALLOWED = [
   ['POST', /^\/api\/breeders$/],
   ['POST', /^\/api\/breeders\/[\w-]+\/manage$/],
   ['GET', /^\/(media|brand)\//],
+  // migrations/0105. Staff print signed guarantees for breeders.
+  ['GET', /^\/(guarantees|guarantee-signings)\//],
   ['GET', /^\/dev\/mail$/],
   ['GET', /^\/api\/puppies\/[\w-]+\/photos$/],
   ['POST', /^\/api\/breeders\/[\w-]+\/notes$/],
@@ -1962,6 +1996,9 @@ const ROUTES = [
   ['GET', /^\/media\/parent\/([\w-]+)$/, (r, e, c, id) => parentPhotoAdmin(r, e, id, false)],
   ['GET', /^\/media\/parent\/([\w-]+)\/card$/, (r, e, c, id) => parentPhotoAdmin(r, e, id, true)],
   ['GET', /^\/media\/doc\/([\w-]+)$/, documentAdmin],
+  ['GET', /^\/guarantees\/([\w-]+)\/file$/, guaranteeAdmin],
+  ['GET', /^\/guarantee-signings\/([\w-]+)\/copy$/, signedCopyAdmin],
+  ['GET', /^\/guarantee-signings\/([\w-]+)\/file$/, sentFileAdmin],
   ['GET', /^\/media\/([\w-]+)$/, media],
   ['GET', /^\/media\/([\w-]+)\/card$/, (r, e, c, id, who) => media(r, e, c, id, true)],
 ];

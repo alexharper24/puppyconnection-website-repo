@@ -73,6 +73,10 @@ export const TEMPLATE_HTML = {
   photo_hold: { opener: 'Hi, we need a little help with your puppy photos.', button: 'Add a photo' },
   photo_sent_back: { opener: 'Hi, we need a little help with one of your photos.', button: 'Open the breeder portal' },
   listing_report: { staff: true, button: 'Open the report' },
+  // Health guarantees (migrations/0105). The first two go to the family buying the puppy.
+  guarantee_request: { opener: 'Hi, a breeder has sent you a health guarantee to sign.', button: 'Read and sign the guarantee' },
+  guarantee_signed_family: { opener: 'Hi, and thank you for signing.', button: 'Open your signed copy' },
+  guarantee_signed_breeder: { opener: 'Hi, a family has signed your health guarantee.', button: 'Open the signed copy' },
   ops_alert: { staff: true },
 };
 

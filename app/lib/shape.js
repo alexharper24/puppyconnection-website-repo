@@ -20,7 +20,7 @@
 import { brandUrl } from './store.js';
 import { videoUrls } from './stream.js';
 import { gonePuppies } from './inactivity.js';
-import { testLabels, DOC_KINDS, docVersion } from './parents.js';
+import { testLabels, DOC_LABELS, docVersion } from './parents.js';
 import { breedList } from './healthtests.js';
 
 export const DATA_FILES = ['data/breeds.json', 'data/breeders.json', 'data/litters.json', 'data/puppies.json'];
@@ -86,8 +86,15 @@ export async function exportSite(env) {
   const docs = { puppy: {}, parent: {} };
   // The v= changes when the breeder turns the file (Alex, 2026-11-01), so a family's browser fetches it fresh.
   for (const d of (await db.prepare('SELECT id, puppy_id, parent_id, kind, title, content_type, r2_key FROM public_documents ORDER BY id').all()).results) {
-    const one = { title: d.title, kind: DOC_KINDS[d.kind] || d.kind, src: `media/doc/${d.id}?v=${docVersion(d.r2_key)}`, pdf: d.content_type === 'application/pdf' };
+    const one = { title: d.title, kind: DOC_LABELS[d.kind] || d.kind, src: `media/doc/${d.id}?v=${docVersion(d.r2_key)}`, pdf: d.content_type === 'application/pdf' };
     if (d.puppy_id) (docs.puppy[d.puppy_id] ||= []).push(one); else (docs.parent[d.parent_id] ||= []).push(one);
+  }
+  // migrations/0105. A kennel's health guarantee, only when marked for families (public_guarantees),
+  // named media/guarantee/<breeder id> with a v= that changes when the file is replaced. A kennel
+  // with none carries no key, so the file is unchanged until a breeder adds one.
+  const guarantees = {};
+  for (const g of (await db.prepare('SELECT breeder_id, content_type, r2_key FROM public_guarantees').all()).results) {
+    guarantees[g.breeder_id] = { src: `media/guarantee/${g.breeder_id}?v=${String(g.r2_key).split('/').pop().split('.')[0].slice(-10).toLowerCase()}`, pdf: g.content_type === 'application/pdf' };
   }
   const breedName = Object.fromEntries([...breedList().map((b) => [b.slug, b.name]), ...breeds.map((b) => [b.slug, b.name])]);
   const parents = {};
@@ -110,6 +117,7 @@ export async function exportSite(env) {
       slug: b.slug, name: b.business_name, city: b.city, state: b.state, phone: b.public_phone, email: b.public_email,
       website: b.website_url, facebook: b.facebook_url, about: paras(b.description),
       logo: brandPath(b.breeder_id, 'logo', b.logo_key), kennel_photo: brandPath(b.breeder_id, 'kennel', b.kennel_key), breeds: raised[b.breeder_id] || [],
+      ...(guarantees[b.breeder_id] ? { guarantee: guarantees[b.breeder_id] } : {}),
     }))),
     'data/litters.json': text(litters.map((l) => ({
       id: l.id, breeder: breederSlug[l.breeder_id], breed: breedSlug[l.breed_id], born_on: l.born_on, ready_on: l.ready_on,

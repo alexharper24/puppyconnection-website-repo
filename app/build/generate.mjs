@@ -1088,7 +1088,8 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
     const videoSrc = (v) => `${v.iframe}?autoplay=true${v.poster ? `&poster=${encodeURIComponent(v.poster)}` : ''}`;
     // Workplan A19 and A20. Both saved parents, and the documents the breeder chose to show families.
     const parents = [['Mother', p.l.mom, p.l.mom_weight_lb], ['Father', p.l.dad, p.l.dad_weight_lb]].filter((x) => x[1]);
-    const docs = p.documents || [];
+    // migrations/0105. The kennel's health guarantee, when the breeder shows it to families, comes first.
+    const docs = [...(b && b.guarantee ? [{ title: `${b.name} health guarantee`, kind: 'Health guarantee', src: b.guarantee.src, pdf: b.guarantee.pdf }] : []), ...(p.documents || [])];
     // The buttons under the price (Alex, 2026-10-11): the puppy's own page on the breeder's site
     // when there is one, otherwise their listings page, and a jump to the contact details.
     const outLabel = ownPage(p) ? `See ${p.name} on the breeder's website` : "See the breeder's available puppies";
@@ -1445,6 +1446,7 @@ ${withGuides.map((b) => {
       <div class="breeder-box">
         <p class="eyebrow">Connect with this breeder</p>
         ${contact ? `<ul class="contact-list">${contact}</ul>` : '<p class="disclaimer">Contact details for this breeder are being confirmed.</p>'}
+        ${b.guarantee ? `<p style="margin:.9rem 0 0"><a href="${esc(b.guarantee.src)}" target="_blank" rel="noopener">Read their health guarantee</a>${b.guarantee.pdf ? ' <span class="doc-kind">PDF</span>' : ''}</p>` : ''}
         <p class="disclaimer">Puppy Connection is not part of the sale.</p>
         <p class="small" style="margin:.6rem 0 0"><a href="${esc(`${portal}/report?breeder=${encodeURIComponent(b.slug)}`)}" rel="nofollow">Report this breeder</a></p>
       </div>

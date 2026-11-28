@@ -205,7 +205,9 @@ function matchOption(v, options) {
 }
 
 const sex = (v) => (v === 'female' || v === 'male' ? v : null);
-const KINDS = { health: 'health', guarantee: 'guarantee', pedigree: 'pedigree', registration: 'other', other: 'other' };
+// A guarantee read from a puppy's or parent's document is kept as Other, because the guarantee belongs on the
+// kennel's profile (migrations/0105).
+const KINDS = { health: 'health', guarantee: 'other', pedigree: 'pedigree', registration: 'other', other: 'other' };
 
 /**
  * The parent form's fields from the model's answer. ctx: { registries, breeds }. Fields the form
@@ -340,7 +342,8 @@ export async function nameDocument(env, bytes, type, name = 'document') {
     const o = readJson(out && out.response);
     const kind = o && ['health', 'guarantee', 'pedigree', 'other'].includes(o.doc_kind) ? o.doc_kind : null;
     const title = o && line(o.title, 80);
-    return kind ? { kind, title: title || null } : null;
+    // A guarantee is kept as Other on a puppy or parent, since the kennel's guarantee lives on its profile (migrations/0105).
+    return kind ? { kind: kind === 'guarantee' ? 'other' : kind, title: title || null } : null;
   } catch {
     return null;
   }

@@ -13,7 +13,11 @@ import { TESTS, breedList, testsFor } from './healthtests.js';
 import { checkParentPhoto, photoCheckMode } from './photocheck.js';
 import { findFocus } from './focus.js';
 
-export const DOC_KINDS = { health: 'Health record', guarantee: 'Health guarantee', pedigree: 'Pedigree', other: 'Other document' };
+// The kinds a breeder can pick for a puppy's or parent's document. The health guarantee moved to the
+// kennel's profile (migrations/0105, Alex 2026-11-27), so it is no longer one of them, and DOC_LABELS
+// still names it for any document stored before.
+export const DOC_KINDS = { health: 'Health record', pedigree: 'Pedigree', other: 'Other document' };
+export const DOC_LABELS = { ...DOC_KINDS, guarantee: 'Health guarantee' };
 // 10 MB covers a scanned multi-page health record or pedigree at a readable resolution, and stays
 // well inside a Worker's request size.
 export const MAX_DOC_BYTES = 10 * 1024 * 1024;
@@ -99,7 +103,7 @@ export async function documentsFor(env, breederId) {
   ).bind(breederId).all();
   // url is the public address, for a public document. file is the breeder's own copy of either
   // kind, for the preview and Rotate (Alex, 2026-11-01). Both carry v, which changes with the file.
-  return results.map(({ r2_key: key, ...d }) => ({ ...d, kind_label: DOC_KINDS[d.kind] || d.kind,
+  return results.map(({ r2_key: key, ...d }) => ({ ...d, kind_label: DOC_LABELS[d.kind] || d.kind,
     url: `/media/doc/${d.id}?v=${docVersion(key)}`, file: `/api/documents/${d.id}/file?v=${docVersion(key)}` }));
 }
 
@@ -175,7 +179,7 @@ export const PARENT_PHOTO_CLEAR = 'photo_key = NULL, photo_width = NULL, photo_h
 /** A document's metadata from the upload's query string. */
 export function docFields(params, fallbackTitle) {
   const kind = String(params.get('kind') || '');
-  if (!DOC_KINDS[kind]) throw bad('Choose what the document is: a health record, a health guarantee, a pedigree or other.');
+  if (!DOC_KINDS[kind]) throw bad('Choose what the document is: a health record, a pedigree or other.');
   const visibility = String(params.get('visibility') || '');
   if (!['public', 'private'].includes(visibility)) throw bad('Choose whether families can see the document.');
   const title = clean(params.get('title'), 120) || clean(fallbackTitle, 120) || DOC_KINDS[kind];

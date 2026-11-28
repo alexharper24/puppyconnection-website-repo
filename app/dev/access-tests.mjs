@@ -79,6 +79,9 @@ async function main() {
   await C.c.req('POST', '/api/profile/kennel', JPG, { headers: { 'content-type': 'image/jpeg' } });
   // A second person on B's kennel (migrations/0010), for the removeMember attack.
   const bMember = (await B.c.post('/api/account/members', { email: `member-${Date.now().toString(36)}@breeders.test` })).data.members[0].id;
+  // migrations/0105. B's guarantee and a signing link sent for B's draft, not emailed.
+  await B.c.req('POST', '/api/profile/guarantee?visibility=private', new TextEncoder().encode('%PDF-1.4 %%EOF'), { headers: { 'content-type': 'application/pdf' } });
+  const bSigning = (await B.c.post(`/api/puppies/${B.draft}/guarantee-signings`, { family_name: 'B family', family_email: 'b-family@families.test', send_email: false })).data.signing.id;
 
   // The routes a breeder can reach with an id, taken from the portal router itself.
   const router = fs.readFileSync(path.join(APP, 'portal/worker.js'), 'utf8');
@@ -94,6 +97,9 @@ async function main() {
     deletePhoto: ['DELETE', `/api/photos/${B.draftPhoto}`, null],
     uploadCard: ['POST', `/api/photos/${B.draftPhoto}/card`, JPG],
     checkMyPhoto: ['POST', `/api/photos/${B.draftPhoto}/check`, {}],
+    // Use this photo anyway, on B's photo (missing from this list before 2026-11-28). Only an operator's
+    // Manage as session may use it, so a breeder is refused with 403 before any photo is read.
+    useMyPhoto: ['POST', `/api/photos/${B.draftPhoto}/use`, {}, 403],
     setPhotoFocus: ['PUT', `/api/photos/${B.draftPhoto}/focus`, { fx: 0.1, fy: 0.1 }],
     // Plan P2.4 and P2.3. A batch into B's litter, a copy of B's puppy, marking it placed, and
     // C's logo and kennel photo, which stay private while C is pending.
@@ -126,6 +132,16 @@ async function main() {
     // Alex, 2026-11-01. The breeder's own copy of a document, and Rotate left or right.
     ownDocumentFile: ['GET', `/api/documents/${B.doc}/file`, null],
     rotateDocument: ['POST', `/api/documents/${B.doc}/rotate?turn=90`, {}],
+    // migrations/0105. A link for B's puppy, and B's signing canceled or opened. The family's own
+    // routes take the link's token, never the signing's id, so the id opens nothing.
+    sendSigning: ['POST', `/api/puppies/${B.draft}/guarantee-signings`, { family_name: 'hijack', family_email: 'hijack@families.test' }],
+    cancelSigning: ['POST', `/api/guarantee-signings/${bSigning}/cancel`, {}],
+    breederSignedCopy: ['GET', `/api/guarantee-signings/${bSigning}/copy`, null],
+    breederSentFile: ['GET', `/api/guarantee-signings/${bSigning}/file`, null],
+    signingView_: ['GET', `/guarantee/${bSigning}`, null],
+    signGuarantee: ['POST', `/guarantee/${bSigning}`, {}],
+    familyDocument: ['GET', `/guarantee/${bSigning}/document`, null],
+    familyCopy: ['GET', `/guarantee/${bSigning}/copy`, null],
   };
   const covered = idRoutes.every((m) => attacks[m[3]]);
   check(0, `every id route in the portal router is attacked (${idRoutes.map((m) => m[3]).join(', ')})`, covered,
@@ -143,10 +159,11 @@ async function main() {
   check(1, "A cannot cancel B's checkout", cancel.status === 303 && bCo.status === 'paid');
 
   // 2. A cannot update or delete B's records (every id route)
-  for (const [name, [method, url, body]] of Object.entries(attacks)) {
+  // An attack may name the status it expects instead of 404, for a route a breeder's own session is refused outright.
+  for (const [name, [method, url, body, want = 404]] of Object.entries(attacks)) {
     const headers = body instanceof Uint8Array ? { 'content-type': 'image/jpeg' } : undefined;
     const r = await A.c.req(method, url, body, { headers });
-    check(2, `A → ${name} on B's record answers 404`, r.status === 404, `got ${r.status} ${JSON.stringify(r.data).slice(0, 120)}`);
+    check(2, `A → ${name} on B's record answers ${want}`, r.status === want, `got ${r.status} ${JSON.stringify(r.data).slice(0, 120)}`);
   }
   const bDetail = (await admin.get(`/api/breeders/${B.id}`)).data;
   const bDraft = bDetail.litters.flatMap((l) => l.puppies).find((p) => p.id === B.draft);
@@ -163,6 +180,7 @@ async function main() {
   check(2, "A cannot move A's own puppy into B's litter", (await A.c.post(`/api/puppies/${A.draft}/move`, { litter_id: B.litter })).status === 404);
   check(2, "B's puppies are all still in B's one litter", (await admin.get(`/api/breeders/${B.id}`)).data.litters.length === 1);
   check(2, "A cannot pick B's mom on A's own litter", (await A.c.put(`/api/litters/${A.litter}`, { breed_id: 'breed-havanese', mom_id: B.parent, version: 1 })).status === 404);
+  check(2, "B's signing link is still there after the attacks", (await admin.get(`/api/breeders/${B.id}`)).data.signings.some((s) => s.id === bSigning && s.status === 'waiting'));
   check(2, "C's own logo is there, so the 404s above were the ownership rule", (await C.c.get(`/brand/${C.id}/logo`)).status === 200);
 
   // The profile extras, counts and account routes take no id at all, so a breeder can only

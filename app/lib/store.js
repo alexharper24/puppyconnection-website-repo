@@ -18,6 +18,7 @@ const TABLES = {
   video: 'puppy_videos',
   parent: 'parent_dogs',
   document: 'documents',
+  signing: 'guarantee_signings',
 };
 
 export async function owned(env, kind, id, breederId) {

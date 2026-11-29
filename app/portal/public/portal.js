@@ -210,7 +210,7 @@
     if (window.PCWalkthrough) return Promise.resolve();
     return new Promise(function (ok, fail) {
       var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/walkthrough.css?v=2'; document.head.appendChild(l);
-      var sc = document.createElement('script'); sc.src = '/walkthrough.js?v=3'; sc.onload = ok; sc.onerror = fail; document.head.appendChild(sc);
+      var sc = document.createElement('script'); sc.src = '/walkthrough.js?v=4'; sc.onload = ok; sc.onerror = fail; document.head.appendChild(sc);
     });
   }
   function openTour(first) {
@@ -779,7 +779,7 @@
       f('contact_name', 'Contact name', 'text', 'Private, for Puppy Connection only.') +
       '<div class="field"><label for="f-description">About your kennel</label><textarea id="f-description" name="description"' + dis + '>' + esc(p.description || '') + '</textarea><div class="hint">A few short paragraphs. Leave a blank line between them.</div></div>' +
       (editable ? '<button class="btn btn-primary" type="submit">Save profile</button>' : '') + '</form>' +
-      '<div id="extras-slot"></div>';
+      '<div id="extras-slot"></div><div id="guarantee-slot"></div>';
     if (me.status === 'pending' && !me.profile_submitted_at) {
       html += '<form id="submit" class="card" novalidate><h2>Submit for approval</h2>' + referenceFieldsHtml(me) +
         // Plan P3.4. The current terms, as published on the admin's Terms screen.
@@ -796,6 +796,7 @@
     }
     shell(html, true);
     loadBreeds().then(function () { extras(editable); });
+    guaranteeCard(editable);
     var pf = $('#profile');
     if (editable) pf.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -875,6 +876,123 @@
         api('DELETE', '/api/profile/' + kind).then(function () { return done(kind === 'logo' ? 'Logo removed' : 'Kennel photo removed'); })
           .catch(function (e2) { err.hidden = false; err.textContent = e2.message; });
       });
+    });
+  }
+
+  /* migrations/0105 (Alex, 2026-11-27). The kennel's one health guarantee, the breeder's own document,
+     which covers every puppy. Families sign it from a link the breeder sends from a puppy. */
+  function guaranteeCard(editable) {
+    var slot = $('#guarantee-slot');
+    if (!slot) return;
+    var g = state.me.extras && state.me.extras.guarantee;
+    var pub = !!(g && g.visibility === 'public');
+    slot.innerHTML = '<section class="card" id="guarantee"><h2>Your health guarantee</h2>' +
+      '<p class="muted small">Upload your own health guarantee once, as a PDF or a photo of the page. It covers every puppy you list. When a family agrees to buy a puppy, open that puppy and send them a link to sign it.</p>' +
+      (g ? '<p><a href="' + esc(g.file) + '" target="_blank" rel="noopener">' + esc(g.title) + '</a> <span class="muted small">' + (g.pdf ? 'PDF' : 'image') + ', updated ' + esc(day(g.updated_at)) + '</span></p>'
+        : '<p class="muted small">No guarantee yet.</p>') +
+      (editable
+        ? '<fieldset class="field doc-vis"><legend>Who can read it before they buy</legend>' +
+          '<label class="check"><input type="radio" name="g-vis" value="public"' + (pub ? ' checked' : '') + '><span>Families, on your breeder page and puppy pages</span></label>' +
+          '<label class="check"><input type="radio" name="g-vis" value="private"' + (pub ? '' : ' checked') + '><span>Only the families you send it to, and Puppy Connection staff</span></label></fieldset>' +
+          '<div class="btn-row"><label class="btn btn-sm" for="g-file">' + (g ? 'Replace' : 'Upload') + '</label><input id="g-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden>' +
+          (g ? '<button type="button" class="btn btn-sm btn-quiet" id="g-remove">Remove</button>' : '') + '</div>' +
+          '<div class="hint">Up to 10 MB. Replacing it later never changes a guarantee a family has already been sent or signed.</div>'
+        : (g ? '<span class="pill' + (pub ? ' pill-ok' : '') + '">' + (pub ? 'Families can read it' : 'Private') + '</span>' : '')) +
+      '<p class="error" hidden></p></section>';
+    if (!editable) return;
+    var err = $('#guarantee .error');
+    function fail(e2) { err.hidden = false; err.textContent = e2.message; }
+    function done(msg) { return refreshMe().then(function () { toast(msg); guaranteeCard(editable); }); }
+    function vis() { var c = $('input[name=g-vis]:checked', slot); return c ? c.value : 'private'; }
+    var input = $('#g-file');
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      err.hidden = true;
+      var fb = fileBusy(input, 'Uploading…');
+      api('POST', '/api/profile/guarantee?visibility=' + vis(), undefined, file)
+        .then(function () { return done(g ? 'Guarantee replaced' : 'Guarantee saved'); })
+        .catch(fail).then(fb.done);
+    });
+    if (g) $$('input[name=g-vis]', slot).forEach(function (r) {
+      r.addEventListener('change', function () {
+        err.hidden = true;
+        api('PUT', '/api/profile/guarantee', { visibility: vis() })
+          .then(function () { return done(vis() === 'public' ? 'Families can read your guarantee on the site' : 'Your guarantee is private'); })
+          .catch(fail);
+      });
+    });
+    var rm = $('#g-remove');
+    if (rm) rm.addEventListener('click', function () {
+      if (!pcConfirm(rm, 'Remove your health guarantee? Guarantees already sent or signed keep their copies.', { yes: 'Remove', danger: true })) return;
+      api('DELETE', '/api/profile/guarantee').then(function () { return done('Guarantee removed'); }).catch(fail);
+    });
+  }
+
+  /* migrations/0105. On a puppy: send the family buying it a link to sign the kennel's guarantee, and
+     see where each link stands. The link is shown once, when it is made. */
+  var SIGN_WORDS = { signed: 'Signed', waiting: 'Waiting to be signed', expired: 'Link ran out' };
+  function signingSection(x, canEdit) {
+    var g = state.listings && state.listings.guarantee;
+    var list = x.signings || [];
+    var out = '<section class="signing" style="margin-top:1.4rem"><h3>Health guarantee signing</h3>';
+    if (!g && !list.length) {
+      return out + '<p class="hint">Upload your health guarantee on <a href="#/profile">your profile</a>, and you can send the family buying ' + esc(x.name) + ' a link to sign it here.</p></section>';
+    }
+    out += '<p class="hint">When a family agrees to buy ' + esc(x.name) + ', send them a private link to read and sign your health guarantee. You and the family each get an emailed copy once they sign.</p>';
+    if (list.length) out += '<ul class="sg-list" style="list-style:none;margin:.5rem 0;padding:0">' + list.map(function (s) {
+      return '<li style="padding:.5rem 0;border-top:1px solid var(--line, #e2ddd1)" data-sg="' + esc(s.id) + '"><b>' + esc(s.family_name) + '</b> ' +
+        '<span class="pill' + (s.status === 'signed' ? ' pill-ok' : '') + '">' + SIGN_WORDS[s.status] + '</span>' +
+        '<div class="small muted">' + (s.status === 'signed'
+          ? 'Signed by ' + esc(s.signed_name) + ' on ' + esc(day(s.signed_at)) + '. Sent to ' + esc(s.family_email) + '.'
+          : 'Sent to ' + esc(s.family_email) + ' on ' + esc(day(s.sent_at)) + (s.status === 'waiting' ? ', and the link works until ' + esc(day(s.expires_at)) + '.' : '.')) + '</div>' +
+        '<div class="btn-row" style="margin-top:.3rem">' +
+          (s.copy ? '<a class="btn btn-sm" href="' + esc(s.copy) + '" target="_blank" rel="noopener">Signed copy</a>' : '') +
+          (canEdit && s.status === 'waiting' ? '<button type="button" class="btn btn-sm btn-quiet" data-sg-cancel="' + esc(s.id) + '">Cancel link</button>' : '') +
+        '</div></li>';
+    }).join('') + '</ul>';
+    if (g && canEdit) out += '<form class="sg-form" novalidate><div class="grid-2">' +
+      '<div class="field"><label for="sg-family">Family\'s name</label><input id="sg-family" name="family_name" type="text" maxlength="120" autocomplete="off"></div>' +
+      '<div class="field"><label for="sg-email">Family\'s email</label><input id="sg-email" name="family_email" type="email" maxlength="254" autocomplete="off"></div></div>' +
+      '<div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">Send signing link</button></div>' +
+      '<div class="hint">Puppy Connection emails them the link, and it works for ' + esc((state.listings && state.listings.sign_days) || 30) + ' days.</div>' +
+      '<p class="error" hidden></p><div class="sg-sent" hidden></div></form>';
+    return out + '</section>';
+  }
+  function wireSigning(d, x, canEdit) {
+    if (!canEdit) return;
+    function reopen() { return loadListings().then(function () { puppyDrawer(findPuppy(x.id)); }); }
+    $$('[data-sg-cancel]', d).forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!pcConfirm(b, 'Cancel this signing link? The family will no longer be able to sign with it.', { yes: 'Cancel link', danger: true })) return;
+        api('POST', '/api/guarantee-signings/' + b.dataset.sgCancel + '/cancel', {}).then(function () { toast('Link canceled'); return reopen(); })
+          .catch(function (e2) { toast(e2.message); });
+      });
+    });
+    var form = $('.sg-form', d);
+    if (!form) return;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var err = $('.error', form), sent = $('.sg-sent', form);
+      err.hidden = true;
+      api('POST', '/api/puppies/' + x.id + '/guarantee-signings', formData(form)).then(function (r) {
+        return loadListings().then(function () {
+          puppyDrawer(findPuppy(x.id));
+          var f2 = $('#drawer .sg-form') || $('.sg-form');
+          var box = f2 ? $('.sg-sent', f2) : null;
+          if (!box) return;
+          box.hidden = false;
+          box.innerHTML = '<p class="notice small" style="margin-top:.6rem">' + (r.emailed ? 'Sent. ' + esc(r.signing.family_email) + ' has an email with the link.' : 'The link is ready, but the email could not be sent. Copy the link and send it yourself.') +
+            ' You can also copy the link to text it. It is shown only now.</p><div class="field"><input type="text" readonly value="' + esc(r.link) + '" aria-label="Signing link"></div>' +
+            '<button type="button" class="btn btn-sm" data-sg-copy>Copy link</button>';
+          var copy = $('[data-sg-copy]', box);
+          copy.addEventListener('click', function () {
+            var field = $('input', box);
+            field.select();
+            (navigator.clipboard ? navigator.clipboard.writeText(r.link) : Promise.reject()).then(function () { toast('Link copied'); }, function () { document.execCommand('copy'); toast('Link copied'); });
+          });
+        });
+      }).catch(function (e2) { err.hidden = false; err.textContent = e2.message; });
     });
   }
 
@@ -1407,7 +1525,7 @@
       (canEdit ? '<div id="quality" aria-live="polite">' + qualityBox(x, findLitter(x ? x.litter_id : litterId), null) + '</div>' : '') +
       (canEdit ? '<div class="btn-row"><button class="btn btn-primary" type="submit">' + (x ? 'Save puppy' : 'Add puppy') + '</button>' + '</div>' : '') +
       '</form>' + (canEdit && x ? payNext(x) + moveBox(x) : '') +
-      (x ? SPLIT + photoSection(x, canEdit) + videoSection(x, canEdit) + docSection(x.documents || [], canEdit, 'puppy') + (canEdit ? dangerZone('archive-puppy', 'Remove puppy') : '')
+      (x ? SPLIT + photoSection(x, canEdit) + videoSection(x, canEdit) + docSection(x.documents || [], canEdit, 'puppy') + signingSection(x, canEdit) + (canEdit ? dangerZone('archive-puppy', 'Remove puppy') : '')
         // Alex, 2026-11-27. A video can be chosen before the first save, which saves the puppy and then uploads it.
         : canEdit ? SPLIT + NEW_UPLOAD_NOTE + photoSection({ photos: [], name: 'this puppy' }, true) + videoSection({ videos: [], name: 'this puppy' }, true) + docSection([], true, 'puppy') : ''),
       function (d) {
@@ -1443,7 +1561,7 @@
           if (!pcConfirm(ar, 'Remove ' + x.name + ' from your listings?', { yes: 'Remove', danger: true })) return;
           api('POST', '/api/puppies/' + x.id + '/archive', {}).then(function () { closeDrawer(); toast('Puppy removed'); litters(); }).catch(function (err) { showError(form, err); });
         });
-        if (x) { wirePhotos(d, x, canEdit); wireVideos(d, x, canEdit); wireDocs(d, canEdit, '/api/puppies/' + x.id + '/documents', function () { return loadListings().then(function () { puppyDrawer(findPuppy(x.id)); litters(); }); }); carryUpload(d); }
+        if (x) { wireSigning(d, x, canEdit); wirePhotos(d, x, canEdit); wireVideos(d, x, canEdit); wireDocs(d, canEdit, '/api/puppies/' + x.id + '/documents', function () { return loadListings().then(function () { puppyDrawer(findPuppy(x.id)); litters(); }); }); carryUpload(d); }
         restoreEdits(d, form, kept);
         var pn = $('[data-pay-next]', d); if (pn) pn.addEventListener('click', closeDrawer);
         var mv = $('#move-litter', d);
@@ -2094,7 +2212,7 @@
   function docSection(docs, canEdit, owner) {
     var K = docKinds();
     var max = (state.listings && state.listings.max_docs) || (state.parents && state.parents.max_docs) || 10;
-    return '<section class="docs" style="margin-top:1.4rem"><h3>Documents</h3><p class="hint">Health records, health guarantees and pedigrees, as a PDF or a photo of the page, up to 10 MB each. Choose for each one whether families can see it on the ' + (owner === 'parent' ? 'puppy pages of this parent\'s litters' : 'puppy page') + ', or keep it for Puppy Connection staff only.</p>' +
+    return '<section class="docs" style="margin-top:1.4rem"><h3>Documents</h3><p class="hint">Health records and pedigrees, as a PDF or a photo of the page, up to 10 MB each. Choose for each one whether families can see it on the ' + (owner === 'parent' ? 'puppy pages of this parent\'s litters' : 'puppy page') + ', or keep it for Puppy Connection staff only.</p>' +
       (docs.length ? '<ul class="doc-list">' + docs.map(function (doc) {
         var pub = doc.visibility === 'public', pdf = doc.content_type === 'application/pdf';
         /* Alex, 2026-11-01. Each document shows as a preview, an image as itself and a PDF as its

@@ -219,14 +219,15 @@ async function readXrefStream(bytes, src, offset, entries) {
   return d;
 }
 
-/** Turn every page by turn degrees (90, 180 or 270, clockwise). Returns the new file's bytes. */
-export async function rotatePdf(bytes, turn) {
-  if (![90, 180, 270].includes(turn)) throw new PdfError('turn must be 90, 180 or 270');
+/**
+ * Open a PDF for an incremental update. Returns the parsed cross-reference, the trailer, a getter for
+ * any object (from the file body or an object stream) and every page in order, each with its
+ * inherited /Rotate. Throws PdfError for a file it cannot follow.
+ */
+export async function openPdf(bytes) {
   const src = latin1(bytes);
   if (!src.startsWith('%PDF-')) throw new PdfError('not a PDF');
   const { entries, trailer, xrefStream } = await readXref(bytes, src);
-  // An encrypted file needs nothing special: strings inside a page dictionary are encrypted with the
-  // page's own object number, which stays the same, and an xref stream is never encrypted.
   const stmCache = new Map();
   async function objStm(n) {
     if (stmCache.has(n)) return stmCache.get(n);
@@ -279,20 +280,26 @@ export async function rotatePdf(bytes, turn) {
   await walk(root.Pages, 0);
   if (!pages.length) throw new PdfError('no pages');
   if (pages.length > 2000) throw new PdfError('too many pages');
+  return { bytes, src, entries, trailer, xrefStream, get, resolve, root, pages };
+}
 
-  // The new body: each page dictionary as it was, with its /Rotate set to the sum.
+/**
+ * Append an incremental update holding objects, each { num, gen, body } where body is everything
+ * between "num gen obj" and "endobj" (a dictionary, an array, or a dictionary with its stream). A
+ * replaced object keeps its number, and a new one takes a number from nextNum(pdf). A file that uses
+ * xref streams gets one too: uncompressed, one row per object and one for itself, so a reader that
+ * expects streams after a stream is satisfied.
+ */
+export function appendUpdate(pdf, objects) {
+  const { bytes, src, trailer, xrefStream } = pdf;
   const parts = [];
   let pos = bytes.length;
   const tail = bytes[bytes.length - 1] === 0x0a || bytes[bytes.length - 1] === 0x0d ? '' : '\n';
   parts.push(tail); pos += tail.length;
   const written = [];
-  for (const pg of pages) {
-    const next = (((pg.rotate + turn) % 360) + 360) % 360;
-    let t = pg.text.replace(/\/Rotate\s+(-?\d+|\d+\s+\d+\s+R)(?=[\s/>\]])/g, '');
-    const open = t.indexOf('<<');
-    t = `${t.slice(0, open + 2)} /Rotate ${next}${t.slice(open + 2)}`;
-    const body = `${pg.num} ${pg.gen} obj\n${t}\nendobj\n`;
-    written.push({ num: pg.num, gen: pg.gen, offset: pos });
+  for (const o of objects) {
+    const body = `${o.num} ${o.gen} obj\n${o.body}\nendobj\n`;
+    written.push({ num: o.num, gen: o.gen, offset: pos });
     parts.push(body); pos += body.length;
   }
   const size = Math.max(Number(trailer.Size) || 0, ...written.map((w) => w.num + 1));
@@ -300,8 +307,6 @@ export async function rotatePdf(bytes, turn) {
   const keep = (k) => (trailer[k] == null ? '' : ` /${k} ${pdfText(trailer[k])}`);
   written.sort((a, b) => a.num - b.num);
   if (xrefStream) {
-    // A file that uses xref streams gets one too: uncompressed, one row per changed object and one
-    // for itself, so a reader that expects streams after a stream is satisfied.
     const selfNum = size;
     const rows = [...written.map((w) => [w.num, 1, w.offset, w.gen]), [selfNum, 1, pos, 0]].sort((a, b) => a[0] - b[0]);
     const data = new Uint8Array(rows.length * 7);
@@ -321,6 +326,29 @@ export async function rotatePdf(bytes, turn) {
   return join([bytes, latinBytes(parts.join('') + x)]);
 }
 
+/** The first object number free for a new object. */
+export function nextNum(pdf) {
+  let n = Number(pdf.trailer.Size) || 0;
+  for (const k of pdf.entries.keys()) if (k + 1 > n) n = k + 1;
+  return n;
+}
+
+/** Turn every page by turn degrees (90, 180 or 270, clockwise). Returns the new file's bytes. */
+export async function rotatePdf(bytes, turn) {
+  if (![90, 180, 270].includes(turn)) throw new PdfError('turn must be 90, 180 or 270');
+  // An encrypted file needs nothing special: strings inside a page dictionary are encrypted with the
+  // page's own object number, which stays the same, and an xref stream is never encrypted.
+  const pdf = await openPdf(bytes);
+  // The new body: each page dictionary as it was, with its /Rotate set to the sum.
+  return appendUpdate(pdf, pdf.pages.map((pg) => {
+    const next = (((pg.rotate + turn) % 360) + 360) % 360;
+    let t = pg.text.replace(/\/Rotate\s+(-?\d+|\d+\s+\d+\s+R)(?=[\s/>\]])/g, '');
+    const open = t.indexOf('<<');
+    t = `${t.slice(0, open + 2)} /Rotate ${next}${t.slice(open + 2)}`;
+    return { num: pg.num, gen: pg.gen, body: t };
+  }));
+}
+
 const latinBytes = (s) => { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i += 1) b[i] = s.charCodeAt(i) & 0xff; return b; };
 function join(list) {
   const out = new Uint8Array(list.reduce((n, b) => n + b.length, 0));
@@ -329,7 +357,7 @@ function join(list) {
 }
 
 /** Write a parsed value back as PDF text, for the few trailer keys carried forward. */
-function pdfText(v) {
+export function pdfText(v) {
   if (v == null) return 'null';
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
   if (v.ref != null) return `${v.ref} ${v.gen} R`;

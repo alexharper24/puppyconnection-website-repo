@@ -13,6 +13,8 @@
 //                         public. /share is the JPEG for og:image, where a photo has one
 //   /media/parent/<id>[/card]  a saved mom or dad's photo, only while it is on a public litter
 //   /media/doc/<id>       a document marked public, of a public puppy or parent (migrations/0050)
+//   /media/guarantee/<breeder id>  a kennel's health guarantee marked for families, while the kennel
+//                         is public (migrations/0105)
 //   /brand/<id>/<kind>    a breeder's logo or kennel photo, only while the breeder is public
 //   /api/build            this build's record, the generation it fetched, for the portal's
 //                         build check (app/lib/publish.js, checkBuild), never cached
@@ -20,14 +22,15 @@
 //                         per day and nothing about the visitor
 //   /api/report/daily     the daily view and click counts for the client reporting dashboard,
 //                         refused with 403 unless x-report-key matches the REPORT_KEY secret
+//   /api/report/listings  new breeders and listed puppies by day, same key and same rule
 // It reads the database's public views and writes only the count.
 //
 // The staging site at site.puppyconnection.workers.dev runs app/site/worker.js instead, which
 // reads the database live, until Workers Builds is connected to the site repository.
 
 import { recordBeacon } from '../lib/stats.js';
-import { serveMedia, serveBrand, serveParentPhoto, serveDocument } from '../lib/media.js';
-import { reportDaily } from '../lib/report-daily.js';
+import { serveMedia, serveBrand, serveParentPhoto, serveDocument, serveGuarantee } from '../lib/media.js';
+import { reportDaily, reportListings } from '../lib/report-daily.js';
 
 const notFound = () => new Response('Not found.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 
@@ -65,6 +68,8 @@ export default {
       if (pm) return cachedPhoto(request, ctx, () => serveParentPhoto(env, pm[1], { card: !!pm[2] }));
       const dm = url.pathname.match(/^\/media\/doc\/([\w-]+)$/);
       if (dm) return (await serveDocument(env, dm[1])) || notFound();
+      const gm = url.pathname.match(/^\/media\/guarantee\/([\w-]+)$/);
+      if (gm) return (await serveGuarantee(env, gm[1])) || notFound();
       const b = url.pathname.match(/^\/brand\/([\w-]+)\/(logo|kennel)$/);
       if (b) return (await serveBrand(env, b[1], b[2], { card: url.searchParams.get('size') === 'card' })) || notFound();
       if (url.pathname === '/api/build') {
@@ -75,6 +80,7 @@ export default {
       if (url.pathname === '/api/beacon') return (await recordBeacon(request, env)).response;
       // The client reporting dashboard's nightly read of the daily counts, refused without its key.
       if (url.pathname === '/api/report/daily') return await reportDaily(request, env, url);
+      if (url.pathname === '/api/report/listings') return await reportListings(request, env, url);
       return env.ASSETS.fetch(request);
     } catch (e) {
       console.error(e);

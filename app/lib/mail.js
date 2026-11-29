@@ -260,6 +260,28 @@ export const TEMPLATES = {
       `Open the report in the admin:\n${adminUrl}` + signOff(),
     link: adminUrl,
   }),
+  // Health guarantees families sign (migrations/0105). The breeder sends the first from a puppy in
+  // the portal, and the two after it go out when the family signs.
+  guarantee_request: ({ business, puppy, link, days }) => ({
+    subject: `${business} sent you their health guarantee for ${puppy} to sign`,
+    text: `${business} has sent you their health guarantee for ${puppy}. Open this link to read it and sign it online.\n\n${link}\n\n` +
+      `The link works for ${days} days. The guarantee is between you and ${business}. Puppy Connection does not sell puppies and is not part of the sale.\n\n` +
+      'If you were not expecting this, you can ignore this email and nothing will be signed.' + signOff(),
+    link,
+  }),
+  guarantee_signed_family: ({ business, puppy, signedName, signedAt, link }) => ({
+    subject: `Your signed health guarantee for ${puppy}`,
+    text: `Here is your signed copy of ${business}'s health guarantee for ${puppy}.\n\nSigned by ${signedName} on ${signedAt}.\n\n` +
+      `Open this link to save or print your signed copy. Keep this email, because the link is how you reach your copy.\n\n${link}\n\n` +
+      `The guarantee is between you and ${business}, so any question about it goes to them. Puppy Connection does not sell puppies and is not part of the sale.` + signOff(),
+    link,
+  }),
+  guarantee_signed_breeder: ({ puppy, signedName, familyEmail, signedAt, link }) => ({
+    subject: `${signedName} signed your health guarantee for ${puppy}`,
+    text: `${signedName} signed your health guarantee for ${puppy} on ${signedAt}. The signing link went to ${familyEmail}.\n\n` +
+      `Open this link to save or print the signed copy. It is also on ${puppy} in the breeder portal.\n\n${link}` + signOff(),
+    link,
+  }),
   ops_alert: ({ title, detail }) => ({
     subject: `Puppy Connection alert: ${title}`,
     text: `${detail}` + signOff(),

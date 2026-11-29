@@ -110,6 +110,22 @@ export async function serveDocument(env, id, { allowPrivate = async () => false 
 }
 
 /**
+ * A kennel's health guarantee (migrations/0105), only while it is marked for families and the kennel
+ * is on the site, as public_guarantees names it. Returns null when it should answer 404.
+ */
+export async function serveGuarantee(env, breederId) {
+  if (!/^[\w-]{1,64}$/.test(String(breederId || ''))) return null;
+  const row = await env.DB.prepare('SELECT * FROM public_guarantees WHERE breeder_id = ?').bind(breederId).first();
+  if (!row) return null;
+  const obj = await env.FILES.get(row.r2_key);
+  if (!obj) return null;
+  const name = `${String(row.title || 'Health guarantee').replace(/[^\w .()-]+/g, '').trim().slice(0, 80) || 'Health guarantee'}.${String(row.r2_key).split('.').pop()}`;
+  return new Response(obj.body, {
+    headers: { 'content-type': row.content_type, 'x-content-type-options': 'nosniff', 'content-disposition': `inline; filename="${name}"`, 'cache-control': 'public, max-age=300' },
+  });
+}
+
+/**
  * A picture in a list email (Alex, 2026-11-05), stored by the admin under email/<id>. Anyone may
  * have it, because it went out in an email, and its id never changes its file, so it is cached for
  * a year. Returns null when it should answer 404.

@@ -534,6 +534,42 @@ CREATE TABLE IF NOT EXISTS documents (
 CREATE INDEX IF NOT EXISTS documents_puppy ON documents(puppy_id);
 CREATE INDEX IF NOT EXISTS documents_parent ON documents(parent_id);
 
+-- migrations/0105. Each kennel's one health guarantee, and the signing links sent to families.
+CREATE TABLE IF NOT EXISTS breeder_guarantees (
+  breeder_id   TEXT PRIMARY KEY REFERENCES breeders(id),
+  title        TEXT NOT NULL,
+  visibility   TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('public','private')),
+  r2_key       TEXT NOT NULL UNIQUE,
+  content_type TEXT NOT NULL,
+  bytes        INTEGER NOT NULL,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS guarantee_signings (
+  id              TEXT PRIMARY KEY,
+  breeder_id      TEXT NOT NULL REFERENCES breeders(id),
+  puppy_id        TEXT NOT NULL,
+  puppy_name      TEXT NOT NULL,
+  business_name   TEXT NOT NULL,
+  family_name     TEXT NOT NULL,
+  family_email    TEXT NOT NULL COLLATE NOCASE,
+  token_hash      TEXT NOT NULL UNIQUE,
+  r2_key          TEXT NOT NULL UNIQUE,
+  content_type    TEXT NOT NULL,
+  bytes           INTEGER NOT NULL,
+  sha256          TEXT NOT NULL,
+  signed_copy_key TEXT,
+  sent_at         TEXT NOT NULL,
+  sent_by         TEXT NOT NULL,
+  expires_at      TEXT NOT NULL,
+  signed_name     TEXT,
+  signed_at       TEXT,
+  FOREIGN KEY (puppy_id, breeder_id) REFERENCES puppies (id, breeder_id)
+);
+CREATE INDEX IF NOT EXISTS guarantee_signings_breeder ON guarantee_signings(breeder_id);
+CREATE INDEX IF NOT EXISTS guarantee_signings_puppy ON guarantee_signings(puppy_id);
+
 -- Breed searches on the browse page, per breed per day, nothing about the visitor (migrations/0021).
 CREATE TABLE IF NOT EXISTS breed_searches (
   breed_id  TEXT NOT NULL REFERENCES breeds(id),
@@ -895,6 +931,7 @@ INSERT OR IGNORE INTO terms_versions (version, body, updated_at, updated_by, pub
    '2026-09-30T00:00:00Z', 'setup', NULL, NULL);
 
 -- What the public may see. The exporter reads only these views (spec 4.1).
+DROP VIEW IF EXISTS public_guarantees;
 DROP VIEW IF EXISTS public_documents;
 DROP VIEW IF EXISTS public_parents;
 DROP VIEW IF EXISTS public_litters;
@@ -948,6 +985,11 @@ SELECT doc.id, doc.puppy_id, doc.parent_id, doc.kind, doc.title, doc.content_typ
 FROM documents doc
 WHERE doc.visibility = 'public' AND doc.r2_key LIKE 'docs/%'
   AND (doc.puppy_id IN (SELECT id FROM public_puppies) OR doc.parent_id IN (SELECT id FROM public_parents));
+-- migrations/0105. A kennel's guarantee, only when marked for families and the kennel is public.
+CREATE VIEW public_guarantees AS
+SELECT g.breeder_id, g.title, g.content_type, g.r2_key
+FROM breeder_guarantees g
+WHERE g.visibility = 'public' AND g.breeder_id IN (SELECT breeder_id FROM public_breeders);
 
 
 -- Puppy Connection's own mailing list (migrations/0011_mailing_list.sql). Nothing sends to it

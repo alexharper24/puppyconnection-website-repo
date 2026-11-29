@@ -497,6 +497,25 @@
         '<span class="pill ' + (d.visibility === 'public' ? 'pill-ok' : '') + '">' + (d.visibility === 'public' ? 'Families can see it' : 'Private') + '</span></li>';
     }).join('');
   }
+  /* migrations/0105. The kennel's health guarantee and the signing links sent to families. Print
+     opens the signed copy, the breeder's guarantee with its signature page, to give the breeder a
+     paper copy (the client, 2026-11-28). */
+  function guaranteeAdmin(data) {
+    var g = data.guarantee, list = data.signings || [];
+    if (!g && !list.length) return '';
+    var words = { signed: 'Signed', waiting: 'Waiting to be signed', expired: 'Link ran out' };
+    return sec('Health guarantee', (g
+      ? '<p class="small"><a href="' + esc(g.file) + '" target="_blank" rel="noopener">' + esc(g.title) + '</a> <span class="muted small">' + (g.pdf ? 'PDF' : 'image') + '</span> ' +
+        '<span class="pill ' + (g.visibility === 'public' ? 'pill-ok' : '') + '">' + (g.visibility === 'public' ? 'Families can see it' : 'Private') + '</span></p>'
+      : '<p class="muted small">No guarantee on the profile now. Signed guarantees below keep the copy they were sent with.</p>') +
+      (list.length ? '<ul class="sg-admin" style="list-style:none;margin:.4rem 0 0;padding:0">' + list.map(function (s) {
+        return '<li style="padding:.45rem 0;border-top:1px solid var(--line)"><b>' + esc(s.puppy_name) + '</b> <span class="pill ' + (s.status === 'signed' ? 'pill-ok' : s.status === 'waiting' ? 'pill-warn' : '') + '">' + words[s.status] + '</span>' +
+          '<div class="small">' + (s.status === 'signed'
+            ? 'Signed by ' + esc(s.signed_name) + ' on ' + esc(day(s.signed_at)) + '. Link sent to ' + esc(s.family_name) + ', ' + esc(s.family_email) + '.'
+            : 'Sent to ' + esc(s.family_name) + ', ' + esc(s.family_email) + ' on ' + esc(day(s.sent_at)) + '.') + '</div>' +
+          (s.copy ? '<div class="btn-row" style="margin-top:.3rem"><a class="btn btn-sm" href="' + esc(s.copy) + '" target="_blank" rel="noopener">Print signed copy</a></div>' : '') + '</li>';
+      }).join('') + '</ul>' : ''));
+  }
   function parentsAdmin(parents, pups) {
     var pupDocs = pups.filter(function (p) { return (p.documents || []).length; });
     return (parents.length ? sec('Moms and dads (' + parents.length + ')', parents.map(function (p) {
@@ -629,7 +648,7 @@
             '<button class="btn btn-sm" data-edit-litter="' + esc(l.id) + '">Edit litter</button></span></div>';
         }).join('')) : '') +
         // Workplan A19 and A20. The saved moms and dads, and every document, private ones included.
-        parentsAdmin(data.parents || [], pups) +
+        parentsAdmin(data.parents || [], pups) + guaranteeAdmin(data) +
         sec('Puppies (' + pups.length + ')', pups.length ? pups.map(function (p) {
           var ph0 = p.photos[0], held = p.operator_hold;
           var holdB = held ? '<button class="btn btn-sm" data-hold="' + esc(p.id) + '" data-on="0">Release</button>' : '<button class="btn btn-sm btn-danger" data-hold="' + esc(p.id) + '" data-on="1">Hold</button>';

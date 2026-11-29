@@ -59,6 +59,9 @@ const DATA = {
   photo_sent_back: { puppy: EVIL, messages: ['<script>x</script> The puppy is hard to see.'], portalUrl: `${P}/` },
   listing_report: { business: EVIL, puppy: 'Clover', reason: 'Other', details: '<script>alert("details")</script>\n\nSecond paragraph https://example.com/x.', reporter: 'someone@example.com', adminUrl: 'https://admin.puppyconnection.workers.dev/#/reports/r1' },
   ops_alert: { title: EVIL, detail: 'The backup job failed.\n\n<script>alert(2)</script>' },
+  guarantee_request: { business: EVIL, puppy: 'Clover', name: 'The Rivera family', link: `${P}/guarantee/sample-token`, days: 30 },
+  guarantee_signed_family: { business: EVIL, puppy: 'Clover', signedName: 'Maria Rivera', signedAt: 'November 28, 2026 at 3:14 PM Eastern Time', link: `${P}/guarantee/sample-token/copy` },
+  guarantee_signed_breeder: { puppy: 'Clover', signedName: EVIL, familyEmail: 'maria@example.com', signedAt: 'November 28, 2026 at 3:14 PM Eastern Time', link: `${P}/guarantee/sample-token/copy` },
 };
 
 // The text parts as origin/main has them, from a copy of its lib/mail.js.

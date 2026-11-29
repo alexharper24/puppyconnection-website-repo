@@ -32,6 +32,7 @@
 import { now } from './util.js';
 import { auditStmt, dirtyStmt } from './store.js';
 import { streamMode, removeVideo } from './stream.js';
+import { deleteSignings, expireSignings } from './guarantees.js';
 
 const DAY = 86400000;
 const iso = (ms) => new Date(ms).toISOString().slice(0, 19) + 'Z';
@@ -49,7 +50,7 @@ export const LIMITS = {
 };
 
 // Where a breeder's files live in R2, each followed by the breeder id and a slash.
-export const FILE_PREFIXES = ['uploads', 'brand', 'parents', 'docs', 'private'];
+export const FILE_PREFIXES = ['uploads', 'brand', 'parents', 'docs', 'private', 'guarantee', 'signed'];
 
 function yearsBefore(ms, years) {
   const d = new Date(ms);
@@ -192,6 +193,9 @@ async function accountFiles(env, id) {
   for (const r of await one('SELECT r2_key AS k FROM photos WHERE breeder_id = ? AND r2_key IS NOT NULL')) keys.add(r.k).add(`${r.k}.card`);
   for (const r of await one('SELECT photo_key AS k FROM parent_dogs WHERE breeder_id = ? AND photo_key IS NOT NULL')) keys.add(r.k).add(`${r.k}.card`);
   for (const r of await one('SELECT r2_key AS k FROM documents WHERE breeder_id = ?')) keys.add(r.k);
+  // migrations/0105. The kennel's guarantee, and each signing's copy and signed copy.
+  for (const r of await one('SELECT r2_key AS k FROM breeder_guarantees WHERE breeder_id = ?')) keys.add(r.k);
+  for (const r of await one('SELECT r2_key, signed_copy_key FROM guarantee_signings WHERE breeder_id = ?')) for (const k of [r.r2_key, r.signed_copy_key]) if (k) keys.add(k);
   for (const r of await one('SELECT logo_key, kennel_key FROM breeder_profiles WHERE breeder_id = ?')) {
     for (const k of [r.logo_key, r.kennel_key]) if (k) keys.add(k).add(`${k}.card`);
   }
@@ -221,6 +225,8 @@ async function removeAccount(env, acct, budget) {
   if (vids.length > now_.length) return { breeder_id: id, done: false, videos: now_.length, waiting: 'videos' };
 
   const files = await accountFiles(env, id);
+  // migrations/0105. Signed guarantees and open links go with the account, with the family emails' send records.
+  const signings = await deleteSignings(env, 'breeder_id = ?', [id]);
   const inPuppies = 'SELECT id FROM puppies WHERE breeder_id = ?';
   const steps = [
     ['checkout_items_named', `UPDATE checkout_items SET puppy_name = (SELECT p.name FROM puppies p WHERE p.id = checkout_items.puppy_id)
@@ -230,6 +236,7 @@ async function removeAccount(env, acct, budget) {
     ['photos', 'DELETE FROM photos WHERE breeder_id = ?'],
     ['videos', 'DELETE FROM puppy_videos WHERE breeder_id = ?'],
     ['documents', 'DELETE FROM documents WHERE breeder_id = ?'],
+    ['guarantee', 'DELETE FROM breeder_guarantees WHERE breeder_id = ?'],
     ['puppies', 'DELETE FROM puppies WHERE breeder_id = ?'],
     ['litters', 'DELETE FROM litters WHERE breeder_id = ?'],
     ['parents', 'DELETE FROM parent_dogs WHERE breeder_id = ?'],
@@ -251,6 +258,7 @@ async function removeAccount(env, acct, budget) {
   ]);
   const removed = Object.fromEntries(steps.map(([name], i) => [name, r[i].meta.changes]));
   removed.videos += now_.length;
+  removed.guarantee_signings = signings;
 
   // Files after the rows, so the site never points at a missing file. R2 takes 1,000 keys a call.
   for (let i = 0; i < files.keys.length; i += 1000) await env.FILES.delete(files.keys.slice(i, i + 1000));
@@ -275,6 +283,8 @@ export async function retentionJob(env, { nowMs = Date.now() } = {}) {
   const unsubscribed = await tidyUnsubscribed(env);
   const notes = await pruneOld(env, 'operator_notes', cut.audit);
   const reports = await pruneOld(env, 'listing_reports', cut.audit);
+  // migrations/0105. Signing links that ran out unsigned.
+  const signings = await expireSignings(env, now(new Date(nowMs)));
   const activity = await pruneAudit(env, cut.audit, ceiling);
   return {
     accounts_removed: accounts.filter((a) => a.done).length,
@@ -283,6 +293,7 @@ export async function retentionJob(env, { nowMs = Date.now() } = {}) {
     activity_deleted: activity.rows,
     notes_deleted: notes,
     reports_deleted: reports,
+    unsigned_links_deleted: signings,
     checkouts_deleted: payments.checkouts,
     payment_events_deleted: payments.events + payments.disputes,
     unsubscribed_tidied: unsubscribed.rows,

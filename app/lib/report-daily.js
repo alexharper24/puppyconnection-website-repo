@@ -35,6 +35,7 @@ export async function reportDaily(request, env, url) {
 //   listing_paid    a puppy listed that day after a paid checkout
 //   listing_comped  a puppy listed that day without a charge (a package paid outside, or free)
 //   revenue_cents   what paid checkouts took that day, in cents, leaving out any refunded in full or lost to a dispute
+//   checkouts       how many of those checkouts there were, since Stripe's fixed fee is charged once per checkout
 // A puppy counts on the day it was first published, and the day is the owners' day, America/Indiana/Indianapolis.
 const OWNERS_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Indiana/Indianapolis' });
 const dayOf = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? null : OWNERS_DAY.format(d); };
@@ -44,7 +45,7 @@ export function groupListings(breeders, puppies, since, checkouts = []) {
   const add = (day, kind, n = 1) => { if (day && day >= since) by.set(`${day}|${kind}`, (by.get(`${day}|${kind}`) || 0) + n); };
   for (const b of breeders) add(dayOf(b.decided_at), 'breeder_added');
   for (const p of puppies) add(dayOf(p.published_at), p.payment_state === 'paid' ? 'listing_paid' : 'listing_comped');
-  for (const c of checkouts) if (!['refunded', 'dispute_lost'].includes(c.pay_status) && c.amount_total_cents > 0) add(dayOf(c.paid_at), 'revenue_cents', c.amount_total_cents);
+  for (const c of checkouts) if (!['refunded', 'dispute_lost'].includes(c.pay_status) && c.amount_total_cents > 0) { add(dayOf(c.paid_at), 'revenue_cents', c.amount_total_cents); add(dayOf(c.paid_at), 'checkouts'); }
   return [...by.entries()].map(([k, n]) => { const [day, kind] = k.split('|'); return { day, kind, n }; })
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.kind < b.kind ? -1 : 1));
 }

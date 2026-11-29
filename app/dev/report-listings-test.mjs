@@ -33,6 +33,8 @@ const money = groupListings([], [], '2026-11-01', [
 const cents = (day) => money.find((r) => r.day === day && r.kind === 'revenue_cents')?.n || 0;
 check('revenue adds paid checkouts by day in cents', cents('2026-11-08') === 7500, JSON.stringify(money));
 check('a checkout refunded in full or lost to a dispute is left out', cents('2026-11-09') === 2500);
+const outs = (day) => money.find((r) => r.day === day && r.kind === 'checkouts')?.n || 0;
+check('checkouts are counted once each by day, with the same ones left out', outs('2026-11-08') === 2 && outs('2026-11-09') === 1);
 
 const env = { REPORT_KEY: 'k', DB: { prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }) }) } };
 const refused = await reportListings(new Request('https://x/api/report/listings'), env, new URL('https://x/api/report/listings'));

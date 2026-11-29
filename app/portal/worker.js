@@ -25,6 +25,11 @@ import { exportSite } from '../lib/shape.js';
 import {
   provider, sim, createCheckout, releaseCheckout, fulfillCheckout, handleEvent, verifyStripe, payability,
 } from '../lib/payments.js';
+import {
+  connectStatus, startLink, finishLink, startNew, afterOnboarding, unlink, reserveTarget, reserveProblem, startDeposit, startPayment, payChoices, balanceTarget, balanceProblem, balanceDue, startBalance,
+  kennelPayments, issueBalanceLink, kindWord, saveKennelPaySettings,
+  fulfillDeposit, cancelDeposit, handleConnectEvent,
+} from '../lib/connect.js';
 import { cleanImage } from '../lib/images.js';
 import { reportTarget, reportForm, saveReport } from '../lib/reports.js';
 import { photoCheckMode, checkPhoto, reasonText } from '../lib/photocheck.js';
@@ -2347,6 +2352,281 @@ async function simCancel(request, env, ctx, id) {
   return redirect(s.cancel_url);
 }
 
+// ------------------------------------------------------------------ Stripe Connect (lib/connect.js)
+
+// docs/stripe-connect-plan.md (Alex, 2026-11-27). The main contact links the Stripe account they
+// already have or sets up a new one, and families pay a deposit straight into it.
+
+async function connectScreen(request, env) {
+  const s = await needSession(request, env);
+  const out = await connectStatus(env, s.breeder);
+  // An operator managing the kennel can connect it, because Amber manages some kennels' Stripe (2026-11-28).
+  out.can_manage = !!s.operator || String(s.email).toLowerCase() === String(s.breeder.email).toLowerCase();
+  out.payments = await kennelPayments(env, s.breeder.id);
+  return json(out);
+}
+
+/** The kennel's card fee and sales tax choices for online payments. */
+async function connectPaySettings(request, env) {
+  requireSameOrigin(request);
+  const s = await needSession(request, env);
+  return json(await saveKennelPaySettings(env, s, await request.json().catch(() => ({}))));
+}
+
+/** A fresh link for the family to pay the balance after their deposit, for the breeder to send them. */
+async function connectBalanceLink(request, env) {
+  requireSameOrigin(request);
+  const s = await needSession(request, env);
+  const body = await request.json().catch(() => ({}));
+  return json(await issueBalanceLink(env, s, body.id, new URL(request.url).origin));
+}
+
+async function connectLink(request, env) {
+  requireSameOrigin(request);
+  const s = await needSession(request, env);
+  requireApproved(s.breeder);
+  return json({ url: await startLink(env, s, new URL(request.url).origin) });
+}
+
+async function connectNew(request, env) {
+  requireSameOrigin(request);
+  const s = await needSession(request, env);
+  requireApproved(s.breeder);
+  return json({ url: await startNew(env, s, new URL(request.url).origin) });
+}
+
+async function connectUnlink(request, env) {
+  requireSameOrigin(request);
+  await unlink(env, await needSession(request, env));
+  return json({ ok: true });
+}
+
+/** Stripe's OAuth page sends the breeder back here with a code, or with error=access_denied. */
+async function connectOauthReturn(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return redirect('/');
+  try {
+    await finishLink(env, s, Object.fromEntries(new URL(request.url).searchParams));
+    return redirect('/#/account?stripe=linked');
+  } catch (e) {
+    if (e instanceof HttpError) return redirect(`/#/account?stripe_error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+}
+
+/** Stripe's sign-up for a new account returns here, finished or not. */
+async function connectReturn(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return redirect('/');
+  const r = await afterOnboarding(env, s.breeder.id, new URL(request.url).origin, false);
+  return redirect(`/#/account?stripe=${encodeURIComponent(r.status)}`);
+}
+
+/** Stripe's sign-up link went stale, so give a fresh one. */
+async function connectRefresh(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return redirect('/');
+  const r = await afterOnboarding(env, s.breeder.id, new URL(request.url).origin, true);
+  return r.url ? redirect(r.url) : redirect(`/#/account?stripe=${encodeURIComponent(r.status)}`);
+}
+
+const usd = (c) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const practiceFlag = (env) => (env.PAYMENTS_MODE === 'sim' ? '<p class="sim-flag">Practice payments. No card is charged.</p>' : '');
+
+function puppyBack(env, x) {
+  return x && x.is_public && siteOrigin(env) ? sitePage(env, 'puppy', x.slug, x.slug) : (siteOrigin(env) || '/');
+}
+
+/** The card fee and tax notice for a Reserve or balance page, naming the 3% before Stripe's page does. */
+function feeNotice(x, biz, kind) {
+  const parts = [];
+  if (x.card_fee) parts.push(`${biz} adds a 3% fee to payments by credit card, which helps cover the cost of accepting cards. Debit and prepaid cards are not taken online.`);
+  if (x.tax_bp > 0) parts.push(kind === 'balance' ? 'Sales tax is added to the balance.' : 'Sales tax is added to a payment in full, and not to a deposit.');
+  return parts.length ? `<p class="small muted">${parts.join(' ')}</p>` : '';
+}
+
+/** The family's Reserve page, linked from the puppy page on the site. No amounts until Stripe's own page (Alex, 2026-11-28). */
+async function reservePage(request, env, ctx, slug, message = null, status = 200) {
+  const x = await reserveTarget(env, slug);
+  const why = reserveProblem(env, x);
+  const back = puppyBack(env, x);
+  if (why) {
+    return html(page('Reserve a puppy', `<h1>${x ? `${esc(x.name)} cannot be reserved here` : 'Puppy not found'}</h1><p>${esc(why)}</p>
+<p><a class="btn" href="${esc(back)}">Back to Puppy Connection</a></p>`), x ? 200 : 404);
+  }
+  const biz = esc(x.business_name || 'the breeder');
+  const c = payChoices(x);
+  const lead = c.deposit && c.full
+    ? `Place a deposit with ${biz} to hold ${esc(x.name)} for your family, or pay in full now.`
+    : c.deposit ? `Place a deposit with ${biz} to hold ${esc(x.name)} for your family.`
+      : `Pay ${biz} in full to reserve ${esc(x.name)} for your family.`;
+  const buttons = (c.deposit ? '<button class="btn btn-primary" type="submit" name="kind" value="deposit">Place a deposit</button>' : '')
+    + (c.full ? `<button class="btn${c.deposit ? '' : ' btn-primary'}" type="submit" name="kind" value="full">Pay in full</button>` : '');
+  return html(page(`Reserve ${x.name}`, `${practiceFlag(env)}<h1>Reserve ${esc(x.name)}</h1>
+${message ? `<p class="notice">${esc(message)}</p>` : ''}
+<p>${lead} Stripe shows the amount before you pay.</p>
+<p>Your payment goes straight to the breeder through Stripe, and Puppy Connection does not hold it. The breeder receives your name, email and phone number with the payment so they can contact you, and questions about the payment, the rest of the price or a refund go to them.${c.deposit && c.full ? ' After a deposit, the breeder can send you a link to pay the rest here too.' : ''}</p>
+${feeNotice(x, biz, 'reserve')}<form method="post" action="/reserve/${esc(encodeURIComponent(x.slug))}"><div class="btn-row">${buttons}</div></form>
+<p><a href="${esc(back)}">Back to ${esc(x.name)}</a></p>`), status);
+}
+
+async function reserveStart(request, env, ctx, slug) {
+  requireSameOrigin(request);
+  try {
+    await limit(env, `reserve:${ipOf(request)}`, 'Too many tries. Please wait a minute and try again.');
+    const f = await request.formData().catch(() => null);
+    const r = await startPayment(env, slug, new URL(request.url).origin, (f && f.get('kind')) || 'deposit');
+    return redirect(r.url);
+  } catch (e) {
+    if (e instanceof HttpError && e.status < 500) return reservePage(request, env, ctx, slug, e.message, e.status);
+    throw e;
+  }
+}
+
+/** The family's balance page, from the link the breeder sent after their deposit. */
+async function balancePage(request, env, ctx, token, message = null, status = 200) {
+  const d = await balanceTarget(env, token);
+  const why = balanceProblem(env, d);
+  const x = d && { slug: d.slug, is_public: 1 };
+  const back = puppyBack(env, x);
+  if (why) {
+    return html(page('Pay the balance', `<h1>${d ? `The balance for ${esc(d.puppy_name)} cannot be paid here` : 'Payment link not found'}</h1><p>${esc(why)}</p>
+<p><a class="btn" href="${esc(back)}">Back to Puppy Connection</a></p>`), d ? 200 : 404);
+  }
+  const biz = esc(d.business_name || 'the breeder');
+  return html(page(`Pay the balance for ${d.puppy_name}`, `${practiceFlag(env)}<h1>Pay the balance for ${esc(d.puppy_name)}</h1>
+${message ? `<p class="notice">${esc(message)}</p>` : ''}
+<p>${biz} has your deposit for ${esc(d.puppy_name)}. Pay the rest of the price here, and Stripe shows the amount before you pay.</p>
+<p>Your payment goes straight to the breeder through Stripe, and Puppy Connection does not hold it. Questions about the payment or a refund go to the breeder.</p>
+${feeNotice(d, biz, 'balance')}<form method="post" action="/reserve/balance/${esc(encodeURIComponent(token))}"><button class="btn btn-primary" type="submit">Pay the balance</button></form>`), status);
+}
+
+async function balanceStart(request, env, ctx, token) {
+  requireSameOrigin(request);
+  try {
+    await limit(env, `reserve:${ipOf(request)}`, 'Too many tries. Please wait a minute and try again.');
+    const r = await startBalance(env, token, new URL(request.url).origin);
+    return redirect(r.url);
+  } catch (e) {
+    if (e instanceof HttpError && e.status < 500) return balancePage(request, env, ctx, token, e.message, e.status);
+    throw e;
+  }
+}
+
+async function reserveDone(request, env, ctx) {
+  const id = new URL(request.url).searchParams.get('p') || '';
+  const r = await fulfillDeposit(env, id, 'success_page', ctx);
+  const fp = r.payment || await env.DB.prepare('SELECT * FROM family_payments WHERE id = ?').bind(id).first();
+  if (!fp) return html(page('Payment', '<h1>We could not find that payment</h1><p>If you were charged, the breeder has your payment in their Stripe account. Contact them directly.</p>'), 404);
+  const x = await env.DB.prepare('SELECT p.slug, bp.business_name, 1 AS is_public FROM puppies p LEFT JOIN breeder_profiles bp ON bp.breeder_id = p.breeder_id WHERE p.id = ?').bind(fp.puppy_id).first();
+  const biz = esc((x && x.business_name) || 'The breeder');
+  const back = puppyBack(env, x);
+  if (r.status === 'paid') {
+    const what = fp.kind === 'full' ? 'payment in full' : fp.kind === 'balance' ? 'balance' : 'deposit';
+    return html(page('Payment received', `${practiceFlag(env)}<h1>Thank you</h1><p>${biz} has your ${what} for ${esc(fp.puppy_name)}, and Stripe has emailed you a receipt. ${biz} will contact you about the next steps.</p>
+<p><a class="btn" href="${esc(back)}">Back to Puppy Connection</a></p>`));
+  }
+  return html(page('Payment', `<h1>Your payment is still being confirmed</h1><p>Stripe emails you a receipt once it goes through, and ${biz} is told at the same moment. There is no need to pay again.</p>
+<p><a class="btn" href="${esc(back)}">Back to Puppy Connection</a></p>`));
+}
+
+async function reserveCanceled(request, env) {
+  const fp = await cancelDeposit(env, new URL(request.url).searchParams.get('p') || '');
+  const x = fp && await env.DB.prepare('SELECT slug, 1 AS is_public FROM puppies WHERE id = ?').bind(fp.puppy_id).first();
+  return html(page('No payment taken', `<h1>No payment was taken</h1><p>You left the payment page, so nothing was charged${fp && fp.kind !== 'balance' ? ` and ${esc(fp.puppy_name)} is open to reserve again` : ''}.</p>
+<p><a class="btn" href="${esc(puppyBack(env, x))}">Back to Puppy Connection</a></p>`));
+}
+
+async function connectWebhook(request, env, ctx) {
+  if (env.PAYMENTS_MODE !== 'stripe' || !env.STRIPE_CONNECT_WEBHOOK_SECRET) throw notFound();
+  let event;
+  try { event = await verifyStripe(request, env.STRIPE_CONNECT_WEBHOOK_SECRET); } catch (e) {
+    ctx.waitUntil(alertOnce(env, 'stripe_connect_webhook', 'A Stripe Connect webhook was refused',
+      `The portal refused a call to /stripe/connect-webhook: ${e.message}\n\nOne refusal can be a stranger. Repeated refusals mean STRIPE_CONNECT_WEBHOOK_SECRET no longer matches the Connect endpoint's signing secret in Stripe, and paid deposits then mark puppies pending only through the family's thank-you page.`)
+      .catch((x) => console.error('alert failed', x)));
+    return json({ error: e.message }, 400);
+  }
+  try {
+    return json({ received: true, result: await handleConnectEvent(env, event, ctx) });
+  } catch (e) {
+    console.error('connect webhook failed', e);
+    await alertOnce(env, 'stripe_connect_webhook_failed', 'A Stripe Connect webhook failed', `Event ${event.id} (${event.type}) could not be handled: ${String(e.message || e)}\n\nStripe sends it again over the next three days.`)
+      .catch((x) => console.error('alert failed', x));
+    return json({ error: 'The event could not be handled.' }, 500);
+  }
+}
+
+// The practice Stripe pages for Connect, local only (PAYMENTS_MODE sim).
+function simConnectAllowed(request, env) {
+  if (env.PAYMENTS_MODE !== 'sim' || !isLocal(request, env)) throw notFound();
+}
+
+async function simOauthPage(request, env) {
+  simConnectAllowed(request, env);
+  const state = new URL(request.url).searchParams.get('state') || '';
+  return html(page('Practice Stripe', `<p class="sim-flag">Practice Stripe sign-in. Nothing here is real.</p><h1>Link your Stripe account</h1>
+<p>On the real site this is Stripe's own page, where the breeder signs in and picks the account they already have.</p>
+<form method="post" action="/sim/connect/oauth"><input type="hidden" name="state" value="${esc(state)}"><button class="btn btn-primary" name="do" value="link" type="submit">Link a practice account</button>
+<button class="btn" name="do" value="deny" type="submit">Cancel</button></form>`));
+}
+
+async function simOauthPost(request, env) {
+  simConnectAllowed(request, env);
+  const f = await request.formData();
+  const state = String(f.get('state') || '');
+  if (f.get('do') !== 'link') return redirect(`/stripe/connect/oauth-return?error=access_denied&state=${encodeURIComponent(state)}`);
+  const id = `acct_sim_${ulid()}`;
+  await env.DB.prepare('INSERT INTO sim_connect_accounts (id, charges_enabled, payouts_enabled, details_submitted) VALUES (?, 1, 1, 1)').bind(id).run();
+  return redirect(`/stripe/connect/oauth-return?code=sim_code_${id}&state=${encodeURIComponent(state)}`);
+}
+
+async function simOnboardPage(request, env, ctx, id) {
+  simConnectAllowed(request, env);
+  return html(page('Practice Stripe', `<p class="sim-flag">Practice Stripe sign-up. Nothing here is real.</p><h1>Set up your Stripe account</h1>
+<p>On the real site this is Stripe's own sign-up, where the breeder gives their business, identity and bank details to Stripe.</p>
+<form method="post" action="/sim/connect/onboard/${esc(id)}"><button class="btn btn-primary" name="do" value="finish" type="submit">Finish sign-up</button>
+<button class="btn" name="do" value="later" type="submit">Leave it for later</button></form>`));
+}
+
+async function simOnboardPost(request, env, ctx, id) {
+  simConnectAllowed(request, env);
+  const f = await request.formData();
+  if (f.get('do') === 'finish') {
+    await env.DB.prepare('UPDATE sim_connect_accounts SET charges_enabled = 1, payouts_enabled = 1, details_submitted = 1 WHERE id = ?').bind(id).run();
+  }
+  return redirect('/stripe/connect/return');
+}
+
+async function simFamilyPage(request, env, ctx, id) {
+  simConnectAllowed(request, env);
+  const s = await sim.retrieveSession(env, id);
+  if (s.status !== 'open') return html(page('Checkout closed', `<h1>This checkout is ${esc(s.status)}</h1>`));
+  const fk = await env.DB.prepare('SELECT kind FROM family_payments WHERE stripe_session_id = ?').bind(id).first();
+  const lost = showTestNotices(env) ? `<form method="post" action="/sim/family/${esc(id)}/pay"><input type="hidden" name="webhook" value="0">
+<button class="btn" type="submit">Pay, but lose the webhook (tests the thank-you page backstop)</button></form>` : '';
+  return html(page('Practice checkout', `<p class="sim-flag">Practice checkout. No card is charged.</p><h1>${esc(usd(s.amount_total))} ${esc(kindWord(fk && fk.kind))}</h1>
+<form method="post" action="/sim/family/${esc(id)}/pay"><input type="hidden" name="webhook" value="1"><button class="btn btn-primary" type="submit">Pay ${esc(usd(s.amount_total))}</button></form>
+${lost}<form method="post" action="/sim/family/${esc(id)}/cancel"><button class="btn btn-quiet" type="submit">Cancel and go back</button></form>`));
+}
+
+async function simFamilyPay(request, env, ctx, id) {
+  simConnectAllowed(request, env);
+  const f = await request.formData();
+  const fp = await env.DB.prepare('SELECT id, account_id FROM family_payments WHERE stripe_session_id = ?').bind(id).first();
+  if (!fp) throw notFound();
+  const event = await sim.pay(env, id);
+  event.account = fp.account_id;
+  if (f.get('webhook') === '1') await handleConnectEvent(env, event, ctx);
+  return redirect(`/reserve/done?p=${encodeURIComponent(fp.id)}`);
+}
+
+async function simFamilyCancel(request, env, ctx, id) {
+  simConnectAllowed(request, env);
+  const fp = await env.DB.prepare('SELECT id FROM family_payments WHERE stripe_session_id = ?').bind(id).first();
+  if (!fp) throw notFound();
+  return redirect(`/reserve/canceled?p=${encodeURIComponent(fp.id)}`);
+}
+
 // ------------------------------------------------------------------ webhook
 
 async function stripeWebhook(request, env, ctx) {
@@ -2642,6 +2922,29 @@ const ROUTES = [
   ['POST', /^\/sim\/checkout\/([\w-]+)\/pay$/, simPay],
   ['POST', /^\/sim\/checkout\/([\w-]+)\/cancel$/, simCancel],
   ['POST', /^\/stripe\/webhook$/, stripeWebhook],
+  ['GET', /^\/api\/stripe-connect$/, connectScreen],
+  ['POST', /^\/api\/stripe-connect\/link$/, connectLink],
+  ['POST', /^\/api\/stripe-connect\/new$/, connectNew],
+  ['POST', /^\/api\/stripe-connect\/unlink$/, connectUnlink],
+  ['POST', /^\/api\/stripe-connect\/balance-link$/, connectBalanceLink],
+  ['POST', /^\/api\/stripe-connect\/settings$/, connectPaySettings],
+  ['GET', /^\/stripe\/connect\/oauth-return$/, connectOauthReturn],
+  ['GET', /^\/stripe\/connect\/return$/, connectReturn],
+  ['GET', /^\/stripe\/connect\/refresh$/, connectRefresh],
+  ['POST', /^\/stripe\/connect-webhook$/, connectWebhook],
+  ['GET', /^\/reserve\/done$/, reserveDone],
+  ['GET', /^\/reserve\/canceled$/, reserveCanceled],
+  ['GET', /^\/reserve\/balance\/([\w-]+)$/, (r, e, c, token) => balancePage(r, e, c, token)],
+  ['POST', /^\/reserve\/balance\/([\w-]+)$/, balanceStart],
+  ['GET', /^\/reserve\/([\w-]+)$/, (r, e, c, slug) => reservePage(r, e, c, slug)],
+  ['POST', /^\/reserve\/([\w-]+)$/, reserveStart],
+  ['GET', /^\/sim\/connect\/oauth$/, simOauthPage],
+  ['POST', /^\/sim\/connect\/oauth$/, simOauthPost],
+  ['GET', /^\/sim\/connect\/onboard\/([\w-]+)$/, simOnboardPage],
+  ['POST', /^\/sim\/connect\/onboard\/([\w-]+)$/, simOnboardPost],
+  ['GET', /^\/sim\/family\/([\w-]+)$/, simFamilyPage],
+  ['POST', /^\/sim\/family\/([\w-]+)\/pay$/, simFamilyPay],
+  ['POST', /^\/sim\/family\/([\w-]+)\/cancel$/, simFamilyCancel],
   ['GET', /^\/dev\/mail$/, devMail],
   ['GET', /^\/dev\/mail\.json$/, devMailJson],
   ['POST', /^\/internal\/publish$/, internalPublish],

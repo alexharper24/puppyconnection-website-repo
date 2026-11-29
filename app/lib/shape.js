@@ -60,6 +60,14 @@ export async function exportSite(env) {
   ).all()).results) (raised[r.breeder_id] ||= []).push(r.slug);
   const litters = (await db.prepare('SELECT * FROM public_litters ORDER BY id').all()).results;
   const puppies = (await db.prepare('SELECT * FROM public_puppies ORDER BY published_at DESC, slug').all()).results;
+  // Stripe Connect (lib/connect.js, migrations/0107). A puppy whose breeder takes payments online, and
+  // that is available with a price or deposit set, links to its Reserve page on the portal. The key is
+  // left out otherwise, so the file is unchanged for every breeder who has not connected Stripe.
+  const live = env.PAYMENTS_MODE === 'stripe' && env.STRIPE_MODE === 'live' ? 1 : 0;
+  const portal = String(env.PORTAL_ORIGIN || '').replace(/\/+$/, '');
+  const deposits = new Set(portal ? (await db.prepare('SELECT breeder_id FROM breeder_stripe_accounts WHERE charges_enabled = 1 AND livemode = ?').bind(live).all()
+    .catch(() => ({ results: [] }))).results.map((r) => r.breeder_id) : []);
+  const reserve = (p) => (deposits.has(p.breeder_id) && p.availability === 'available' && (p.deposit_cents > 0 || p.price_cents > 0) ? `${portal}/reserve/${encodeURIComponent(p.slug)}` : null);
   // Workplan A8. When an adopted puppy leaves the sitemap and becomes noindex.
   const indexDays = Number((await db.prepare("SELECT value FROM settings WHERE key = 'adopted_index_days'").first())?.value ?? 30);
   const unlistAfter = (p) => (p.availability === 'placed' && p.placed_at ? new Date(Date.parse(p.placed_at) + indexDays * 86400000).toISOString().slice(0, 19) + 'Z' : null);
@@ -122,7 +130,7 @@ export async function exportSite(env) {
       availability: p.availability, hypoallergenic: !!p.hypoallergenic, includes: JSON.parse(p.includes_json || '[]'),
       about: paras(p.description), breeder_url: p.breeder_url, legacy_slug: p.legacy_slug || null, published_at: p.published_at,
       registry: p.registry || null, markings: p.markings || null, health: paras(p.health_notes), vaccinations: paras(p.vaccinations),
-      deworming: paras(p.deworming), disclosures: paras(p.disclosures), deposit_url: p.deposit_url || null, videos: videos[p.id] || [],
+      deworming: paras(p.deworming), disclosures: paras(p.disclosures), deposit_url: p.deposit_url || null, ...(reserve(p) ? { reserve: reserve(p) } : {}), videos: videos[p.id] || [],
       socialization: paras(p.socialization),
       placed_at: p.placed_at || null, unlist_after: unlistAfter(p), documents: docs.puppy[p.id] || [],
       photos: (photos[p.id] || []).map((ph) => ({ ...(ph.r2_key

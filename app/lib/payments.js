@@ -34,11 +34,14 @@ function form(params, prefix = '', out = new URLSearchParams()) {
 
 const stripeProvider = {
   name: 'stripe',
-  async call(env, method, path, params, idempotencyKey) {
+  // account, when given, runs the call on a breeder's connected account (Stripe Connect, the
+  // Stripe-Account header), as lib/connect.js does for a family's deposit.
+  async call(env, method, path, params, idempotencyKey, account) {
     // STRIPE_API_VERSION pins the shape of every object (spec 3). Set it to the version the
     // webhook endpoint is created on, read from the Stripe Dashboard when the account exists.
     if (!env.STRIPE_SECRET_KEY || !env.STRIPE_API_VERSION) throw new HttpError(503, 'Payments are not set up yet.');
     const headers = { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'stripe-version': env.STRIPE_API_VERSION };
+    if (account) headers['stripe-account'] = account;
     let url = `${STRIPE_API}${path}`;
     let body;
     if (method === 'GET') { if (params) url += `?${form(params)}`; } else {
@@ -195,6 +198,9 @@ export function provider(env) {
 }
 
 export const sim = simProvider;
+/** The real Stripe client, for lib/connect.js. */
+export const stripeApi = stripeProvider;
+export { form as stripeForm };
 
 // ---------------------------------------------------------------- creating a checkout
 

@@ -39,6 +39,7 @@ const EMAILS = [
   ['Listings', 'expiring_soon', 'A paid listing is close to its end date.', { items: [{ name: 'Clover', until: 'November 16, 2026' }], portalUrl: `${P}/` }],
   ['Listings', 'expired', 'A paid listing reaches its end date.', { names: ['Clover'], portalUrl: `${P}/` }],
   ['Listings', 'listing_refunded', 'Puppy Connection refunds a listing payment.', { names: ['Clover'], amountCents: 1499, portalUrl: `${P}/` }],
+  ['Listings', 'family_deposit', 'A family pays a deposit for a puppy into the breeder's own Stripe account.', { puppy: 'Clover', amountCents: 30000, reserved: true, portalUrl: `${P}/` }],
   ['Photos', 'photo_reminder', 'A listing has had no new photo for four weeks.', { items: [{ name: 'Clover', link: photos('p1') }], first: true, offlineOn: '2026-11-28', portalUrl: `${P}/` }],
   ['Photos', 'photo_reminder', 'Still no new photo after five weeks, the last reminder.', { items: [{ name: 'Clover', link: photos('p1') }], first: false, offlineOn: '2026-11-28', portalUrl: `${P}/` }],
   ['Photos', 'listing_offline', 'Six weeks with no new photo. The listing comes off the site until one is added.', { items: [{ name: 'Clover', link: photos('p1') }], freeUntil: '2026-12-26', portalUrl: `${P}/` }],

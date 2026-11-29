@@ -85,6 +85,9 @@ export async function settings(env) {
     videoMaxSeconds: Math.max(10, Number(s.video_max_seconds || 120)),
     // migrations/0018. Where a photo that fails the quality check goes: breeder or review.
     photoCheckRoute: s.photo_check_route === 'review' ? 'review' : 'breeder',
+    // migrations/0107. Puppy Connection's share of a family's deposit, in percent, taken by Stripe as
+    // an application fee. 0 until Amber decides.
+    familyFeePercent: Math.min(50, Math.max(0, Number(s.family_fee_percent || 0) || 0)),
   };
 }
 

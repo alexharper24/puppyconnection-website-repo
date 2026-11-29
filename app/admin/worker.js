@@ -627,6 +627,25 @@ async function listCheckouts(req, env) {
   return json(results);
 }
 
+/**
+ * Stripe Connect (lib/connect.js). Deposits families paid into breeders' own Stripe accounts, and which
+ * kennels take them. No family details: Stripe keeps those in the breeder's account.
+ */
+async function listFamilyPayments(req, env) {
+  const { results: rows } = await env.DB.prepare(
+    `SELECT f.id, f.kind, f.puppy_name, f.status, f.amount_cents, f.fee_cents, f.refunded_cents, f.dispute_status, f.reserved, f.review_reason,
+            f.created_at, f.paid_at, COALESCE(bp.business_name, b.email) AS business_name
+       FROM family_payments f JOIN breeders b ON b.id = f.breeder_id LEFT JOIN breeder_profiles bp ON bp.breeder_id = f.breeder_id
+      WHERE f.status IN ('paid','needs_review') ORDER BY f.created_at DESC LIMIT 200`,
+  ).all().catch(() => ({ results: [] }));
+  const { results: accounts } = await env.DB.prepare(
+    `SELECT a.how, a.charges_enabled, a.connected_at, substr(a.account_id, -4) AS ending, COALESCE(bp.business_name, b.email) AS business_name
+       FROM breeder_stripe_accounts a JOIN breeders b ON b.id = a.breeder_id LEFT JOIN breeder_profiles bp ON bp.breeder_id = a.breeder_id
+      ORDER BY business_name`,
+  ).all().catch(() => ({ results: [] }));
+  return json({ rows, accounts });
+}
+
 async function auditList(req, env) {
   const { results } = await env.DB.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 200').all();
   return json(results);
@@ -658,6 +677,8 @@ const EDITABLE = {
   photo_clock_stop: (v) => v === '0' || v === '1',
   // Workplan A12. Days with no new photo to the two warnings, offline and removed, rising.
   inactivity_days: (v) => /^\d{1,3},\d{1,3},\d{1,3},\d{1,3}$/.test(v) && v.split(',').map(Number).every((n, i, a) => n >= 1 && (i === 0 || n > a[i - 1])),
+  // migrations/0107. Puppy Connection's share of each family deposit, in whole percent, 0 to 50.
+  family_fee_percent: (v) => /^\d{1,2}$/.test(v) && Number(v) <= 50,
   // terms_version is no longer typed in here. Publishing on the Terms screen sets it (plan P3.4).
 };
 
@@ -1951,6 +1972,7 @@ const ROUTES = [
   ['POST', /^\/api\/checkouts\/([\w-]+)\/dispute$/, disputeCheckout],
   ['GET', /^\/api\/attention$/, attention],
   ['GET', /^\/api\/checkouts$/, listCheckouts],
+  ['GET', /^\/api\/family-payments$/, listFamilyPayments],
   ['GET', /^\/api\/audit$/, auditList],
   ['GET', /^\/api\/settings$/, getSettings],
   ['GET', /^\/api\/jobs$/, listJobs],

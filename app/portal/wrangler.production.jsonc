@@ -69,6 +69,10 @@
     "STRIPE_MODE": "live",
     "STRIPE_API_VERSION": "2026-09-30.endive",
     "STRIPE_PRICE_ID": "price_1UT6ZpCVXPZ95g1DE73UUTSC",
+    // Stripe Connect (lib/connect.js). The live OAuth client id, a public identifier, not a secret, with
+    // redirect URI https://portal.puppy-connection.com/stripe/connect/oauth-return in Stripe (2026-11-27).
+    // Deposits also need the STRIPE_CONNECT_WEBHOOK_SECRET secret, from a Connect webhook endpoint in Stripe.
+    "STRIPE_CONNECT_CLIENT_ID": "ca_VTyoku5nvccRStpNpUFcTAFZCa5Dj8ZH",
     // Puppy videos (workplan A3, lib/stream.js). Videos stay off until Stream is subscribed on
     // this account and Alex sets the STREAM_API_TOKEN secret (a token with Stream Edit). Then set
     // STREAM_MODE to "stream" and STREAM_CUSTOMER_CODE to the <code> in the account's

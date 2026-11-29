@@ -51,6 +51,7 @@ const DATA = {
   expiring_soon: { items: [{ name: EVIL, until: 'November 16, 2026' }], portalUrl: `${P}/` },
   expired: { names: [EVIL], portalUrl: `${P}/` },
   listing_refunded: { names: [EVIL], amountCents: 2500, portalUrl: `${P}/` },
+  family_deposit: { puppy: EVIL, amountCents: 30000, reserved: true, portalUrl: `${P}/` },
   photo_reminder: { items: [{ name: EVIL, link: `${P}/#/puppies/p1/photos` }, { name: 'Clover', link: `${P}/#/puppies/p2/photos` }], first: true, offlineOn: '2026-11-16', portalUrl: `${P}/` },
   listing_offline: { items: [{ name: EVIL, link: `${P}/#/puppies/p1/photos` }], freeUntil: '2026-12-01', portalUrl: `${P}/` },
   listing_removed: { names: [EVIL], feeCents: 2500, portalUrl: `${P}/` },

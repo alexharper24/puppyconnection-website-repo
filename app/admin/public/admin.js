@@ -1231,7 +1231,7 @@
       shell(head('Payments', 'Every checkout a breeder has started. ' + (practice
         ? 'This copy uses the practice checkout, so a payment can be refunded here, which takes its puppies off the site and emails the breeder.'
         : 'Refunds and disputes are handled in the Stripe Dashboard, and they show up here.')) +
-        listPanel({ id: 'pay', find: 'Breeder or puppy', tabs: seg('payments', f ? 'status=' + f : '', tabs, 'Payment status') }));
+        listPanel({ id: 'pay', find: 'Breeder or puppy', tabs: seg('payments', f ? 'status=' + f : '', tabs, 'Payment status') }) + '<div id="family-pay"></div>');
       list($('#pay'), { rows: rows, text: function (c) { return [c.business_name, c.puppies].join(' '); },
         head: sh('at', 'Started') + sh('breeder', 'Breeder') + '<th class="hide-md">Puppies</th>' + sh('amount', 'Amount', 'num hide-sm') + sh('status', 'Status'),
         sorts: { at: function (c) { return c.created_at; }, breeder: function (c) { return c.business_name; }, amount: function (c) { return c.amount_total_cents; }, status: function (c) { return c.payment_status || c.status; } },
@@ -1277,7 +1277,36 @@
             });
           });
         } });
+      familyDeposits();
     });
+  }
+
+  /* Stripe Connect (docs/stripe-connect-plan.md). The deposits, full prices and balances families paid
+     into breeders' own Stripe accounts, and the kennels that take them. Refunds and disputes happen in the breeder's Stripe. */
+  function familyDeposits() {
+    var box = $('#family-pay');
+    if (!box) return;
+    api('GET', '/api/family-payments').then(function (F) {
+      if (!F.rows.length && !F.accounts.length) return;
+      var st = function (r) {
+        return r.status === 'needs_review' ? 'To review' : r.dispute_status ? 'Disputed' : r.refunded_cents >= r.amount_cents ? 'Refunded'
+          : r.refunded_cents ? 'Partly refunded' : r.reserved ? 'Paid, puppy pending' : 'Paid';
+      };
+      var kinds = { deposit: 'Deposit', full: 'Full price', balance: 'Balance' };
+      box.innerHTML = '<section class="card" style="margin-top:1.5rem"><h2>Payments families made to breeders</h2>' +
+        '<p class="muted">Families pay these straight into the breeder\'s own Stripe account. The breeder handles refunds and disputes there.</p>' +
+        (F.rows.length ? '<div class="table-wrap"><table class="list"><thead><tr><th>Paid</th><th>Breeder</th><th>Puppy</th><th>Payment</th><th class="num">Amount</th><th class="num hide-sm">Our share</th><th>Status</th></tr></thead><tbody>' +
+          F.rows.map(function (r) {
+            return '<tr><td class="when">' + esc(when(r.paid_at || r.created_at)) + '</td><td class="brk">' + esc(r.business_name) + '</td><td>' + esc(r.puppy_name) + '</td>' +
+              '<td>' + esc(kinds[r.kind] || 'Deposit') + '</td>' +
+              '<td class="num">' + esc(money(r.amount_cents)) + '</td><td class="num hide-sm">' + esc(r.fee_cents ? money(r.fee_cents) : '') + '</td>' +
+              '<td>' + esc(st(r)) + (r.review_reason ? '<span class="sub">' + esc(r.review_reason) + '</span>' : '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p>No payments yet.</p>') +
+        '<h3>Kennels taking payments</h3><ul>' + F.accounts.map(function (a) {
+          return '<li>' + esc(a.business_name) + ', Stripe account ending ' + esc(a.ending) + ' (' + (a.how === 'linked' ? 'linked' : 'set up here') + ', ' +
+            (a.charges_enabled ? 'taking payments' : 'waiting on Stripe') + ')</li>';
+        }).join('') + '</ul></section>';
+    }).catch(function () { /* the section stays empty */ });
   }
 
   // ------------------------------------------------------------ breeds (plan P3.3)
@@ -1468,6 +1497,7 @@
     photo_clock_stop: ['Stop the photo clock at the first warning (1 yes, 0 no). While it is 1 a listing with no new photo gets one warning and is never taken offline or removed', 'number'],
     inactivity_days: ['Days with no new photo before the first email, the last email, taking a listing offline, and removing it, separated by commas. A new photo brings an offline listing back free until it is removed', 'text'],
     adopted_index_days: ['Days after a puppy is marked adopted that its page leaves Google (the page stays on the site)', 'number'],
+    family_fee_percent: ['Puppy Connection\'s share of each payment a family makes to a breeder online, in whole percent (0 takes no share)', 'number'],
     photo_check_route: ['Where a photo that fails the photo check goes: breeder (they are told what is wrong and upload another) or review (it waits for you in Photo review)', 'text'],
   };
   function settings() {

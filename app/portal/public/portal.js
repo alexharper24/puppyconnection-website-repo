@@ -1513,7 +1513,7 @@
       '<div class="grid-2"><div class="field"><label for="p-sex">Sex</label><select id="p-sex" name="sex"' + dis + '><option value="">Not set</option><option value="female"' + (x && x.sex === 'female' ? ' selected' : '') + '>Female</option><option value="male"' + (x && x.sex === 'male' ? ' selected' : '') + '>Male</option></select></div>' +
       colorField('p', x ? x.color : '', br, dis) + '</div>' + coatField(x ? x.coat : '', br, dis) +
       '<div class="grid-2"><div class="field"><label for="p-price">Price ($)</label><input id="p-price" name="price" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.price_cents) : '') + '" required' + dis + '></div>' +
-      '<div class="field"><label for="p-dep">Deposit ($)</label><input id="p-dep" name="deposit" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.deposit_cents) : '') + '"' + dis + '><div class="hint">With Take deposits online on your Account page, families can pay this on the puppy\'s page.</div></div></div>' +
+      '<div class="field"><label for="p-dep">Deposit ($)</label><input id="p-dep" name="deposit" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.deposit_cents) : '') + '"' + dis + '><div class="hint">With Take payments online turned on from your Account page, families can pay this deposit from the puppy\'s page.</div></div></div>' +
       '<div class="field"><label>Status</label>' + seg() + '<div class="hint">Placed puppies stay visible in their litter, marked placed.</div></div>' +
       '<div class="field"><label for="p-desc">Description</label><textarea id="p-desc" name="description"' + dis + '>' + esc(x ? x.description : '') + '</textarea></div>' +
       // Alex, 2026-11-27, from Hope. Its own heading on the puppy page.

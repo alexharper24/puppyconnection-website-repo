@@ -1513,7 +1513,7 @@
       '<div class="grid-2"><div class="field"><label for="p-sex">Sex</label><select id="p-sex" name="sex"' + dis + '><option value="">Not set</option><option value="female"' + (x && x.sex === 'female' ? ' selected' : '') + '>Female</option><option value="male"' + (x && x.sex === 'male' ? ' selected' : '') + '>Male</option></select></div>' +
       colorField('p', x ? x.color : '', br, dis) + '</div>' + coatField(x ? x.coat : '', br, dis) +
       '<div class="grid-2"><div class="field"><label for="p-price">Price ($)</label><input id="p-price" name="price" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.price_cents) : '') + '" required' + dis + '></div>' +
-      '<div class="field"><label for="p-dep">Deposit ($)</label><input id="p-dep" name="deposit" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.deposit_cents) : '') + '"' + dis + '></div></div>' +
+      '<div class="field"><label for="p-dep">Deposit ($)</label><input id="p-dep" name="deposit" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.deposit_cents) : '') + '"' + dis + '><div class="hint">With Take deposits online on your Account page, families can pay this on the puppy\'s page.</div></div></div>' +
       '<div class="field"><label>Status</label>' + seg() + '<div class="hint">Placed puppies stay visible in their litter, marked placed.</div></div>' +
       '<div class="field"><label for="p-desc">Description</label><textarea id="p-desc" name="description"' + dis + '>' + esc(x ? x.description : '') + '</textarea></div>' +
       // Alex, 2026-11-27, from Hope. Its own heading on the puppy page.
@@ -1599,7 +1599,7 @@
       area('p-vacc', 'vaccinations', 'Vaccinations', 'Which shots and when.') +
       area('p-worm', 'deworming', 'Deworming', '') +
       area('p-disc', 'disclosures', 'Disclosures', 'Anything a family should know before they decide.') +
-      '<div class="field"><label for="p-depurl">Deposit link</label><input id="p-depurl" name="deposit_url" type="url" value="' + esc(x ? x.deposit_url : '') + '"' + dis + '><div class="hint">Your own deposit page. Families pay you there, never Puppy Connection.</div></div>' +
+      '<div class="field"><label for="p-depurl">Deposit link</label><input id="p-depurl" name="deposit_url" type="url" value="' + esc(x ? x.deposit_url : '') + '"' + dis + '><div class="hint">Your own deposit page, shown when you do not take deposits online through Puppy Connection.</div></div>' +
       '</details>';
   }
 
@@ -2592,6 +2592,104 @@
 
   function refreshMe() { return api('GET', '/api/me').then(function (me) { state.me = me; }); }
 
+  /* Stripe Connect (docs/stripe-connect-plan.md, Alex 2026-11-27). The main contact links the Stripe
+     account they already have or sets up a new one, and families then pay a puppy's deposit on its
+     page, straight into that account. The card stays hidden until payments are switched on. */
+  function stripeCard() {
+    var box = $('#stripe-card');
+    if (!box) return;
+    var hq = location.hash.split('?')[1] || '', note = '';
+    hq.split('&').forEach(function (kv) {
+      var k = kv.split('=')[0], v = decodeURIComponent((kv.split('=')[1] || '').replace(/\+/g, ' '));
+      if (k === 'stripe_error') note = '<p class="notice">' + esc(v) + '</p>';
+      if (k === 'stripe' && v === 'linked') note = '<p class="notice">Your Stripe account is linked.</p>';
+      if (k === 'stripe' && v === 'pending') note = '<p class="notice">Stripe has your details. Payments switch on as soon as Stripe finishes checking them.</p>';
+      if (k === 'stripe' && v === 'ready') note = '<p class="notice">Your Stripe account is ready to take payments.</p>';
+    });
+    api('GET', '/api/stripe-connect').then(function (C) {
+      if (C.mode === 'off') return;
+      var a = C.account, main = C.can_manage, body;
+      var share = C.fee_percent > 0 ? ' Puppy Connection keeps ' + esc(String(C.fee_percent)) + '% of each payment, and Stripe takes its card fee from the rest.' : ' Stripe takes its card fee from each payment.';
+      if (!a) {
+        body = '<p>Families can pay a deposit or the full price for a puppy right from its Puppy Connection page, and the money goes straight to your own Stripe account. Puppy Connection never holds it.' + share + ' After a deposit, you can send the family a link to pay the balance.</p>' +
+          (main ? '<div class="btn-row"><button class="btn btn-primary" type="button" id="stripe-link">Link my Stripe account</button><button class="btn" type="button" id="stripe-new">Set up a new Stripe account</button></div>' +
+            '<p class="small muted">Already take payments with Stripe? Link that account and sign in to Stripe when it asks. Otherwise Stripe walks you through setting one up, with your business, identity and bank details going to Stripe, not to Puppy Connection.</p>'
+            : '<p class="small muted">The kennel\'s main contact can connect a Stripe account here.</p>');
+      } else {
+        var since = (a.how === 'linked' ? 'Linked' : 'Set up') + ' on ' + esc(day(a.connected_at));
+        if (a.ready) {
+          body = '<p><span class="pill pill-ok">On</span> Families can pay a deposit or the full price into your Stripe account ending ' + esc(a.ending) + '.' + share + '</p>' +
+            '<p class="small muted">' + since + '. Payments, refunds and payouts are in your <a href="https://dashboard.stripe.com/" target="_blank" rel="noopener">Stripe Dashboard</a>.</p>';
+        } else if (a.how === 'created' && !a.details_submitted) {
+          body = '<p>Your Stripe sign-up is not finished yet. Payments switch on once it is done and Stripe has checked your details.</p>' +
+            (main ? '<div class="btn-row"><button class="btn btn-primary" type="button" id="stripe-new">Finish Stripe sign-up</button></div>' : '');
+        } else {
+          body = '<p>Stripe is checking your account ending ' + esc(a.ending) + '. Payments switch on as soon as Stripe says it can take them. If Stripe needs anything more, it emails you.</p>';
+        }
+        // The card fee and sales tax, as on Teapup and Sweet Puppy Paws (2026-11-28).
+        var P = C.pay || { card_fee: 0, tax_bp: 0 };
+        body += '<h3>Card fee and sales tax</h3>' + (main
+          ? '<form id="pay-settings" novalidate><div class="field"><label><input type="checkbox" name="card_fee"' + (P.card_fee ? ' checked' : '') + '> Add a 3% fee to credit card payments</label>' +
+            '<p class="hint">Debit and prepaid cards are then not taken online, because a card fee is only allowed on credit cards. Tell Stripe in writing 30 days before you start the fee.</p></div>' +
+            '<div class="field"><label for="tax-pct">Sales tax rate, in percent</label><input id="tax-pct" name="tax_percent" type="text" inputmode="decimal" value="' + esc(String(P.tax_bp / 100)) + '">' +
+            '<p class="hint">Added to a payment in full and to the balance, on the price plus any card fee. Never added to a deposit. Leave it at 0 for no tax.</p></div>' +
+            '<button class="btn btn-sm" type="submit">Save</button></form>'
+          : '<p>' + (P.card_fee ? 'A 3% fee is added to credit card payments.' : 'No card fee is added.') + ' ' + (P.tax_bp ? 'Sales tax of ' + esc(String(P.tax_bp / 100)) + '% is added to payments in full and balances.' : 'No sales tax is added.') + '</p>');
+        body += main ? '<div class="btn-row"><button class="btn btn-sm btn-danger" type="button" id="stripe-unlink">Stop taking payments here</button></div>' : '';
+      }
+      // Paid payments, with a balance link for each deposit that still has a balance (Amber, 2026-11-28).
+      var kinds = { deposit: 'Deposit', full: 'Full price', balance: 'Balance' };
+      var paid = C.payments || [];
+      if (paid.length) {
+        body += '<h3>Paid through Puppy Connection</h3><div class="table-wrap"><table class="list"><tbody>' + paid.map(function (p) {
+          var state = p.disputed ? 'Disputed' : p.refunded ? 'Refunded' : p.balance_paid ? 'Balance paid' : '';
+          return '<tr><td class="when">' + esc(day(p.paid_at)) + '</td><td>' + esc(p.puppy) + '<span class="sub">' + esc(kinds[p.kind] || 'Deposit') + (state ? ', ' + esc(state) : '') + '</span></td>' +
+            '<td class="num">' + esc(money(p.amount_cents)) + '</td>' +
+            '<td>' + (p.balance_cents > 0 ? '<button class="btn btn-sm" type="button" data-balance="' + esc(p.id) + '">Get balance link</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div><div id="balance-out"></div>';
+      }
+      box.innerHTML = '<h2>Take payments online</h2>' + note + body;
+      box.hidden = false;
+      function go(path, btn) {
+        btn.disabled = true;
+        api('POST', path, {}).then(function (r) { location.href = r.url; }).catch(function (err) { btn.disabled = false; showError(box, err); });
+      }
+      var l = $('#stripe-link'), n = $('#stripe-new'), u = $('#stripe-unlink');
+      if (l) l.addEventListener('click', function () { go('/api/stripe-connect/link', l); });
+      if (n) n.addEventListener('click', function () { go('/api/stripe-connect/new', n); });
+      if (u) u.addEventListener('click', function () {
+        if (!pcConfirm(u, 'Stop taking payments through Puppy Connection? Your Stripe account and its payments stay as they are.', { yes: 'Stop payments', danger: true })) return;
+        api('POST', '/api/stripe-connect/unlink', {}).then(function () { toast('Payments stopped'); location.hash = '#/account'; accountScreen(); })
+          .catch(function (err) { showError(box, err); });
+      });
+      var ps = $('#pay-settings');
+      if (ps) ps.addEventListener('submit', function (e) {
+        e.preventDefault();
+        api('POST', '/api/stripe-connect/settings', { card_fee: ps.card_fee.checked, tax_percent: ps.tax_percent.value })
+          .then(function () { toast('Saved'); }).catch(function (err) { showError(ps, err); });
+      });
+      $$('[data-balance]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var out = $('#balance-out');
+          b.disabled = true;
+          api('POST', '/api/stripe-connect/balance-link', { id: b.getAttribute('data-balance') }).then(function (r) {
+            b.disabled = false;
+            out.innerHTML = '<div class="field"><label for="balance-url">Balance link for ' + esc(r.puppy) + ', ' + esc(money(r.balance_cents)) + '</label>' +
+              '<input id="balance-url" type="text" readonly value="' + esc(r.url) + '"></div>' +
+              '<div class="btn-row"><button class="btn btn-primary btn-sm" type="button" id="balance-copy">Copy link</button></div>' +
+              '<p class="small muted">Send this link to the family. It takes the balance from the puppy\'s price as it is when they pay, and getting a new link stops this one working.</p>';
+            var inp = $('#balance-url');
+            inp.addEventListener('focus', function () { inp.select(); });
+            $('#balance-copy').addEventListener('click', function () {
+              (navigator.clipboard ? navigator.clipboard.writeText(r.url) : Promise.reject()).then(function () { toast('Link copied'); })
+                .catch(function () { inp.focus(); inp.select(); });
+            });
+          }).catch(function (err) { b.disabled = false; showError(box, err); });
+        });
+      });
+    }).catch(function () { /* the card stays hidden */ });
+  }
+
   function accountScreen() {
     api('GET', '/api/account').then(function (A) {
       var req = A.close_request, op = A.operator, S = A.security || {}, acc = A.access || {};
@@ -2602,6 +2700,7 @@
         '<tr><td>Signed in on</td><td>' + plural(A.sessions, 'device or browser', 'devices or browsers') + '</td></tr>' +
         (!op && A.signed_in_as && A.signed_in_as.toLowerCase() !== A.email.toLowerCase() ? '<tr><td>You signed in as</td><td><b>' + esc(A.signed_in_as) + '</b></td></tr>' : '') + '</tbody></table>' +
         '<p class="small muted">This address is private. To change it, the main contact can make another person on the kennel the main contact, or Puppy Connection can change it for you.</p></section>' +
+        '<section class="card" id="stripe-card" hidden></section>' +
         (op ? '' :
           '<section class="card" id="password-card"><h2>Password</h2>' +
           (S.password_set ? '<p>You set your password on ' + esc(day(S.password_set_at)) + '. Changing it signs you out on your other devices.</p>' : '<p>You have not set a password. Set one here to sign in with your email and password as well as with Google.</p>') +
@@ -2651,6 +2750,7 @@
               '<form id="close-form" novalidate><div class="field"><label for="close-reason">Anything you would like to tell us <span class="muted">(optional)</span></label><textarea id="close-reason" name="reason" style="min-height:80px"></textarea></div>' +
               '<button class="btn btn-danger" type="submit">Ask to close my account</button></form>') + '</section>') +
         '<section class="card"><h2>Your information</h2><p>Read how Puppy Connection uses and protects what you give us.</p><div class="btn-row"><a class="btn" href="/privacy" target="_blank" rel="noopener">Privacy policy</a><a class="btn" href="/terms" target="_blank" rel="noopener">Listing terms</a></div></section>', true);
+      stripeCard();
       var soa = $('#signout-all');
       if (soa) soa.addEventListener('click', function () {
         if (!pcConfirm(soa, 'Sign out of every device, including this one?', { yes: 'Sign out everywhere' })) return;

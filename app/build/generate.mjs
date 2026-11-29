@@ -1094,7 +1094,11 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
     // when there is one, otherwise their listings page, and a jump to the contact details.
     const outLabel = ownPage(p) ? `See ${p.name} on the breeder's website` : "See the breeder's available puppies";
     const outBtn = (p.breeder_url && !p.placed ? `<a class="btn btn-primary puppy-out" href="${esc(p.breeder_url)}" target="_blank" rel="noopener">${esc(outLabel)}</a>` : '')
-      + (p.deposit_url && !p.placed ? `<a class="btn btn-ghost puppy-out" href="${esc(p.deposit_url)}" target="_blank" rel="noopener">Place a deposit with the breeder</a>` : '');
+      // Stripe Connect (lib/connect.js). A breeder who takes payments online gets the Reserve button,
+      // which replaces their own deposit link so the family sees one way to pay. No amount on the
+      // button, which Stripe's own page shows with any card fee and tax (Alex, 2026-11-28).
+      + (p.reserve && !p.placed ? `<a class="btn btn-gold puppy-out puppy-reserve" href="${esc(p.reserve)}">Reserve ${esc(p.name)}</a>`
+        : p.deposit_url && !p.placed ? `<a class="btn btn-ghost puppy-out" href="${esc(p.deposit_url)}" target="_blank" rel="noopener">Place a deposit with the breeder</a>` : '');
     const contact = [
       b && b.website ? `<li><a href="${esc(b.website)}" target="_blank" rel="noopener"><b>Website</b> ${esc(host(b.website))}</a></li>` : '',
       b && b.phone ? `<li><a href="tel:${esc(tel(b.phone))}"><b>Call</b> ${esc(b.phone)}</a></li>` : '',

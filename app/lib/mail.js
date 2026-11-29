@@ -172,6 +172,23 @@ export const TEMPLATES = {
       'If you have a question about this, reply to this email.' + (portalUrl ? `\n\n${portalUrl}` : '') + signOff(),
     link: portalUrl || undefined,
   }),
+  // Stripe Connect (lib/connect.js). A family paid a deposit, the full price or the balance into the
+  // breeder's own Stripe account.
+  family_deposit: ({ puppy, amountCents, baseCents, reserved, portalUrl, kind = 'deposit' }) => ({
+    subject: `A family paid ${kind === 'full' ? 'the full price' : kind === 'balance' ? 'the balance' : 'a deposit'} for ${puppy}`,
+    text: `A family paid ${kind === 'full' ? `the full price of $${(amountCents / 100).toFixed(2)}` : kind === 'balance' ? `the $${(amountCents / 100).toFixed(2)} balance`
+      : `a $${(amountCents / 100).toFixed(2)} deposit`} for ${puppy} through Puppy Connection` +
+      (baseCents && baseCents !== amountCents ? `, which is $${(baseCents / 100).toFixed(2)} plus the card fee and sales tax you set. ` : '. ') +
+      'The money went straight to your Stripe account, and the family\'s name, email and phone number are with the payment in your Stripe Dashboard.\n\n' +
+      (kind === 'balance'
+        ? `${puppy} is now paid in full. Change ${puppy} in your breeder portal when ${puppy} goes home.`
+        : reserved
+          ? `${puppy} is now marked pending on the site. Change it in your breeder portal when ${puppy} goes home, or if the payment is refunded.` +
+            (kind === 'deposit' ? ' When the family is ready to pay the rest, get a balance link from Take payments online on your Account page and send it to them.' : '')
+          : `${puppy} was no longer marked available when the payment finished, so please check the payment in Stripe and contact the family.`) +
+      (portalUrl ? `\n\n${portalUrl}` : '') + signOff(),
+    link: portalUrl || undefined,
+  }),
   // Workplan A12, the photo-based listing schedule (lib/inactivity.js). Pre-written and automatic,
   // the wording lives here in code. Each email explains the rule, what happens next and why a
   // current listing helps, and links straight to each puppy's photos in the portal.

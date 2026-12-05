@@ -32,7 +32,8 @@ import { provider, handleEvent } from '../lib/payments.js';
 import { siteStatus, publishNow } from '../lib/publish.js';
 import { csvResponse } from '../lib/csv.js';
 import { addSubscriber, parseSubscriberCsv, readSubscriberRows, EMAIL_OK } from '../lib/subscribers.js';
-import { mailingAddress, startCampaign, runCampaigns, sendCampaignTest, audienceCount, audienceOf, renderCampaign, unknownFields, pictureIds, ADDRESS_NOT_SET } from '../lib/campaigns.js';
+import { mailingAddress, startCampaign, runCampaigns, sendCampaignTest, audienceCount, audienceOf, renderCampaign, unknownFields, pictureIds, ADDRESS_NOT_SET,
+  isBreederAudience, breederRecipients, campaignKennel, startBreederCampaign } from '../lib/campaigns.js';
 import { emailLogoUrl } from '../lib/email-html.js';
 import { cleanImage } from '../lib/images.js';
 import { randomToken } from '../lib/util.js';
@@ -1410,8 +1411,12 @@ async function subscribersCsv(req, env) {
 // ------------------------------------------------------------------ sending to the mailing list
 
 async function listCampaigns(req, env) {
+  // A breeder email's draft belongs to the Breeder emails screen (migrations/0108), and once sent it shows in this history too.
   const { results } = await env.DB.prepare(
-    'SELECT id, subject, body, status, audience, created_by, created_at, updated_at, send_started_at, sent_at, total, sent_count, failed_count FROM campaigns ORDER BY created_at DESC LIMIT 50',
+    `SELECT c.id, c.subject, c.body, c.status, c.audience, c.created_by, c.created_at, c.updated_at, c.send_started_at, c.sent_at, c.total, c.sent_count, c.failed_count, k.kennel
+       FROM campaigns c LEFT JOIN campaign_kennel k ON k.campaign_id = c.id
+      WHERE c.audience IN ('subscribers', 'all', 'selected') OR c.status != 'draft'
+      ORDER BY c.created_at DESC LIMIT 50`,
   ).all();
   // The count for each audience, shown on the send button before anything is sent (launch workplan C5).
   const n = await audienceCount(env, 'subscribers'), all = await audienceCount(env, 'all');
@@ -1466,9 +1471,10 @@ async function createCampaign(req, env, ctx, id, who) {
   return json({ id: cid }, 201);
 }
 
+/** A mailing list email. A breeder email is not one, so no list route can change, test or send it. */
 async function draftOf(env, id) {
   const c = await env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first();
-  if (!c) throw notFound();
+  if (!c || isBreederAudience(c.audience)) throw notFound();
   return c;
 }
 
@@ -1565,7 +1571,9 @@ async function previewCampaign(req, env) {
   const c = { subject: String(body.subject || '').slice(0, 150) || '(no subject yet)', body: String(body.body || '').slice(0, 20000) };
   const address = await mailingAddress(env);
   const msg = renderCampaign(c, { token: 'preview', portalOrigin: env.PORTAL_ORIGIN || '', address: address || ADDRESS_NOT_SET,
-    status: body.status === 'contact' ? 'contact' : 'subscribed', logoUrl: emailLogoUrl(env), name: String(body.name || '').slice(0, 100) });
+    status: body.status === 'contact' ? 'contact' : 'subscribed', logoUrl: emailLogoUrl(env), name: String(body.name || '').slice(0, 100),
+    // A breeder email (migrations/0108) is drawn with the breeder footer, and a sample kennel name for the greeting.
+    kind: body.kind === 'breeder' ? 'breeder' : 'list', kennel: String(body.kennel || '').slice(0, 120) });
   return json({ subject: msg.subject, html: msg.html, text: msg.text, unknown: unknownFields(c.subject, c.body) });
 }
 
@@ -1579,6 +1587,115 @@ async function putMailingAddress(req, env, ctx, id, who) {
     auditStmt(env, 'operator', who.email, 'settings.update', 'settings', 'mailing_address', { value: before || null }, { value: address }),
   ]);
   return json({ ok: true, address });
+}
+
+// ------------------------------------------------------------------ breeder emails (migrations/0108)
+// Alex, 2026-12-05. Staff and owners email every approved kennel, or one kennel from its drawer, in the same editor
+// as the mailing list. A breeder email's audience is fixed when its draft is made, the list routes refuse it (draftOf),
+// and these routes refuse a list email, so staff can reach breeders and never the mailing list.
+
+/** A breeder email, or 404. */
+async function breederDraftOf(env, id) {
+  const c = await env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first();
+  if (!c || !isBreederAudience(c.audience)) throw notFound();
+  const k = c.audience === 'breeder' ? await campaignKennel(env, id) : null;
+  return { ...c, breeder_id: k ? k.breeder_id : null, kennel: k ? k.kennel : null };
+}
+
+/** Who an audience reaches now, for the editor: how many, how many have a name, how many turned announcements off. */
+async function breederReach(env, breederId) {
+  const r = await breederRecipients(env, breederId || null);
+  return { count: r.people.length, named: r.people.filter((p) => p.name).length, opted_out: r.opted_out };
+}
+
+async function kennelOf(env, breederId) {
+  const b = await env.DB.prepare('SELECT b.id, b.status, p.business_name FROM breeders b LEFT JOIN breeder_profiles p ON p.breeder_id = b.id WHERE b.id = ?').bind(breederId).first();
+  if (!b) throw notFound();
+  return { id: b.id, status: b.status, name: b.business_name || 'This kennel' };
+}
+
+/** The Breeder emails screen: every breeder email, newest first, and who the chosen audience reaches now. */
+async function listBreederEmails(req, env) {
+  const q = new URL(req.url).searchParams;
+  const breederId = q.get('breeder') || '';
+  const { results } = await env.DB.prepare(
+    `SELECT c.id, c.subject, c.body, c.status, c.audience, c.created_by, c.created_at, c.updated_at, c.send_started_at, c.sent_at, c.total, c.sent_count, c.failed_count,
+            k.breeder_id, k.kennel
+       FROM campaigns c LEFT JOIN campaign_kennel k ON k.campaign_id = c.id
+      WHERE c.audience IN ('breeders', 'breeder') ORDER BY c.created_at DESC LIMIT 100`,
+  ).all();
+  const kennel = breederId ? await kennelOf(env, breederId) : null;
+  return json({ campaigns: results, kennel, reach: await breederReach(env, kennel ? kennel.id : null),
+    address: await mailingAddress(env), email_mode: env.EMAIL_MODE || 'off' });
+}
+
+async function createBreederEmail(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const body = await readJson(req);
+  const { subject, text } = campaignInput(body);
+  const kennel = body.breeder_id ? await kennelOf(env, String(body.breeder_id)) : null;
+  const cid = ulid(), t = now(), audience = kennel ? 'breeder' : 'breeders';
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO campaigns (id, subject, body, created_by, created_at, updated_at, audience) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(cid, subject, text, who.email, t, t, audience),
+    ...(kennel ? [env.DB.prepare('INSERT INTO campaign_kennel (campaign_id, breeder_id, kennel) VALUES (?, ?, ?)').bind(cid, kennel.id, kennel.name)] : []),
+    auditStmt(env, 'operator', who.email, 'campaign.create', 'campaign', cid, null, { subject, audience, breeder_id: kennel ? kennel.id : null }),
+  ]);
+  return json({ id: cid }, 201);
+}
+
+async function updateBreederEmail(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const c = await breederDraftOf(env, id);
+  if (c.status !== 'draft') throw bad('That email has been sent, so it can no longer be changed.');
+  const { subject, text } = campaignInput(await readJson(req));
+  await env.DB.batch([
+    env.DB.prepare("UPDATE campaigns SET subject = ?, body = ?, updated_at = ? WHERE id = ? AND status = 'draft'").bind(subject, text, now(), id),
+    auditStmt(env, 'operator', who.email, 'campaign.update', 'campaign', id, { subject: c.subject }, { subject }),
+  ]);
+  return json({ ok: true });
+}
+
+async function deleteBreederEmail(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const c = await breederDraftOf(env, id);
+  if (c.status !== 'draft') throw bad('A sent email stays in the list as a record.');
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM campaign_kennel WHERE campaign_id = ? AND EXISTS (SELECT 1 FROM campaigns WHERE id = ? AND status = 'draft')").bind(id, id),
+    env.DB.prepare("DELETE FROM campaigns WHERE id = ? AND status = 'draft'").bind(id),
+    auditStmt(env, 'operator', who.email, 'campaign.delete', 'campaign', id, { subject: c.subject }, null),
+  ]);
+  return json({ ok: true });
+}
+
+async function testBreederEmail(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const c = await breederDraftOf(env, id);
+  await readyToSend(env, c);
+  await sendCampaignTest(env, c, who.email, who.person && who.person.name, { kennel: c.kennel || '' });
+  await auditStmt(env, 'operator', who.email, 'campaign.test', 'campaign', id, null, { subject: c.subject, audience: c.audience, to: 'self' }).run();
+  return json({ ok: true, to: who.email });
+}
+
+async function sendBreederEmail(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const c = await breederDraftOf(env, id);
+  if (c.status !== 'draft') throw bad('That email has already been sent or is sending.');
+  if (!(await mailingAddress(env))) throw bad('An owner has to add the mailing address on the Mailing list screen first.');
+  await readyToSend(env, c);
+  const { count } = await breederReach(env, c.breeder_id);
+  if (!count) throw bad(c.kennel ? `Nobody who signs in for ${c.kennel} can get this email.` : 'No approved breeder can get this email.');
+  // The count the operator saw must still be the count, so a send never reaches more people than they confirmed.
+  if (Number((await readJson(req)).confirm_count) !== count) throw bad(`This email would reach ${count} ${count === 1 ? 'person' : 'people'} now. Check the number and send again.`);
+  let total;
+  try { total = await startBreederCampaign(env, id); } catch (e) { throw bad(e.message); }
+  const after = { subject: c.subject, audience: c.audience, total, kennel: c.kennel || null };
+  await env.DB.batch([
+    auditStmt(env, 'operator', who.email, 'campaign.send', 'campaign', id, null, after),
+    // The kennel's own Activity shows the email (Alex, 2026-12-05).
+    ...(c.breeder_id ? [auditStmt(env, 'operator', who.email, 'breeder.email', 'breeder', c.breeder_id, null, { campaign: id, subject: c.subject, total })] : []),
+  ]);
+  ctx.waitUntil(runCampaigns(env).catch((e) => console.error('campaign run failed', e)));
+  return json({ ok: true, total });
 }
 
 // ------------------------------------------------------------------ the people who sign in here
@@ -1896,6 +2013,14 @@ const STAFF_ALLOWED = [
   ['GET', /^\/api\/photo-review$/],
   ['POST', /^\/api\/photo-review\/[\w-]+\/(keep|send_back)$/],
   ['POST', /^\/api\/listing-reports\/[\w-]+\/(handled|dismissed)$/],
+  // Alex, 2026-12-05 (migrations/0108). Staff email breeders, all of them or one kennel, with the editor's preview and
+  // pictures. The mailing list routes stay with the owners, and a list email cannot be reached through these.
+  ['GET', /^\/api\/breeder-emails$/],
+  ['POST', /^\/api\/breeder-emails$/],
+  ['PUT', /^\/api\/breeder-emails\/[\w-]+$/],
+  ['DELETE', /^\/api\/breeder-emails\/[\w-]+$/],
+  ['POST', /^\/api\/breeder-emails\/[\w-]+\/(test|send)$/],
+  ['POST', /^\/api\/(campaign-preview|email-pictures)$/],
 ];
 // The admin's pages may show pictures from the portal and the email logo from the public site,
 // because the list email preview loads both from the same public addresses the email uses (Alex,
@@ -1941,6 +2066,12 @@ const ROUTES = [
   ['POST', /^\/api\/campaigns\/([\w-]+)\/send$/, sendCampaign],
   ['PUT', /^\/api\/campaigns\/([\w-]+)\/picks$/, pickCampaign],
   ['POST', /^\/api\/campaign-preview$/, previewCampaign],
+  ['GET', /^\/api\/breeder-emails$/, listBreederEmails],
+  ['POST', /^\/api\/breeder-emails$/, createBreederEmail],
+  ['PUT', /^\/api\/breeder-emails\/([\w-]+)$/, updateBreederEmail],
+  ['DELETE', /^\/api\/breeder-emails\/([\w-]+)$/, deleteBreederEmail],
+  ['POST', /^\/api\/breeder-emails\/([\w-]+)\/test$/, testBreederEmail],
+  ['POST', /^\/api\/breeder-emails\/([\w-]+)\/send$/, sendBreederEmail],
   ['POST', /^\/api\/email-pictures$/, uploadEmailPicture],
   ['PUT', /^\/api\/mailing-address$/, putMailingAddress],
   ['GET', /^\/api\/people$/, listPeople],

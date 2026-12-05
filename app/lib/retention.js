@@ -241,6 +241,8 @@ async function removeAccount(env, acct, budget) {
     ['litters', 'DELETE FROM litters WHERE breeder_id = ?'],
     ['parents', 'DELETE FROM parent_dogs WHERE breeder_id = ?'],
     ['breeds_raised', 'DELETE FROM breeder_breeds WHERE breeder_id = ?'],
+    // migrations/0108. The record of which breeder emails went to the kennel's people.
+    ['breeder_emails', 'DELETE FROM breeder_campaign_sends WHERE breeder_id = ?'],
     ['people', 'DELETE FROM breeder_members WHERE breeder_id = ?'],
     ['walkthrough', 'DELETE FROM walkthrough_seen WHERE breeder_id = ?'],
     ['reference', 'DELETE FROM breeder_references WHERE breeder_id = ?'],

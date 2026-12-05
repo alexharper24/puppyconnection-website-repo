@@ -242,7 +242,9 @@ async function portalChecks() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-parents-'));
   fs.mkdirSync(path.join(tmp, 'data'));
   for (const [f, body] of Object.entries(exp.files)) fs.writeFileSync(path.join(tmp, f), body);
-  build({ dataDir: tmp, out: path.join(tmp, 'out'), guides: path.join(APP, 'dev/fixtures/guides') });
+  // No cross-breed topics, which name breeds the local seed does not have (as guarantee-test.mjs does).
+  fs.mkdirSync(path.join(tmp, 'topics'), { recursive: true });
+  build({ dataDir: tmp, out: path.join(tmp, 'out'), guides: path.join(APP, 'dev/fixtures/guides'), topics: path.join(tmp, 'topics') });
   const page = fs.readFileSync(path.join(tmp, 'out', `puppy-${pp.slug}.html`), 'utf8');
   // The mom's 3:2 photo in the 4:3 parent card, cut at her face at 0.3 across (generate.mjs parentPos).
   check('the export carries the mom photo\'s size and point', L.mom.photo.w === 1200 && L.mom.photo.fx === 0.3, JSON.stringify(L.mom.photo));

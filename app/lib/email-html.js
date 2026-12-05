@@ -216,7 +216,9 @@ function footer(list) {
   if (!list) return out + `<p style="${s}margin-bottom:12px;">${AUTOMATIC}</p>` + contactLines();
   if (list.address) out += `<p style="${s}margin-bottom:12px;">${String(list.address).split(/\r?\n/).map(esc).join('<br>')}</p>`;
   out += contactLines();
-  return out + `<p style="${s}margin-bottom:0;">${esc(list.why)} To stop getting them, <a href="${esc(list.unsub)}" style="color:${C.gold};text-decoration:underline;">unsubscribe here</a>.</p>`;
+  // A breeder email (migrations/0108) stops announcements only, and says what still comes.
+  const stop = list.stop || { lead: 'To stop getting them,', link: 'unsubscribe here', after: '' };
+  return out + `<p style="${s}margin-bottom:0;">${esc(list.why)} ${esc(stop.lead)} <a href="${esc(list.unsub)}" style="color:${C.gold};text-decoration:underline;">${esc(stop.link)}</a>.${stop.after ? ` ${esc(stop.after)}` : ''}</p>`;
 }
 
 /** First paragraph as plain text, cut at a word near 140 characters, for the preheader. */
@@ -288,7 +290,7 @@ function visitLabel(url) {
  * The HTML part of a mailing-list email. address is empty when none is set, and is then left out.
  * picture(line) turns a line naming a picture into its full address and alt text (lib/campaigns.js).
  */
-export function campaignHtml({ subject, body, address, why, unsub, logoUrl, picture }) {
+export function campaignHtml({ subject, body, address, why, unsub, logoUrl, picture, stop = null }) {
   const blocks = textBlocks(body, { picture });
   let opener = '';
   const first = blocks[0];
@@ -304,7 +306,7 @@ export function campaignHtml({ subject, body, address, why, unsub, logoUrl, pict
     blocks,
     buttonLabel: firstUrl ? visitLabel(firstUrl.url) : '',
     signature: false,
-    list: { address, why, unsub },
+    list: { address, why, unsub, stop },
     logoUrl: logoUrl || emailLogoUrl({}),
   });
 }

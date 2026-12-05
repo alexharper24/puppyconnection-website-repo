@@ -115,7 +115,10 @@ async function siteText(env, tag) {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, text);
   }
-  build({ dataDir, out, guides: path.join(APP, 'dev/fixtures/guides') });
+  // No cross-breed topics, which name breeds the local seed does not have (as guarantee-test.mjs does).
+  const topics = path.join(TMP, `topics-${tag}`);
+  fs.mkdirSync(topics, { recursive: true });
+  build({ dataDir, out, guides: path.join(APP, 'dev/fixtures/guides'), topics });
   const pages = {};
   for (const f of fs.readdirSync(out)) if (f.endsWith('.html')) pages[f] = fs.readFileSync(path.join(out, f), 'utf8');
   return { exportText: Object.values(exp.files).join('\n'), pages };

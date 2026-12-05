@@ -144,6 +144,12 @@ VALUES (${q(`${pid}-img${i}`)}, ${q(b.id)}, ${q(pid)}, ${q((f && f.src) || url)}
   });
 }
 
+// The suggested colors and coat types each breed carries to the puppy editor. Production has them from
+// migrations/0009, which schema.sql does not run, so a freshly reset local database had none (2026-12-05).
+for (const line of fs.readFileSync(path.join(HERE, '../migrations/0009_color_coat.sql'), 'utf8').split(/\r?\n/)) {
+  if (/^UPDATE breeds SET (colors|coats) /.test(line)) sql.push(line);
+}
+
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, sql.join('\n') + '\n');
 console.log(`seed.sql: ${Object.keys(breedId).length} breeds, ${Object.keys(breeders).length} breeders, ${Object.keys(litters).length} litters, ${n} puppies`);

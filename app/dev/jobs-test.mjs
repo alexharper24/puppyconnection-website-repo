@@ -7,6 +7,7 @@
 // dates directly in the database, and checks each job does what lib/jobs.js says.
 
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -115,7 +116,15 @@ async function body() {
   // that answers, one that does not exist, and /index.html, which lands on the home page. Local
   // http:// addresses sort before every real https:// link, so a batch of three checks only these.
   const pups = sql("SELECT id, breeder_url FROM puppies WHERE id IN (SELECT id FROM public_puppies) ORDER BY id LIMIT 3");
-  const SITE = process.env.SITE || 'http://localhost:8791';
+  // A stand-in breeder site on a free port, unless SITE names one (2026-12-05). The test used to need the
+  // generated site's Worker on 8791 started by hand, and every link read broken without it.
+  const stand = process.env.SITE ? null : http.createServer((q, s) => {
+    if (q.url === '/index.html') { s.writeHead(301, { location: '/' }); s.end(); return; }
+    if (q.url === '/' || q.url === '/breeds.html') { s.writeHead(200, { 'content-type': 'text/html' }); s.end('<p>ok</p>'); return; }
+    s.writeHead(404); s.end();
+  });
+  if (stand) await new Promise((res) => stand.listen(0, '127.0.0.1', res));
+  const SITE = process.env.SITE || `http://127.0.0.1:${stand.address().port}`;
   const targets = [`${SITE}/breeds.html`, `${SITE}/no-such-page-${Date.now()}.html`, `${SITE}/index.html`];
   const batchBefore = sql("SELECT value FROM settings WHERE key = 'link_batch'")[0]?.value;
   try {
@@ -139,6 +148,7 @@ async function body() {
     pups.forEach((p) => sql(`UPDATE puppies SET breeder_url = ${p.breeder_url == null ? 'NULL' : `'${String(p.breeder_url).replace(/'/g, "''")}'`} WHERE id = '${p.id}'`));
     sql(`DELETE FROM link_checks WHERE url LIKE '${SITE}%'`);
     sql(batchBefore == null ? "DELETE FROM settings WHERE key = 'link_batch'" : `UPDATE settings SET value = '${batchBefore}' WHERE key = 'link_batch'`);
+    if (stand) stand.close();
   }
 
   // Launch workplan D1 (lib/retention.js). The full rules are in retention-test.mjs on Node. This runs
@@ -166,6 +176,11 @@ async function body() {
       run.status === 200 && run.data.ok && left.n === 0 && left.kept === 'Closed Pup' && !!left.removed && fileGone, JSON.stringify({ run: run.data, left, fileGone }));
   }
 
+  // The jobs only the timers run, run once here, because a freshly reset database has no run of them (2026-12-05).
+  for (const j of ['campaigns', 'videos', 'photos', 'inactivity']) {
+    const ran = await req(ADMIN, 'POST', `/api/jobs/${j}/run`, {});
+    check(`Run now runs the ${j} job`, ran.status === 200 && ran.data.ok, JSON.stringify(ran.data));
+  }
   const jobs = (await req(ADMIN, 'GET', '/api/jobs')).data;
   check('the admin shows a last run for all ten jobs, sending to the mailing list, the video and photo checks, the inactivity schedule and retention included', jobs.length === 10 && jobs.some((j) => j.job === 'retention') && jobs.some((j) => j.job === 'campaigns') && jobs.some((j) => j.job === 'videos') && jobs.some((j) => j.job === 'photos') && jobs.some((j) => j.job === 'inactivity') && jobs.every((j) => j.last_run_at && !j.last_error), JSON.stringify(jobs));
   check('an unknown job is refused', (await req(ADMIN, 'POST', '/api/jobs/nothing/run', {})).status === 404);

@@ -212,11 +212,11 @@ node app/dev/access-tests.mjs   # the ten acceptance tests from build spec secti
 node app/dev/signin-test.mjs    # emailed codes stay off, 60-day sessions, the contact change notice
 node app/dev/accounts-test.mjs  # launch workplan A24 to A26: passwords and their limits, the authenticator and recovery codes, password links, invitations, Make main contact, removing a person, Manage as this breeder and its hand-over
 node app/dev/multikennel-test.mjs # launch workplan A27: one address on several kennels, Choose a kennel, Switch kennel, signing out of every kennel, an invitation to someone who already has a password, removing a person from one kennel, the authenticator across kennels, Manage as this breeder
-node app/dev/jobs-test.mjs      # the scheduled jobs
+node app/dev/jobs-test.mjs      # the scheduled jobs, with its own stand-in breeder site for the link check
 node app/dev/retention-test.mjs # launch workplan D1 on Node, no server: activity 2 years, payments 7 years, counts kept, unsubscribed tidied, closed accounts removed at 30 days, the caps and the job's cost
 node app/dev/google-test.mjs    # Continue with Google, against a stand-in Google on 8799
 node app/dev/legal-staging-test.mjs     # the privacy and terms pages and the staging mode
-node app/dev/portal-features-test.mjs   # plan P2: standing, site links, extras, batches, views, account
+node app/dev/portal-features-test.mjs   # plan P2: standing, site links, extras, batches, views, account. Also needs the site Worker: node app/dev/build-site.mjs, then wrangler dev --config app/site/wrangler.jsonc --persist-to app/.state --port 8791 (or set SITE)
 node app/dev/admin-features-test.mjs    # plan P3: every admin route operator-only, edits, notes, breeds, terms, publish, refunds, reports
 node app/dev/add-breeder-test.mjs       # Add a breeder from the admin (2026-11-05): the portal's profile rules, approved with access on, Manage as adds a litter and a puppy, the invitation only when ticked, a shared main contact, staff
 node app/dev/breeder-email-test.mjs [--http]  # Breeder emails (migrations/0108): who they reach (approved kennels only, one copy per address, nobody who turned announcements off), the kennel-name greeting, the stop link, staff kept to breeder emails, Activity and history

@@ -1024,8 +1024,10 @@ CREATE TABLE IF NOT EXISTS campaigns (
   sent_count      INTEGER NOT NULL DEFAULT 0,
   failed_count    INTEGER NOT NULL DEFAULT 0,
   -- migrations/0040. Subscribers only, or all contacts who have not unsubscribed, or (migrations/0092) the people
-  -- picked on the draft in campaign_picks.
-  audience        TEXT NOT NULL DEFAULT 'subscribers' CHECK (audience IN ('subscribers','all','selected'))
+  -- picked on the draft in campaign_picks, or (migrations/0108) a breeder email: 'breeders' for everyone who signs
+  -- in for an approved kennel, 'breeder' for one kennel named in campaign_kennel. A breeder email's audience is set
+  -- when its draft is made.
+  audience        TEXT NOT NULL DEFAULT 'subscribers' CHECK (audience IN ('subscribers','all','selected','breeders','breeder'))
 );
 
 CREATE TABLE IF NOT EXISTS campaign_sends (
@@ -1038,6 +1040,38 @@ CREATE TABLE IF NOT EXISTS campaign_sends (
   PRIMARY KEY (campaign_id, subscriber_id)
 );
 CREATE INDEX IF NOT EXISTS campaign_sends_pending ON campaign_sends(campaign_id, status);
+
+-- migrations/0108. Breeder emails (Alex, 2026-12-05). Each breeder address's own link for stopping announcement
+-- emails, the kennel a one-kennel email goes to, and one send row per address, so a person who signs in for
+-- several kennels gets one copy. No foreign key to breeders, so the retention job can remove an account.
+CREATE TABLE IF NOT EXISTS breeder_mail_prefs (
+  email                TEXT PRIMARY KEY COLLATE NOCASE,
+  token                TEXT NOT NULL UNIQUE,
+  created_at           TEXT NOT NULL,
+  announcements_off_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS campaign_kennel (
+  campaign_id TEXT PRIMARY KEY REFERENCES campaigns(id),
+  breeder_id  TEXT NOT NULL,
+  kennel      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS campaign_kennel_breeder ON campaign_kennel(breeder_id);
+
+CREATE TABLE IF NOT EXISTS breeder_campaign_sends (
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id),
+  email       TEXT NOT NULL COLLATE NOCASE,
+  name        TEXT,
+  kennel      TEXT,
+  breeder_id  TEXT,
+  status      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sent','failed','skipped')),
+  provider_id TEXT,
+  error       TEXT,
+  sent_at     TEXT,
+  PRIMARY KEY (campaign_id, email)
+);
+CREATE INDEX IF NOT EXISTS breeder_campaign_sends_pending ON breeder_campaign_sends(campaign_id, status);
+CREATE INDEX IF NOT EXISTS breeder_campaign_sends_breeder ON breeder_campaign_sends(breeder_id);
 
 -- migrations/0092. The people ticked on a draft for a send to selected people (Alex, 2026-11-05).
 CREATE TABLE IF NOT EXISTS campaign_picks (

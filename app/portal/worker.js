@@ -2821,6 +2821,50 @@ async function unsubscribe(request, env) {
   return html(page('Unsubscribed', `<h1>You are unsubscribed</h1><p>${esc(row.email)} will not get Puppy Connection emails any more. If that was a mistake, you can sign up again from the bottom of any page on the site.</p>`));
 }
 
+// ------------------------------------------------------------------ breeder announcement emails (migrations/0108)
+// Every email the admin sends to breeders carries a link here. It turns announcement emails off for that address,
+// and only those: account, payment and listing emails never read breeder_mail_prefs. The page can turn them back on.
+
+const BREEDER_STILL_LINE = 'Emails about your account, payments and listings still come.';
+
+/** GET changes nothing, because mail scanners open links first. The button posts. */
+async function breederStopPage(request, env) {
+  const t = new URL(request.url).searchParams.get('t') || '';
+  const row = await env.DB.prepare('SELECT email, announcements_off_at FROM breeder_mail_prefs WHERE token = ?').bind(t).first();
+  if (!row) return html(page('Link not recognized', '<h1>That link was not recognized</h1><p>If you still get our announcement emails, reply to one and we will stop them.</p>'), 400);
+  if (row.announcements_off_at) return breederStopDone(row.email, t, true);
+  return html(page('Stop announcement emails', `<h1>Stop announcement emails</h1>
+<p>Press the button and we will stop sending announcement emails to ${esc(row.email)}. ${esc(BREEDER_STILL_LINE)}</p>
+<form method="post" action="/breeder-emails/stop"><input type="hidden" name="t" value="${esc(t)}">
+<button class="btn btn-primary" type="submit">Stop announcement emails</button></form>`));
+}
+
+function breederStopDone(email, t, off) {
+  return html(page(off ? 'Announcement emails stopped' : 'Announcement emails back on', off
+    ? `<h1>Announcement emails are off</h1><p>${esc(email)} will not get announcement emails from Puppy Connection any more. ${esc(BREEDER_STILL_LINE)}</p>
+<form method="post" action="/breeder-emails/stop"><input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="on" value="1">
+<button class="btn" type="submit">Turn them back on</button></form>`
+    : `<h1>Announcement emails are on</h1><p>${esc(email)} will get announcement emails from Puppy Connection again.</p>`));
+}
+
+/** The button, the Turn them back on button, and the one-click POST mail providers send for List-Unsubscribe-Post (RFC 8058). */
+async function breederStop(request, env) {
+  const url = new URL(request.url);
+  let t = url.searchParams.get('t') || '', on = false;
+  const form = await request.formData().catch(() => null);
+  if (!t) t = String(form?.get('t') || '');
+  if (form && String(form.get('on') || '') === '1') on = true;
+  const row = await env.DB.prepare('SELECT email, announcements_off_at FROM breeder_mail_prefs WHERE token = ?').bind(t).first();
+  if (!row) return html(page('Link not recognized', '<h1>That link was not recognized</h1><p>If you still get our announcement emails, reply to one and we will stop them.</p>'), 400);
+  if (on ? row.announcements_off_at : !row.announcements_off_at) {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE breeder_mail_prefs SET announcements_off_at = ? WHERE token = ?').bind(on ? null : now(), t),
+      auditStmt(env, 'breeder', row.email, on ? 'breeder_mail.on' : 'breeder_mail.off', 'breeder_mail', row.email, null, null),
+    ]);
+  }
+  return breederStopDone(row.email, t, !on);
+}
+
 // ------------------------------------------------------------------ health guarantee (migrations/0105)
 // Alex, 2026-11-27, approved by the client 2026-11-28. One guarantee per kennel on its profile, and a
 // private signing link the breeder sends a family from the puppy they are buying (lib/guarantees.js).
@@ -3084,6 +3128,8 @@ const ROUTES = [
   ['POST', /^\/report$/, reportSubmit],
   ['GET', /^\/unsubscribe$/, (r) => unsubscribePage(r)],
   ['POST', /^\/unsubscribe$/, unsubscribe],
+  ['GET', /^\/breeder-emails\/stop$/, (r, e) => breederStopPage(r, e)],
+  ['POST', /^\/breeder-emails\/stop$/, breederStop],
   ['GET', /^\/privacy$/, (r, e) => html(page('Privacy policy', privacyPage(e), { wide: true }))],
   ['GET', /^\/terms$/, async (r, e) => html(page('Listing terms', termsPage(await currentTerms(e)), { wide: true }))],
   ['POST', /^\/api\/terms\/accept$/, acceptTerms],

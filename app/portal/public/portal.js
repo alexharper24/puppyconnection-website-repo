@@ -703,11 +703,6 @@
       var ready = all.filter(function (x) { return !x.pay_block; }).length;
       var soon = all.filter(function (x) { return x.is_public && x.expires_at && new Date(x.expires_at) - Date.now() < 7 * 86400000; }).length;
       var placed = all.filter(function (x) { return x.availability === 'placed'; }).length;
-      // Alex, 2026-11-27. Every puppy with counts, archived ones too, so this matches Views and clicks.
-      var counted = [];
-      L.litters.forEach(function (l) { l.puppies.forEach(function (x) { counted.push(x); }); });
-      var views = counted.reduce(function (n, x) { return n + (x.views || 0); }, 0);
-      var clicks = counted.reduce(function (n, x) { return n + (x.clicks || 0); }, 0);
       shell(html + firstSteps(L, all, live) + '<div class="stats">' +
         '<a class="stat" href="#/litters"><b>' + live + '</b><span>Live on the site</span></a>' +
         '<a class="stat" href="#/litters"><b>' + drafts + '</b><span>Drafts</span></a>' +
@@ -715,9 +710,8 @@
         (L.listing_days > 0 ? '<a class="stat" href="#/pay"><b>' + soon + '</b><span>Expiring within a week</span></a>' : '<a class="stat" href="#/litters"><b>' + placed + '</b><span>Placed</span></a>') + '</div>' +
         (live ? '<div class="card"><h2>Next steps</h2><p>Save each new mom and dad under Moms and dads, add the litter and pick them, add each puppy with a price and photos, then pay ' + esc(money(L.fee_cents)) + ' per puppy to list it ' + term(L) + '.</p>' +
         '<div class="btn-row"><a class="btn btn-primary" href="#/litters">Litters and puppies</a>' + (ready ? '<a class="btn btn-gold" href="#/pay">Pay to list ' + ready + '</a>' : '') +
-        (me.site_url ? '<a class="btn" href="' + esc(me.site_url) + '" target="_blank" rel="noopener">See your page on the site</a>' : '') + '</div></div>' : '') +
-        (live || views ? '<div class="card"><h2>Views and clicks</h2><p>In the last 30 days families opened your puppies\' pages ' + plural(views, 'time') + ' and went on to you ' + plural(clicks, 'time') + '.</p>' +
-          '<a class="btn btn-sm" href="#/stats">See each puppy</a></div>' : ''));
+        (me.site_url ? '<a class="btn" href="' + esc(me.site_url) + '" target="_blank" rel="noopener">See your page on the site</a>' : '') + '</div></div>' : ''));
+      // Alex, 2026-12-06. The Views and clicks summary is off the Overview for now, and the Views and clicks page keeps the report.
     });
   }
 
@@ -1199,7 +1193,7 @@
             var availBtn = canAvail ? '<button class="btn btn-sm btn-quiet" data-avail="' + esc(x.id) + '" data-to="' + live[0] + '">' + live[1] + '</button>' : '';
             var price = x.price_cents == null ? 'No price yet' : esc(money(x.price_cents));
             var facts = [x.sex ? esc(x.sex) : '', x.color ? esc(x.color) : ''].filter(Boolean).join(', ');
-            // Alex, 2026-12-06. Views and clicks stay on the Views and clicks page and the Overview, not on each card.
+            // Alex, 2026-12-06. Views and clicks stay on the Views and clicks page, not on each card.
             var counts = plural(x.photos.length, 'photo');
             var p0 = x.photos[0];
             return '<div class="puppy-card" data-q="' + esc([x.name, l.breed_name, x.color, x.sex].filter(Boolean).join(' ').toLowerCase()) + '" data-st="' + esc(x.availability + ' ' + (x.is_public ? 'listed' : 'unlisted')) + '"><div class="pc-top">' + img + '<div class="meta"><b>' + esc(x.name) + '</b><span class="muted small">' + price +

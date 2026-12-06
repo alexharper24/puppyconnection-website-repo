@@ -1199,7 +1199,8 @@
             var availBtn = canAvail ? '<button class="btn btn-sm btn-quiet" data-avail="' + esc(x.id) + '" data-to="' + live[0] + '">' + live[1] + '</button>' : '';
             var price = x.price_cents == null ? 'No price yet' : esc(money(x.price_cents));
             var facts = [x.sex ? esc(x.sex) : '', x.color ? esc(x.color) : ''].filter(Boolean).join(', ');
-            var counts = plural(x.photos.length, 'photo') + (x.is_public ? '. ' + plural(x.views || 0, 'view') + ', ' + plural(x.clicks || 0, 'click') + ' in 30 days' : '');
+            // Alex, 2026-12-06. Views and clicks stay on the Views and clicks page and the Overview, not on each card.
+            var counts = plural(x.photos.length, 'photo');
             var p0 = x.photos[0];
             return '<div class="puppy-card" data-q="' + esc([x.name, l.breed_name, x.color, x.sex].filter(Boolean).join(' ').toLowerCase()) + '" data-st="' + esc(x.availability + ' ' + (x.is_public ? 'listed' : 'unlisted')) + '"><div class="pc-top">' + img + '<div class="meta"><b>' + esc(x.name) + '</b><span class="muted small">' + price +
               (facts ? ', ' + facts : '') + '. ' + counts + '</span>' +

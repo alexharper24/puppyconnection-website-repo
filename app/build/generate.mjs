@@ -253,6 +253,13 @@ const SEARCH_JS = `/* Puppy Connection breed search counts. Written by app/build
 // mark, since the Furry Freight logo does not read at this size.
 const DELIVERY_BAND = '<div class="dv-band"><svg viewBox="0 0 48 28" aria-hidden="true"><path d="M2 4h28v16H2zM30 10h9l6 6v4H30z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="10" cy="22" r="3.6" fill="#262626" stroke="currentColor" stroke-width="2.2"/><circle cx="37" cy="22" r="3.6" fill="#262626" stroke="currentColor" stroke-width="2.2"/></svg><p><span><b>Not local?</b> Furry Freight delivers puppies by ground or air.</span> <a class="dv-quote" href="https://www.furryfreightdelivery.com/schedule-a-delivery" target="_blank" rel="noopener">Get a quote</a></p></div>';
 
+// The Puppy Connection Rewards card under the delivery band on every puppy page, including
+// adopted puppies (option B of the December 5, 2026 review, chosen 2026-12-05). The form offers a gift to the
+// first 25 families, so once those are claimed set REWARDS_FORM to '' and publish, and the card
+// leaves every page.
+const REWARDS_FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSdK78g28rmK26w3zPmjPK8Pfp0DhwJCOVlmDzj93KzD2zuEKg/viewform';
+const GIFT_SVG = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="12" width="24" height="16" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="2.5" y="8" width="27" height="5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 8v20" stroke="currentColor" stroke-width="2.2"/><path d="M16 8c-2-4-7-5-7-2s4 2 7 2zM16 8c2-4 7-5 7-2s-4 2-7 2z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const REWARDS_CARD = REWARDS_FORM ? `<div class="rw-card"><div class="rw-top"><img src="img/brand/logo-white.png" alt="Puppy Connection" width="91" height="44">${GIFT_SVG}</div><div class="rw-body"><h2>Found your puppy through us?</h2><p>Bring your puppy home, tell us how you found them, and the first 25 families get a $10 gift card.</p><a class="rw-btn" href="${REWARDS_FORM}" target="_blank" rel="noopener">Claim your welcome gift</a></div></div>` : '';
 // Opens the For families menu on hover on a wide screen, closes it on a click outside or on Escape.
 const NAV_DROP_JS = `
 (function () {
@@ -1141,6 +1148,7 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
         ${b ? `<p class="small" style="margin:.6rem 0 0"><a href="${esc(`${portal}/report?puppy=${encodeURIComponent(p.slug)}`)}" rel="nofollow">Report this listing</a></p>` : ''}
       </div>
       ${p.placed ? '' : DELIVERY_BAND}
+      ${REWARDS_CARD}
     </div>
     ${guidesFor(p.b.slug).length ? `<div class="d-notes">
       <section class="guide-panel" aria-label="${esc(p.b.name)} guides"><p class="eyebrow">About the ${esc(p.b.name)}</p>${guideList(p.b.slug)}</section>

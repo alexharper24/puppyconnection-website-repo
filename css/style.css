@@ -878,6 +878,18 @@ aside .guide-panel{margin-top:1rem}
   .dv-quote{margin-left:.4rem}
 }
 
+/* The Rewards card under the delivery band (option B of the December 5, 2026 review). The white logo and
+   gold gift mark sit on sage, and the gold button with charcoal text is 11.6:1. */
+.rw-card{margin-top:1.4rem;border:1px solid var(--sage);background:var(--paper-warm)}
+.rw-top{background:var(--sage);display:flex;align-items:center;justify-content:space-between;padding:.7rem 1.1rem}
+.rw-top img{height:44px;width:auto}
+.rw-top svg{width:30px;color:var(--gold)}
+.rw-body{padding:1.1rem 1.2rem 1.25rem}
+.rw-body h2{font-family:var(--serif);font-size:1.35rem;margin:0 0 .4rem;color:var(--ink)}
+.rw-body p{max-width:none;margin:0 0 .9rem;font-size:.95rem;color:var(--ink-soft)}
+.rw-btn{display:inline-block;background:var(--gold);color:var(--ink);font-family:var(--cond);letter-spacing:.08em;text-transform:uppercase;font-weight:600;font-size:.9rem;padding:.65rem 1.1rem;text-decoration:none;border:1px solid var(--bronze)}
+.rw-btn:hover{background:#fff}
+
 /* Contact rows on a phone: the label above the value, so a long address stays on one line */
 @media (max-width:560px){
   .contact-list a{flex-direction:column;align-items:flex-start;gap:.1rem}

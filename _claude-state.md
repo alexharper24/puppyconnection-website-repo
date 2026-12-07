@@ -2,7 +2,7 @@
 name: puppyconnection-website-repo
 description: Project state for Puppy Connection, read first every session
 kind: other                 # listing directory, not a breeder. See pc-strategy-row
-updated: 2026-12-05
+updated: 2026-12-07
 gate: G1                    # concept is built and in review, but discovery was skipped and every later gate depends on it
 review_url: "https://alexharper24.github.io/puppyconnection-website-repo/"
 live_url: "https://www.puppy-connection.com/"
@@ -99,6 +99,7 @@ open:
   - {id: pc-g2-city-merge, gate: G2, blocked_on: alex, item: "Held for discovery. City volumes pulled 2026-11-22 (1,535 searches, city batch c2). Indiana leads with Indianapolis 7,010 and Fort Wayne 5,580, then Evansville 1,600, Muncie 850, South Bend 840, Terre Haute 720, Lafayette 670. Score the cities (city batch c5) with these figures in Alex's state order: Indiana, then Illinois (19,190 summed), Ohio (31,330), Michigan (12,430). Then merge claude/city-pages for the cities that pass the 3-breeder gate. California and Florida were never in any pull, so a state and city pull for them comes before their pages"}
   - {id: pc-sitemap-fetch, gate: G5, blocked_on: claude, item: "Search Console listed the sitemap as Couldn't fetch, last read 2026-11-12, 313 pages discovered. Resubmitted 2026-11-22 and the live test of the sitemap address passed. Close when Search Console shows Success with a read date after 2026-11-22"}
   - {id: pc-schnauzer-low-shedding, gate: G5, blocked_on: alex, item: "The low-shedding guide keeps the Miniature Schnauzer, which AKC scores 3 of 5 for shedding (moderate) but lists among its breeds for people with allergies, and the page says both. Confirm it stays"}
+  - {id: pc-remove-breeder-emails-screen, gate: G5, blocked_on: alex, item: "Breeder emails are now written on the Mailing list, open to staff for breeders only (2026-12-07). Alex will say when to take the separate Breeder emails screen out of the menu. Before it goes, confirm every breeder draft opens on the Mailing list, as Amber's did on 2026-12-07"}
 closed:
   - {id: pc-test-jobs-portal, closed: 2026-12-05, evidence: "Two test causes, not app faults. jobs-test.mjs now starts its own stand-in breeder site for the link check (it needed a hand-started site Worker on 8791) and runs the campaigns, videos, photos and inactivity jobs itself before checking their last run (a fresh reset has none). The seed now carries the breed colors and coats from migrations/0009, which schema.sql never ran. portal-features-test.mjs also needs the site Worker, now in the README. On a fresh reset 2026-12-05: jobs-test all passed, portal-features 127 of 127"}
   - {id: pc-breeder-emails, closed: 2026-12-05, evidence: "PR 219 merged (736ecd5). Migration 0108 applied to production after a downloaded backup (production-2026-12-05-pre0108.sql) and a passing twice-run rehearsal, read back as 2 campaigns and 3,641 send rows kept, three empty new tables and the widened audience check. Portal and admin deployed from main 736ecd5. The live Breeder emails screen showed 26 people for 48 approved kennels (23 kennels share one Responsible Dog Breeder address, 2 share a Puppy Connection address), and a test copy reached Alex only (email_log breeder_campaign, sent 23:49:59Z); the test draft was deleted. app/dev/breeder-email-test.mjs 53 of 53"}

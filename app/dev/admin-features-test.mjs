@@ -268,7 +268,7 @@ async function features() {
   await A.c.post('/api/terms/accept', { version: v1, confirm_seller: true });
   check('A6 the box is ticked once, so a second acceptance keeps the first date', (await detail(A.id)).breeder.seller_confirmed_at === firstDate);
   const adminJs = await (await fetch(`${ADMIN}/admin.js`)).text();
-  check('A6 the admin breeder drawer shows the date the breeder confirmed', adminJs.includes("row('Confirmed seller'"));
+  check('A6 the admin breeder drawer shows the date the breeder confirmed', adminJs.includes("fx('Confirmed seller'"));
 
   // ---------------------------------------------------------------- P3.8 refunds and disputes
   const before = await pupOf(A, a1.id);

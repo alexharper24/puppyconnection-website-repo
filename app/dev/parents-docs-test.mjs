@@ -336,7 +336,7 @@ function promptChecks() {
   check('a photo sent back by the check does not count toward the photos', kinds({ ...full, photos: [{}, {}, { quality: 'sent_back' }] }, { mom_id: 'm', dad_id: 'd', born_on: 'x' }) === 'photos');
   check('the prompts say the breeder can still save and list', /You can still save and list it as it is/.test(sandbox.qualityBox(bare, null, null)));
   check('the form redraws the prompts as the breeder types, and the pay screen shows them before payment',
-    /form\.addEventListener\('input', function \(\) \{ qbox\.innerHTML = qualityBox\(x, qlit, form\); \}\)/.test(js) && /Could be stronger: /.test(js));
+    /form\.addEventListener\('input', requality\)/.test(js) && /qbox\.innerHTML = gapsBox\(x, lit, form\)/.test(js) && /Could be stronger: /.test(js));
 }
 
 listChecks();

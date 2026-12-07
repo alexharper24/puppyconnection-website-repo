@@ -1271,3 +1271,16 @@ button.doc-name:hover { border-bottom-color: var(--muted); }
 .pn .test-picks legend { padding: 0; font-size: .85rem; color: var(--muted); }
 .pa-photo-img { display: block; max-width: 100%; max-height: 18rem; border-radius: var(--radius); }
 .pa-photo-sec .pn-hd .dm-menu { min-width: 9.5rem; }
+
+/* Alex, 2026-12-07, phone screenshots of the breeder screen. The header's menu sits on the same line as Edit profile and
+   Manage as this breeder, a row's menu sits at its top right instead of on a line of its own, and a long sign-in email
+   wraps inside its panel. */
+.rrow .rt b, .rrow .rt .s { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .dh { column-gap: .4rem; }
+  .dh > .btn { flex: 0 1 auto; min-width: 0; padding-inline: .6rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dh > .dm { flex: 0 0 auto; }
+  .rrow:has(> .ra > .dm) { grid-template-columns: 48px minmax(0, 1fr) auto; align-items: start; }
+  .rrow.noimg:has(> .ra > .dm) { grid-template-columns: minmax(0, 1fr) auto; }
+  .rrow:has(> .ra > .dm) > .ra { grid-column: -2; grid-row: 1; }
+}

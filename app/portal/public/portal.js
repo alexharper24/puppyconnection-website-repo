@@ -172,7 +172,11 @@
     });
     cols.appendChild(main); cols.appendChild(side); body.appendChild(cols);
   }
-  function openDrawer(title, bodyHtml, onReady) {
+  /* Alex, 2026-12-06. opts.head replaces the plain title bar (the puppy editor's dark header with
+     its status), opts.foot adds a bar pinned to the bottom with Save in it, and opts.cls is a class
+     for the drawer. Every other drawer opens as before. */
+  function openDrawer(title, bodyHtml, onReady, opts) {
+    opts = opts || {};
     // Alex, 2026-10-31. A panel that redraws itself after a change (a photo moved, a note added)
     // keeps its scroll place, skips the slide-in and leaves the focus alone, so nothing jumps.
     var old = $('#drawer'), again = !!old && old.getAttribute('aria-label') === title;
@@ -181,14 +185,15 @@
     closeDrawer();
     lastFocus = again ? keepFocus : document.activeElement;
     var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
-    var d = document.createElement('aside'); d.className = 'drawer'; d.id = 'drawer';
+    var d = document.createElement('aside'); d.className = 'drawer' + (opts.cls ? ' ' + opts.cls : ''); d.id = 'drawer';
     d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', title);
-    d.innerHTML = '<div class="drawer-head"><h2>' + esc(title) + '</h2><button class="btn btn-quiet" data-close aria-label="Close">Close</button></div>' +
-      '<div class="drawer-body">' + bodyHtml + '</div>';
+    d.innerHTML = (opts.head ? '<div class="drawer-head dh">' + opts.head + '</div>'
+      : '<div class="drawer-head"><h2>' + esc(title) + '</h2><button class="btn btn-quiet" data-close aria-label="Close">Close</button></div>') +
+      '<div class="drawer-body">' + bodyHtml + '</div>' + (opts.foot ? '<div class="drawer-foot">' + opts.foot + '</div>' : '');
     if (bodyHtml.indexOf(SPLIT) >= 0) { d.classList.add('wide'); splitColumns($('.drawer-body', d)); }
     document.body.appendChild(scrim); document.body.appendChild(d);
     scrim.addEventListener('click', closeDrawer);
-    $('[data-close]', d).addEventListener('click', closeDrawer);
+    $$('[data-close]', d).forEach(function (c) { c.addEventListener('click', closeDrawer); });
     if (again) { d.classList.add('no-anim'); $('.drawer-body', d).scrollTop = keepTop; }
     else { var first = $('input, select, textarea, button:not([data-close])', d); if (first) first.focus(); }
     if (onReady) onReady(d);
@@ -199,6 +204,73 @@
     if (d) d.remove(); if (s) s.remove();
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
+
+  /* Alex, 2026-12-06, from the puppy editor Amber approved on December 3, 2026. Each part of a
+     record sits in a panel with its heading on a tinted band and its actions at the band's right. */
+  function pn(title, body, right, cls, id) {
+    return '<section class="pn' + (cls ? ' ' + cls : '') + '"' + (id ? ' id="' + id + '"' : '') + '><div class="pn-hd"><h3>' + title + '</h3>' + (right || '') + '</div>' +
+      '<div class="pn-bd">' + body + '</div></section>';
+  }
+  function pnCount(n) { return '<span class="pn-n">' + n + '</span>'; }
+  var PN_SP = '<span class="pn-sp"></span>';
+  /* One menu per photo or document, behind a button with three dots. The items keep their own
+     data attributes, so the handlers that already find them still do. */
+  function dotsMenu(label, items, cls) {
+    return '<span class="dm"><button type="button" class="dots' + (cls ? ' ' + cls : '') + '" data-dm aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(label) + '">&#8943;</button>' +
+      '<span class="dm-menu" role="menu" hidden>' + items + '</span></span>';
+  }
+  function closeMenus(except) {
+    $$('.dm-menu:not([hidden])').forEach(function (m) {
+      if (m === except) return;
+      m.hidden = true;
+      var b = m.parentNode.querySelector('[data-dm]'); if (b) b.setAttribute('aria-expanded', 'false');
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target : null;
+    if (!t) return;
+    var dm = t.closest('[data-dm]');
+    if (dm) {
+      var m = dm.parentNode.querySelector('.dm-menu'), open = m.hidden;
+      closeMenus(m);
+      m.hidden = !open; dm.setAttribute('aria-expanded', String(open));
+      if (open) { var first = m.querySelector('button:not([disabled]), a'); if (first) first.focus(); }
+      return;
+    }
+    // A menu item has already run its own handler by the time the click reaches here.
+    closeMenus(null);
+    var all = t.closest('[data-ph-all]');
+    if (all) {
+      var ps = all.closest('.ph-sec'), on = !ps.classList.contains('ph-all');
+      ps.classList.toggle('ph-all', on); photoAll[ps.dataset.pid || ''] = on;
+      all.textContent = on ? 'Show fewer' : 'Show all ' + all.dataset.n;
+      return;
+    }
+    var rules = t.closest('[data-rules]');
+    if (rules) {
+      var box = $('#' + rules.getAttribute('aria-controls'));
+      if (box) { box.hidden = !box.hidden; rules.setAttribute('aria-expanded', String(!box.hidden)); }
+      return;
+    }
+    var sel = t.closest('[data-select]');
+    if (sel) {
+      var sec = sel.closest('.ph-sec'), picking = !sec.classList.contains('selecting');
+      sec.classList.toggle('selecting', picking); sel.setAttribute('aria-pressed', String(picking));
+      sel.textContent = picking ? 'Done' : 'Select';
+      var bar = $('.photo-batch', sec); if (bar) bar.hidden = !picking;
+      if (!picking) $$('[data-pick]', sec).forEach(function (c) { if (c.checked) { c.checked = false; c.dispatchEvent(new Event('change')); } });
+    }
+  });
+  // Escape closes an open menu first, and the drawer only when no menu is open.
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var open = $('.dm-menu:not([hidden])');
+    if (!open) return;
+    e.stopImmediatePropagation();
+    var b = open.parentNode.querySelector('[data-dm]');
+    closeMenus(null);
+    if (b) b.focus();
+  }, true);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (tour) closeTour(); else closeDrawer(); } });
 
   /* Alex, 2026-11-01. The breeder walkthrough (walkthrough.js) in a panel over the portal. It opens by
@@ -929,11 +1001,13 @@
   function signingSection(x, canEdit) {
     var g = state.listings && state.listings.guarantee;
     var list = x.signings || [];
-    var out = '<section class="signing" style="margin-top:1.4rem"><h3>Health guarantee signing</h3>';
+    // Alex, 2026-12-06, from the approved editor. Its own panel, under the documents.
+    var close = function (body) { return pn('Health guarantee', body, list.length ? pnCount(list.length) : '', 'signing'); };
+    var out = '';
     if (!g && !list.length) {
-      return out + '<p class="hint">Upload your health guarantee on <a href="#/profile">your profile</a>, and you can send the family buying ' + esc(x.name) + ' a link to sign it here.</p></section>';
+      return close('<p class="hint" style="margin:0">Upload your health guarantee on <a href="#/profile">your profile</a>, and you can send the family buying ' + esc(x.name) + ' a link to sign it here.</p>');
     }
-    out += '<p class="hint">When a family agrees to buy ' + esc(x.name) + ', send them a private link to read and sign your health guarantee. You and the family each get an emailed copy once they sign.</p>';
+    out += '<p class="hint" style="margin:0">Send the family buying ' + esc(x.name) + ' your guarantee to sign. You and the family each get an emailed copy once they sign.</p>';
     if (list.length) out += '<ul class="sg-list" style="list-style:none;margin:.5rem 0;padding:0">' + list.map(function (s) {
       return '<li style="padding:.5rem 0;border-top:1px solid var(--line, #e2ddd1)" data-sg="' + esc(s.id) + '"><b>' + esc(s.family_name) + '</b> ' +
         '<span class="pill' + (s.status === 'signed' ? ' pill-ok' : '') + '">' + SIGN_WORDS[s.status] + '</span>' +
@@ -951,7 +1025,7 @@
       '<div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">Send signing link</button></div>' +
       '<div class="hint">Puppy Connection emails them the link, and it works for ' + esc((state.listings && state.listings.sign_days) || 30) + ' days.</div>' +
       '<p class="error" hidden></p><div class="sg-sent" hidden></div></form>';
-    return out + '</section>';
+    return close(out);
   }
   function wireSigning(d, x, canEdit) {
     if (!canEdit) return;
@@ -1479,13 +1553,16 @@
     known['blanket or toy with the litter scent'] = 'Blanket or toy';
     var other = [];
     (list || []).forEach(function (v) { var k = known[String(v).toLowerCase()]; if (k) picked[k] = true; else other.push(v); });
-    return '<fieldset class="field includes-field"><legend>Comes with</legend><div class="includes-groups">' + INCLUDE_GROUPS.map(function (g) {
-      return '<div class="includes-group"><p class="includes-title">' + esc(g[0]) + '</p>' + g[1].map(function (o) {
-        return '<label class="check"><input type="checkbox" name="inc" value="' + esc(o) + '"' + (picked[o] ? ' checked' : '') + dis + '><span>' + esc(o) + '</span></label>';
-      }).join('') + '</div>';
+    // Alex, 2026-12-06, from the approved editor. Tap-on labels in four groups. The saved wording
+    // stays the same, and the pickup choices show shorter.
+    return '<fieldset class="includes-field"><legend class="sr">Comes with</legend><div class="cw">' + INCLUDE_GROUPS.map(function (g) {
+      return '<div class="cw-group"><p class="cw-title">' + esc(g[0]) + '</p><div class="chips-pick">' + g[1].map(function (o) {
+        return '<label class="chip-pick"><input type="checkbox" name="inc" value="' + esc(o) + '"' + (picked[o] ? ' checked' : '') + dis + '><span>' + esc(INCLUDE_SHORT[o] || o) + '</span></label>';
+      }).join('') + '</div></div>';
     }).join('') + '</div>' +
-      '<div class="field" style="margin:.6rem 0 0"><label for="p-inc">Anything else</label><textarea id="p-inc" name="includes" style="min-height:60px"' + dis + '>' + esc(other.join('\n')) + '</textarea><div class="hint">One item per line.</div></div></fieldset>';
+      '<div class="field" style="margin:.7rem 0 0"><label for="p-inc">Anything else it comes with</label><textarea id="p-inc" name="includes" rows="2" placeholder="One item per line, such as a collar and leash"' + dis + '>' + esc(other.join('\n')) + '</textarea></div></fieldset>';
   }
+  var INCLUDE_SHORT = { 'Available for on-site pickup': 'On-site pickup', 'Available for local delivery': 'Local delivery', 'Available for shipping': 'Shipping' };
 
   function puppyDrawer(x, litterId) {
     var canEdit = drafting(state.me);
@@ -1497,30 +1574,48 @@
         return '<button type="button" data-av="' + o[0] + '" class="' + ((x ? x.availability : 'available') === o[0] ? 'on' : '') + '" aria-pressed="' + ((x ? x.availability : 'available') === o[0]) + '"' + dis + '>' + o[1] + '</button>';
       }).join('') + '</div><input type="hidden" name="availability" value="' + esc(x ? x.availability : 'available') + '">';
     }
+    /* Alex, 2026-12-06. The layout Amber approved on December 3, 2026: the puppy's details on the
+       left and its photos, video and documents on the right, each part in its own panel, with Save,
+       Cancel and Remove puppy in a bar pinned to the bottom. */
+    var lit = findLitter(x ? x.litter_id : litterId);
+    var who = x ? x.name : 'this puppy';
+    var stHint = function (av) {
+      return av === 'placed' ? 'Placed puppies stay on the site in their litter, marked placed.'
+        : 'Families can pay the deposit from the puppy\'s page once Take payments online is on, on your Account page.';
+    };
+    var okNow = canEdit && x && !qualityGaps(x, lit, null).length;
+    var head = '<div class="dh-who"><span class="dh-k">' + esc([br && br.name, x && x.sex ? (x.sex === 'female' ? 'Female' : 'Male') : ''].filter(Boolean).join(' · ') || (x ? 'Puppy' : 'New puppy')) + '</span>' +
+        '<h2>' + esc(x ? x.name : 'Add a puppy') + '</h2></div>' +
+      (x ? '<span class="dh-pills">' + puppyChips(x) + '<span class="pill pill-good" id="q-pill"' + (okNow ? '' : ' hidden') + '>Has what families look for</span></span>' : '') + PN_SP +
+      (x && x.site_url ? '<a class="dh-link" href="' + esc(x.site_url) + '" target="_blank" rel="noopener">View on the site</a>' : '') +
+      '<button class="dh-close" type="button" data-close>Close</button>';
+    var foot = canEdit ? (x ? '<button class="btn-x" type="button" id="archive-puppy">Remove puppy</button>' : '') + PN_SP +
+        (x && x.is_public ? '<span class="hint df-note">Saved changes show on the site within a few minutes.</span>' : '') +
+        '<button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit" form="puppy">' + (x ? 'Save' : 'Add puppy') + '</button>'
+      : '<span class="pn-sp"></span><button class="btn" type="button" data-close>Close</button>';
     openDrawer(x ? x.name : 'Add a puppy',
-      (x ? '<div class="chips">' + puppyChips(x) + '</div>' + standingLine(x) +
-        (x.site_url ? '<p class="small" style="margin:.4rem 0 0"><a href="' + esc(x.site_url) + '" target="_blank" rel="noopener">View ' + esc(x.name) + ' on the site</a></p>' : '') +
-        (x.is_public ? '<p class="hint save-note" style="margin:.4rem 0 0">Changes you save here, photos included, show on the site within a few minutes.</p>' : '') +
-        '<div style="margin-bottom:.8rem"></div>' : '') +
+      (x ? standingLine(x) : '') +
       '<form id="puppy" novalidate data-rec="' + esc(x ? x.id : '') + '">' + (x ? '<input type="hidden" name="version" value="' + esc(x.version) + '">' : '') +
-      (canEdit ? prefillBox('puppy', 'puppy') : '') +
-      '<div class="field"><label for="p-name">Name</label><input id="p-name" name="name" type="text" value="' + esc(x ? x.name : '') + '" required' + dis + '></div>' +
-      '<div class="grid-2"><div class="field"><label for="p-sex">Sex</label><select id="p-sex" name="sex"' + dis + '><option value="">Not set</option><option value="female"' + (x && x.sex === 'female' ? ' selected' : '') + '>Female</option><option value="male"' + (x && x.sex === 'male' ? ' selected' : '') + '>Male</option></select></div>' +
-      colorField('p', x ? x.color : '', br, dis) + '</div>' + coatField(x ? x.coat : '', br, dis) +
-      '<div class="grid-2"><div class="field"><label for="p-price">Price ($)</label><input id="p-price" name="price" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.price_cents) : '') + '" required' + dis + '></div>' +
-      '<div class="field"><label for="p-dep">Deposit ($)</label><input id="p-dep" name="deposit" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.deposit_cents) : '') + '"' + dis + '><div class="hint">With Take payments online turned on from your Account page, families can pay this deposit from the puppy\'s page.</div></div></div>' +
-      '<div class="field"><label>Status</label>' + seg() + '<div class="hint">Placed puppies stay visible in their litter, marked placed.</div></div>' +
-      '<div class="field"><label for="p-desc">Description</label><textarea id="p-desc" name="description"' + dis + '>' + esc(x ? x.description : '') + '</textarea></div>' +
-      // Alex, 2026-11-27, from Hope. Its own heading on the puppy page.
-      '<div class="field"><label for="p-social">Socialization</label><textarea id="p-social" name="socialization" style="min-height:70px"' + dis + '>' + esc(x ? x.socialization : '') + '</textarea>' +
-        '<div class="hint">Optional. What the puppy has been raised around, such as children, other dogs, car rides, grooming or household sounds.</div></div>' +
-      includesField(x ? x.includes : [], dis) +
-      '<div class="field"><label for="p-url">Link to this puppy on your site</label><input id="p-url" name="breeder_url" type="url" value="' + esc(x ? x.breeder_url : '') + '"' + dis + '><div class="hint">Optional. Buyers are sent here to contact you.</div></div>' +
+      // A saved puppy fills its fields from Upload documents, beside its documents.
+      (canEdit && !x ? prefillBox('puppy', 'puppy') : '') +
+      pn('The puppy',
+        '<div class="pe-row pe-rs"><div class="field"><label for="p-name">Name</label><input id="p-name" name="name" type="text" value="' + esc(x ? x.name : '') + '" required' + dis + '></div>' +
+        '<div class="field"><label for="p-sex">Sex</label><select id="p-sex" name="sex"' + dis + '><option value="">Not set</option><option value="female"' + (x && x.sex === 'female' ? ' selected' : '') + '>Female</option><option value="male"' + (x && x.sex === 'male' ? ' selected' : '') + '>Male</option></select></div>' +
+        colorField('p', x ? x.color : '', br, dis) + '</div>' + coatField(x ? x.coat : '', br, dis) +
+        '<div class="pe-row pe-rs"><div class="field"><label id="p-st-l">Status</label>' + seg() + '</div>' +
+        '<div class="field"><label for="p-price">Price</label><span class="money"><input id="p-price" name="price" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.price_cents) : '') + '" required' + dis + '></span></div>' +
+        '<div class="field"><label for="p-dep">Deposit</label><span class="money"><input id="p-dep" name="deposit" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.deposit_cents) : '') + '"' + dis + '></span></div></div>' +
+        '<p class="hint pe-hint" id="st-hint">' + esc(stHint(x ? x.availability : 'available')) + '</p>') +
+      pn('About ' + esc(who),
+        '<div class="field"><label for="p-desc">Description</label><textarea id="p-desc" name="description" rows="5"' + dis + '>' + esc(x ? x.description : '') + '</textarea></div>' +
+        // Alex, 2026-11-27, from Hope. Its own heading on the puppy page.
+        '<div class="field"><label for="p-social">Socialization</label><textarea id="p-social" name="socialization" rows="2" placeholder="Children, other dogs, car rides, grooming"' + dis + '>' + esc(x ? x.socialization : '') + '</textarea></div>') +
+      pn('Comes with', includesField(x ? x.includes : [], dis), PN_SP + '<span class="hint" id="inc-n"></span>') +
       detailFields(x, dis) +
-      (canEdit ? '<div id="quality" aria-live="polite">' + qualityBox(x, findLitter(x ? x.litter_id : litterId), null) + '</div>' : '') +
-      (canEdit ? '<div class="btn-row"><button class="btn btn-primary" type="submit">' + (x ? 'Save puppy' : 'Add puppy') + '</button>' + '</div>' : '') +
-      '</form>' + (canEdit && x ? payNext(x) + moveBox(x) : '') +
-      (x ? SPLIT + photoSection(x, canEdit) + videoSection(x, canEdit) + docSection(x.documents || [], canEdit, 'puppy') + signingSection(x, canEdit) + (canEdit ? dangerZone('archive-puppy', 'Remove puppy') : '')
+      '</form>' +
+      (canEdit ? '<div id="quality" aria-live="polite">' + gapsBox(x, lit, null) + '</div>' : '') +
+      (canEdit && x ? payNext(x) + moveBox(x) : '') +
+      (x ? SPLIT + photoSection(x, canEdit) + videoSection(x, canEdit) + docSection(x.documents || [], canEdit, 'puppy', true) + signingSection(x, canEdit)
         // Alex, 2026-11-27. A video can be chosen before the first save, which saves the puppy and then uploads it.
         : canEdit ? SPLIT + NEW_UPLOAD_NOTE + photoSection({ photos: [], name: 'this puppy' }, true) + videoSection({ videos: [], name: 'this puppy' }, true) + docSection([], true, 'puppy') : ''),
       function (d) {
@@ -1530,8 +1625,13 @@
             $$('[data-av]', d).forEach(function (o) { o.classList.remove('on'); o.setAttribute('aria-pressed', 'false'); });
             b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
             $('[name=availability]', form).value = b.dataset.av;
+            $('#st-hint', d).textContent = stHint(b.dataset.av);
           });
         });
+        var incN = $('#inc-n', d);
+        function countInc() { incN.textContent = plural($$('[name=inc]:checked', form).length, 'chosen', 'chosen'); }
+        form.addEventListener('change', function (e) { if (e.target.name === 'inc') countInc(); });
+        countInc();
         form.addEventListener('submit', function (e) {
           e.preventDefault();
           var body = formData(form);
@@ -1556,8 +1656,14 @@
           if (!pcConfirm(ar, 'Remove ' + x.name + ' from your listings?', { yes: 'Remove', danger: true })) return;
           api('POST', '/api/puppies/' + x.id + '/archive', {}).then(function () { closeDrawer(); toast('Puppy removed'); litters(); }).catch(function (err) { showError(form, err); });
         });
-        if (x) { wireSigning(d, x, canEdit); wirePhotos(d, x, canEdit); wireVideos(d, x, canEdit); wireDocs(d, canEdit, '/api/puppies/' + x.id + '/documents', function () { return loadListings().then(function () { puppyDrawer(findPuppy(x.id)); litters(); }); }); carryUpload(d); }
+        if (x) {
+          wireSigning(d, x, canEdit); wirePhotos(d, x, canEdit); wireVideos(d, x, canEdit);
+          wireDocs(d, canEdit, '/api/puppies/' + x.id + '/documents', function () { return loadListings().then(function () { puppyDrawer(findPuppy(x.id)); litters(); }); },
+            function (files) { return fillFrom(d, form, 'puppy', { litter: x.litter_id }, files, false); });
+          carryUpload(d);
+        }
         restoreEdits(d, form, kept);
+        countInc();
         var pn = $('[data-pay-next]', d); if (pn) pn.addEventListener('click', closeDrawer);
         var mv = $('#move-litter', d);
         if (mv) mv.addEventListener('submit', function (e) {
@@ -1571,10 +1677,17 @@
           }).catch(function (err) { showError(mv, err); });
         });
         // Workplan A21. The prompts follow the form as the breeder types.
-        var qbox = $('#quality', d), qlit = findLitter(x ? x.litter_id : litterId);
-        if (qbox) form.addEventListener('input', function () { qbox.innerHTML = qualityBox(x, qlit, form); });
-      });
+        // Alex, 2026-12-06. A listing with nothing missing says so in the header, and the list of
+        // what would make it stronger shows under the form only while something is missing.
+        var qbox = $('#quality', d), qpill = $('#q-pill', d);
+        function requality() {
+          if (qbox) qbox.innerHTML = gapsBox(x, lit, form);
+          if (qpill) qpill.hidden = !!qualityGaps(x, lit, form).length;
+        }
+        if (qbox) { form.addEventListener('input', requality); requality(); }
+      }, { head: head, foot: foot, cls: 'rec pe' });
   }
+  function gapsBox(x, litter, form) { return qualityGaps(x, litter, form).length ? qualityBox(x, litter, form) : ''; }
 
   /* Workplan A3. Registration, markings, health and the breeder's deposit link, all optional,
      folded away so the form stays short on a phone. It opens by itself when anything is filled. */
@@ -1585,17 +1698,19 @@
     function area(id, name, label, hint) {
       return '<div class="field"><label for="' + id + '">' + label + '</label><textarea id="' + id + '" name="' + name + '" style="min-height:70px"' + dis + '>' + esc(x ? x[name] : '') + '</textarea>' + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>';
     }
-    var filled = x && ['registry', 'markings', 'health_notes', 'vaccinations', 'deworming', 'disclosures', 'deposit_url'].some(function (k) { return x[k]; });
-    return '<details class="more-details"' + (filled ? ' open' : '') + ' style="margin:0 0 1rem"><summary style="cursor:pointer;font-weight:600;padding:.4rem 0">Registration, health and deposit link (optional)</summary>' +
-      '<div class="grid-2"><div class="field"><label for="p-reg">Registration</label><select id="p-reg" name="registry"' + dis + '><option value="">Not registered or not set</option>' +
+    // Alex, 2026-12-06, from the approved editor. One folded panel, closed until opened, with what
+    // is inside named on its band. Filling from a document opens it when it fills a field in it.
+    var name = x ? x.name : 'This puppy';
+    return '<details class="pn mr"><summary class="pn-hd"><h3>More details</h3><span class="hint mr-what">Registration, markings, health notes, links</span>' + PN_SP + '<span class="mr-tg" aria-hidden="true"></span></summary><div class="pn-bd">' +
+      '<div class="pe-row pe-r2"><div class="field"><label for="p-reg">Registration</label><select id="p-reg" name="registry"' + dis + '><option value="">Not registered or not set</option>' +
         regs.map(function (r) { return '<option' + (r === cur ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label for="p-mark">Markings</label><input id="p-mark" name="markings" type="text" value="' + esc(x ? x.markings : '') + '"' + dis + '></div></div>' +
-      area('p-health', 'health_notes', 'Health notes', 'Vet checks, health testing of the parents, or a guarantee.') +
-      area('p-vacc', 'vaccinations', 'Vaccinations', 'Which shots and when.') +
-      area('p-worm', 'deworming', 'Deworming', '') +
+      '<div class="field"><label for="p-mark">Markings</label><input id="p-mark" name="markings" type="text" placeholder="White blaze on chest" value="' + esc(x ? x.markings : '') + '"' + dis + '></div></div>' +
+      area('p-health', 'health_notes', 'Health notes', '') +
+      '<div class="pe-row pe-r2">' + area('p-vacc', 'vaccinations', 'Vaccinations', '') + area('p-worm', 'deworming', 'Deworming', '') + '</div>' +
       area('p-disc', 'disclosures', 'Disclosures', 'Anything a family should know before they decide.') +
-      '<div class="field"><label for="p-depurl">Deposit link</label><input id="p-depurl" name="deposit_url" type="url" value="' + esc(x ? x.deposit_url : '') + '"' + dis + '><div class="hint">Your own deposit page, shown when you do not take deposits online through Puppy Connection.</div></div>' +
-      '</details>';
+      '<div class="pe-row pe-r2"><div class="field"><label for="p-url">' + esc(name) + ' on your own site</label><input id="p-url" name="breeder_url" type="url" placeholder="https://" value="' + esc(x ? x.breeder_url : '') + '"' + dis + '></div>' +
+      '<div class="field"><label for="p-depurl">Your deposit page</label><input id="p-depurl" name="deposit_url" type="url" placeholder="Only if you don\'t take deposits here" value="' + esc(x ? x.deposit_url : '') + '"' + dis + '></div></div>' +
+      '</div></details>';
   }
 
   function videoSection(x, canEdit) {
@@ -1603,16 +1718,22 @@
     if (!V.on && !x.videos.length) return '';
     var live = x.videos.filter(function (v) { return v.status !== 'error'; });
     var mins = Math.round((V.max_seconds || 120) / 6) / 10;
-    return '<section style="margin-top:1.4rem"><h3>Videos</h3><p class="hint">Up to ' + plural(V.max || 0, 'video') + ', each up to ' + plural(mins, 'minute') + ' and 200 MB.</p>' +
-      '<div class="videos" id="videos">' + x.videos.map(function (v) {
+    var can = canEdit && V.on && live.length < V.max;
+    var limits = 'Up to ' + plural(V.max || 0, 'video') + ', ' + plural(mins, 'minute') + ' and 200 MB each.';
+    // Alex, 2026-12-06, from the approved editor. Add a video sits on the panel's band.
+    return pn('Video',
+      (x.videos.length ? '<div class="videos vgrid" id="videos">' + x.videos.map(function (v) {
         var body = v.status === 'ready' && v.iframe
           ? '<div style="position:relative;padding-top:56.25%"><iframe src="' + esc(v.iframe) + '" title="Video of ' + esc(x.name) + '" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div>'
-          : '<p class="small" style="margin:.4rem 0">' + (v.status === 'error' ? 'This video could not be processed. Remove it and try again.' : 'Processing. It shows here, and on the site, when it is ready.') + '</p>';
-        return '<div class="video" data-id="' + esc(v.id) + '" data-status="' + esc(v.status) + '" style="margin:.6rem 0">' + body +
-          (canEdit ? '<button type="button" class="btn btn-sm" data-remove-video style="margin-top:.4rem">Remove video</button>' : '') + '</div>';
-      }).join('') + '</div>' +
-      (canEdit && V.on && live.length < V.max ? '<div class="upload"><label for="vid-input" class="btn btn-sm">Add a video</label><input id="vid-input" type="file" accept="video/*" hidden>' +
-        '<p class="small" id="vid-progress" hidden></p><p class="error" id="vid-error" hidden></p></div>' : '') + '</section>';
+          : '<p class="small vid-wait">' + (v.status === 'error' ? 'This video could not be processed. Remove it and try again.' : 'Processing. It shows here, and on the site, when it is ready.') + '</p>';
+        return '<div class="video" data-id="' + esc(v.id) + '" data-status="' + esc(v.status) + '">' + body +
+          (canEdit ? '<button type="button" class="lk lk-x" data-remove-video>Remove video</button>' : '') + '</div>';
+      }).join('') + '</div>' + (can ? '<p class="hint" style="margin:0">' + esc(limits) + '</p>' : '')
+        : '<p class="hint" style="margin:0">None yet. ' + esc(limits) + '</p>') +
+      (can ? '<input id="vid-input" type="file" accept="video/*" hidden><p class="small" id="vid-progress" hidden></p><p class="error" id="vid-error" hidden></p>' : ''),
+      (x.videos.length ? pnCount(x.videos.length) : '') + PN_SP +
+        (can ? '<label for="vid-input" class="btn btn-sm">Add a video</label>' : x.videos.length && V.max ? '<span class="hint">' + live.length + ' of ' + V.max + ' used</span>' : ''),
+      'vid-sec');
   }
 
   function wireVideos(d, x, canEdit) {
@@ -1674,35 +1795,48 @@
 
   // Amber's photo standard (2026-10-19, workplan A14), word for word in the listing terms draft too.
   var PHOTO_STANDARD = 'Photos must be high quality, not blurry, and show the puppy clearly with no signs of illness or distress. A listing that falls short can be taken offline by Puppy Connection until proper photos are uploaded.';
+  /* Alex, 2026-12-06, from the approved editor. The 8 newest photos show, with Show all under them.
+     Each photo has one menu for making it the cover, setting the face, moving it and removing it,
+     and photos still drag into order. The photo rules open from the band, and Select shows a tick
+     box on each photo for removing several at once. */
+  var PHOTO_CAP = 8, photoAll = {};
   function photoSection(x, canEdit) {
-    return '<section id="photo-step" style="margin-top:1.4rem"><h3>Photos</h3>' +
-      (x.operator_hold && x.hold_kind === 'photos' ? '<p class="error">Taken off the site until new photos are uploaded.' + (x.hold_reason ? ' ' + esc(x.hold_reason) : '') + ' A new photo that passes the photo check brings it back.</p>' : '') +
-      '<p class="photo-standard"><b>Photo standard.</b> ' + esc(PHOTO_STANDARD) + '</p>' +
-      '<p class="hint">A new photo at least every four weeks keeps the listing on the site. New photos go first, and the first photo is the cover. Use Face on a photo to show where the puppy’s face is, so the cards on the site keep it in view.</p>' +
-      (canEdit ? '<div class="upload"><label for="ph-input" class="btn btn-sm">Add photos</label><input id="ph-input" type="file" accept="image/*" multiple hidden>' +
-        '<div class="hint">JPEG, PNG or WebP, at least 1,000 pixels across and up to 15 MB each. Each photo is checked that the puppy can be seen clearly.</div><p class="error" id="ph-error" hidden></p></div>' : '') +
-      (canEdit && x.photos.length > 1 ? '<div class="photo-batch"><button type="button" class="btn btn-sm btn-quiet" data-pick-all>Select all</button>' +
+    var n = x.photos.length, all = !!photoAll[x.id || ''];
+    var op = state.me && state.me.operator;
+    var tiles = x.photos.map(function (ph, i) {
+      var flag = ph.quality === 'sent_back' ? '<span class="pill pill-alert cover" title="' + esc((ph.messages || []).join(' ')) + '">Sent back</span>'
+        : ph.quality === 'review' ? '<span class="pill pill-warn cover">Being looked at</span>' : ph.quality === 'pending' ? '<span class="pill pill-warn cover">Checking</span>' : '';
+      var needFace = i === 0 && ph.focus_x == null;
+      var items = (i > 0 ? '<button type="button" role="menuitem" data-cover>Make cover</button>' : '') +
+        '<button type="button" role="menuitem" data-face' + (needFace ? ' class="face-needed"' : '') + '>Set the face</button>' +
+        (i > 0 ? '<button type="button" role="menuitem" data-move="-1">Move earlier</button>' : '') +
+        (i < n - 1 ? '<button type="button" role="menuitem" data-move="1">Move later</button>' : '') +
+        // Alex, 2026-11-27. Staff acting for the breeder can put a held photo on the listing.
+        (op && /^(sent_back|review|pending)$/.test(ph.quality || '') ? '<button type="button" role="menuitem" data-use>Use anyway</button>' : '') +
+        '<button type="button" role="menuitem" class="x" data-remove>Remove</button>';
+      return '<div class="photo' + (i >= PHOTO_CAP ? ' ph-x' : '') + '" data-id="' + esc(ph.id) + '"' + (canEdit ? ' draggable="true"' : '') + (ph.quality === 'sent_back' ? ' style="outline:2px solid #b42318"' : '') + '>' +
+        (flag || (i === 0 ? '<span class="pill pill-gold cover">Cover</span>' : '')) +
+        '<img src="' + esc(cardUrl(ph.url)) + '" alt="Photo ' + (i + 1) + ' of ' + esc(x.name) + '">' + '<span class="ph-pos" aria-hidden="true">' + (i + 1) + '</span>' +
+        (canEdit ? '<label class="photo-pick" title="Select to remove"><input type="checkbox" data-pick aria-label="Select photo ' + (i + 1) + ' to remove"></label>' +
+          dotsMenu('Photo ' + (i + 1) + ' options', items, needFace ? 'face-needed' : '') : '') + '</div>';
+    }).join('');
+    var right = (n ? pnCount(n) : '') + PN_SP +
+      '<button type="button" class="lk" data-rules aria-expanded="false" aria-controls="ph-rules">Photo rules</button>' +
+      (canEdit && n > 1 ? '<button type="button" class="lk" data-select aria-pressed="false">Select</button>' : '') +
+      (canEdit ? '<label for="ph-input" class="btn btn-sm">Add photos</label>' : '');
+    var body = (x.operator_hold && x.hold_kind === 'photos' ? '<p class="error">Taken off the site until new photos are uploaded.' + (x.hold_reason ? ' ' + esc(x.hold_reason) : '') + ' A new photo that passes the photo check brings it back.</p>' : '') +
+      '<div class="ph-rules" id="ph-rules" hidden><p class="photo-standard"><b>Photo standard.</b> ' + esc(PHOTO_STANDARD) + '</p>' +
+        '<p class="hint">A new photo at least every four weeks keeps the listing on the site. New photos go first, and the first photo is the cover. Set the face on a photo so the cards on the site keep it in view.</p>' +
+        '<p class="hint">JPEG, PNG or WebP, at least 1,000 pixels across and up to 15 MB each. Each photo is checked that the puppy can be seen clearly.</p></div>' +
+      (canEdit ? '<input id="ph-input" type="file" accept="image/*" multiple hidden><p class="error" id="ph-error" hidden></p>' : '') +
+      (canEdit && n > 1 ? '<div class="photo-batch" hidden><button type="button" class="btn btn-sm btn-quiet" data-pick-all>Select all</button>' +
         '<button type="button" class="btn btn-sm btn-danger" data-remove-picked disabled>Remove selected</button></div>' : '') +
-      '<div class="photos" id="photos">' + x.photos.map(function (ph, i) {
-        var flag = ph.quality === 'sent_back' ? '<span class="pill pill-alert cover" title="' + esc((ph.messages || []).join(' ')) + '">Sent back</span>'
-          : ph.quality === 'review' ? '<span class="pill pill-warn cover">Being looked at</span>' : ph.quality === 'pending' ? '<span class="pill pill-warn cover">Checking</span>' : '';
-        return '<div class="photo" data-id="' + esc(ph.id) + '"' + (canEdit ? ' draggable="true"' : '') + (ph.quality === 'sent_back' ? ' style="outline:2px solid #b42318"' : '') + '>' + (flag || (i === 0 ? '<span class="pill pill-gold cover">Cover</span>' : '')) +
-          '<img src="' + esc(cardUrl(ph.url)) + '" alt="Photo ' + (i + 1) + ' of ' + esc(x.name) + '">' +
-          (canEdit ? '<label class="photo-pick" title="Select to remove"><input type="checkbox" data-pick aria-label="Select photo ' + (i + 1) + ' to remove"></label>' : '') +
-          (canEdit ? '<div class="tools"><button type="button" data-move="-1" aria-label="Move earlier"' + (i === 0 ? ' disabled' : '') + '>&larr;</button>' +
-            '<button type="button" data-remove aria-label="Remove photo">Remove</button>' +
-            // Alex, 2026-11-27. Staff acting for the breeder can put a held photo on the listing.
-            (state.me && state.me.operator && /^(sent_back|review|pending)$/.test(ph.quality || '') ? '<button type="button" data-use>Use anyway</button>' : '') +
-            '<button type="button" data-move="1" aria-label="Move later"' + (i === x.photos.length - 1 ? ' disabled' : '') + '>&rarr;</button></div>' +
-            '<div class="tools tools-2"><label class="sr" for="ph-pos-' + esc(ph.id) + '">Position</label><select id="ph-pos-' + esc(ph.id) + '" data-pos aria-label="Position of photo ' + (i + 1) + '">' +
-              x.photos.map(function (_, k) { return '<option value="' + k + '"' + (k === i ? ' selected' : '') + '>' + (k === 0 ? '1, cover' : String(k + 1)) + '</option>'; }).join('') + '</select>' +
-              '<button type="button" data-face' + (i === 0 && ph.focus_x == null ? ' class="face-needed"' : '') + '>Face</button>' +
-              (i > 0 ? '<button type="button" data-cover>Make cover</button>' : '') + '</div>' : '') + '</div>';
-      }).join('') + '</div>' +
+      (n ? '<div class="photos" id="photos">' + tiles + '</div>' : '<p class="hint" style="margin:0">No photos yet. At least ' + GOOD_PHOTOS + ' clear photos from different angles show families the puppy well.</p>') +
+      (n > PHOTO_CAP ? '<button type="button" class="lk ph-more" data-ph-all data-n="' + n + '">' + (all ? 'Show fewer' : 'Show all ' + n) + '</button>' : '') +
       (x.photos.some(function (ph) { return ph.quality === 'sent_back'; }) ? '<p class="error" style="white-space:pre-line">' + x.photos.filter(function (ph) { return ph.quality === 'sent_back'; }).map(function (ph) {
         return 'A photo marked Sent back needs replacing. ' + (ph.messages || []).join(' ') + ' It is not shown on the site.'; }).join('\n') +
-        (state.me && state.me.operator ? '\nAs Puppy Connection staff, you can press Use anyway on a photo to put it on the listing.' : '') + '</p>' : '') +
-      '</section>';
+        (op ? '\nAs Puppy Connection staff, you can choose Use anyway from a photo\'s menu to put it on the listing.' : '') + '</p>' : '');
+    return pn('Photos', body, right, 'ph-sec' + (all ? ' ph-all' : '') + '" data-pid="' + esc(x.id || ''), 'photo-step');
   }
 
   /* A phone photo can be 4 to 12 MB and 4000 px wide, and the site never shows one wider than
@@ -2142,45 +2276,53 @@
     form.dispatchEvent(new Event('input'));
     return { filled: filled, kept: kept };
   }
+  /* Read each file and fill the form's empty fields from it, one after another. Resolves with the
+     sentence to show and the files read, so the caller can keep or upload them. Shared by the Fill
+     from a document box on a new record and by Upload documents on a saved puppy (Alex, 2026-12-06). */
+  function fillFrom(d, form, owner, opts, files, replace, say) {
+    var max = (state.listings && state.listings.max_doc_bytes) || (state.parents && state.parents.max_doc_bytes) || 10485760;
+    var q = '?form=' + owner + (opts.sex ? '&sex=' + encodeURIComponent(opts.sex) : '') + (opts.litter ? '&litter=' + encodeURIComponent(opts.litter) : '');
+    var filled = 0, kept = 0, read = [], notes = [], bad = false;
+    return files.reduce(function (p, file, i) {
+      return p.then(function () {
+        if (file.size > max) { notes.push(file.name + ' is larger than 10 MB. A scan at a lower resolution, or one page per file, will fit.'); bad = true; return; }
+        if (say) say('Reading ' + file.name + (files.length > 1 ? ' (' + (i + 1) + ' of ' + files.length + ')' : '') + '. A photo of a page can take up to half a minute.');
+        return api('POST', '/api/extract' + q, undefined, file).then(function (r) {
+          if (r.empty) { notes.push(file.name + ': ' + (r.message || 'nothing in it fits this form.')); return; }
+          var res = applyPrefill(d, form, r, replace);
+          filled += res.filled; kept += res.kept;
+          read.push({ file: file, kind: r.kind || 'other' });
+          // A saved parent's sex comes from Add a mom or Add a dad, so a document for the other is only pointed out.
+          if (opts.sex && r.sex && r.sex !== opts.sex) { notes.push(file.name + ' seems to be about a ' + (r.sex === 'male' ? 'male' : 'female') + ' dog, and this is a ' + (opts.sex === 'female' ? 'mom' : 'dad') + '.'); bad = true; }
+        }).catch(function (err) { notes.push(file.name + ': ' + err.message); bad = true; });
+      });
+    }, Promise.resolve()).then(function () {
+      var names = read.map(function (h) { return h.file.name; });
+      var head = filled ? 'Filled ' + plural(filled, 'field') + ' from ' + names.join(', ') + '. Each one is marked, so please check it, then Save.'
+        : read.length ? 'Everything ' + (read.length > 1 ? 'these documents say' : 'this document says') + ' is already in the form, so no field changed.'
+        : 'No field changed.';
+      var keptNote = kept ? ' ' + (kept === 1 ? 'One field that was already filled in was left as it was.' : kept + ' fields that were already filled in were left as they were.') +
+        (say ? ' To use what the document says instead, tick Replace and choose the document again.' : '') : '';
+      return { text: head + keptNote + (notes.length ? ' ' + notes.join(' ') : ''), bad: bad || !read.length, read: read };
+    });
+  }
   function wirePrefill(d, form, owner, opts) {
     var box = $('[data-prefill]', d);
     if (!box) return;
     form.heldDocs = [];
     var input = $('input[type=file]', box), status = $('[data-pf-status]', box);
     function say(text, bad) { status.hidden = false; status.textContent = text; status.classList.toggle('error', !!bad); }
-    var max = (state.listings && state.listings.max_doc_bytes) || (state.parents && state.parents.max_doc_bytes) || 10485760;
     // Alex, 2026-11-18. Several documents can be chosen at once. They are read one after another,
     // each filling only what is still empty, and each is kept to save with the record.
     input.addEventListener('change', function () {
       var files = Array.prototype.slice.call(input.files || []);
       if (!files.length) return;
       input.value = '';
-      var q = '?form=' + owner + (opts.sex ? '&sex=' + encodeURIComponent(opts.sex) : '') + (opts.litter ? '&litter=' + encodeURIComponent(opts.litter) : '');
-      var replace = $('[data-pf-replace]', box).checked;
-      var filled = 0, kept = 0, read = [], notes = [], bad = false;
       var fb = fileBusy(input, files.length > 1 ? 'Reading the documents…' : 'Reading the document…');
-      files.reduce(function (p, file, i) {
-        return p.then(function () {
-          if (file.size > max) { notes.push(file.name + ' is larger than 10 MB. A scan at a lower resolution, or one page per file, will fit.'); bad = true; return; }
-          say('Reading ' + file.name + (files.length > 1 ? ' (' + (i + 1) + ' of ' + files.length + ')' : '') + '. A photo of a page can take up to half a minute.');
-          return api('POST', '/api/extract' + q, undefined, file).then(function (r) {
-            if (r.empty) { notes.push(file.name + ': ' + (r.message || 'nothing in it fits this form.')); return; }
-            var res = applyPrefill(d, form, r, replace);
-            filled += res.filled; kept += res.kept;
-            form.heldDocs.push({ file: file, kind: r.kind || 'other' });
-            read.push(file.name);
-            // A saved parent's sex comes from Add a mom or Add a dad, so a document for the other is only pointed out.
-            if (opts.sex && r.sex && r.sex !== opts.sex) { notes.push(file.name + ' seems to be about a ' + (r.sex === 'male' ? 'male' : 'female') + ' dog, and this is a ' + (opts.sex === 'female' ? 'mom' : 'dad') + '.'); bad = true; }
-          }).catch(function (err) { notes.push(file.name + ': ' + err.message); bad = true; });
-        });
-      }, Promise.resolve()).then(function () {
+      fillFrom(d, form, owner, opts, files, $('[data-pf-replace]', box).checked, say).then(function (r) {
         fb.done();
-        var head = filled ? 'Filled ' + plural(filled, 'field') + ' from ' + read.join(', ') + '. Each one is marked below, so please check it before you save.'
-          : read.length ? 'Everything ' + (read.length > 1 ? 'these documents say' : 'this document says') + ' is already in the form, so nothing changed.'
-          : 'Nothing was changed.';
-        var keptNote = kept ? ' ' + (kept === 1 ? 'One field that was already filled in was left as it was.' : kept + ' fields that were already filled in were left as they were.') +
-          ' To use what the document says instead, tick Replace and choose the document again.' : '';
-        say(head + keptNote + (notes.length ? ' ' + notes.join(' ') : ''), bad || !read.length);
+        form.heldDocs = form.heldDocs.concat(r.read);
+        say(r.text, r.bad);
       });
     });
   }
@@ -2200,43 +2342,46 @@
   // ------------------------------------------------------------ documents (workplan A20)
   /* Health records, guarantees and pedigrees, as a PDF or an image, for a puppy or a parent. Each is
      shown to families or kept for Puppy Connection staff only, and starts private until chosen. */
-  /* Alex, 2026-11-27. Who can see it stays on the last choice made, through every upload and every
-     drawer, until the page is reloaded. It starts on staff only. */
-  var docVisChoice = 'private';
   function docKinds() { return (state.listings && state.listings.doc_kinds) || (state.parents && state.parents.doc_kinds) || {}; }
-  function docSection(docs, canEdit, owner) {
+  /* Alex, 2026-12-06, from the approved editor. Each document is a tile with its name, which is
+     renamed by clicking it, what it is, and a Families or Staff only switch, with rotate, open and
+     remove in its menu. One Upload documents button reads each file for what it is and names it,
+     and each starts as staff only. On a puppy, a tick box fills its empty fields from the files. */
+  function docSection(docs, canEdit, owner, fill) {
     var K = docKinds();
     var max = (state.listings && state.listings.max_docs) || (state.parents && state.parents.max_docs) || 10;
-    return '<section class="docs" style="margin-top:1.4rem"><h3>Documents</h3><p class="hint">Health records and pedigrees, as a PDF or a photo of the page, up to 10 MB each. Choose for each one whether families can see it on the ' + (owner === 'parent' ? 'puppy pages of this parent\'s litters' : 'puppy page') + ', or keep it for Puppy Connection staff only.</p>' +
-      (docs.length ? '<ul class="doc-list">' + docs.map(function (doc) {
-        var pub = doc.visibility === 'public', pdf = doc.content_type === 'application/pdf';
-        /* Alex, 2026-11-01. Each document shows as a preview, an image as itself and a PDF as its
-           first page, so a sideways or upside-down scan is seen before families see it. */
-        return '<li class="doc" data-id="' + esc(doc.id) + '">' +
-          '<a class="doc-preview" href="' + esc(doc.file) + '" target="_blank" rel="noopener" aria-label="Open ' + esc(doc.title) + '" data-doc-preview="' + (pdf ? 'pdf' : 'image') + '" data-type="' + esc(doc.content_type) + '">' +
-            (pdf ? '<span class="doc-pdf-label">PDF</span>' : '<img src="' + esc(doc.file) + '" alt="" loading="lazy">') + '</a>' +
-          '<div class="doc-body"><div class="doc-main"><a href="' + esc(doc.file) + '" target="_blank" rel="noopener">' + esc(doc.title) + '</a>' +
-          '<span class="muted small">' + esc(doc.kind_label) + ', ' + (pdf ? 'PDF' : 'image') + '</span>' +
-          (canEdit ? '<span class="doc-who" role="radiogroup" aria-label="Who can see ' + esc(doc.title) + '">' +
-              '<label class="check"><input type="radio" name="vis-' + esc(doc.id) + '" value="public" data-doc-vis' + (pub ? ' checked' : '') + '><span>Families, on the site</span></label>' +
-              '<label class="check"><input type="radio" name="vis-' + esc(doc.id) + '" value="private" data-doc-vis' + (pub ? '' : ' checked') + '><span>Puppy Connection staff only</span></label></span>'
-            : '<span class="pill ' + (pub ? 'pill-ok' : '') + '">' + (pub ? 'Families can see it' : 'Puppy Connection only') + '</span>') + '</div>' +
-          (canEdit ? '<div class="btn-row doc-actions"><button type="button" class="btn btn-sm btn-quiet" data-doc-rot="270" aria-label="Rotate ' + esc(doc.title) + ' left">Rotate left</button>' +
-            '<button type="button" class="btn btn-sm btn-quiet" data-doc-rot="90" aria-label="Rotate ' + esc(doc.title) + ' right">Rotate right</button>' +
-            '<button type="button" class="btn btn-sm btn-quiet" data-doc-remove>Remove</button></div>' : '') + '</div></li>';
-      }).join('') + '</ul>' : '<p class="muted small">No documents yet.</p>') +
-      (canEdit && docs.length < max ? '<form class="doc-form" novalidate><div class="grid-2"><div class="field"><label for="doc-kind-' + owner + '">What it is</label><select id="doc-kind-' + owner + '" name="kind">' +
-          // Alex, 2026-11-27. Each file is read for what it is and named from what it says.
-          '<option value="auto" selected>Read each file and choose for me</option>' +
-          Object.keys(K).map(function (k) { return '<option value="' + esc(k) + '">' + esc(K[k]) + '</option>'; }).join('') + '</select></div>' +
-        '<div class="field"><label for="doc-title-' + owner + '">Name</label><input id="doc-title-' + owner + '" name="title" type="text" maxlength="120"><div class="hint">Optional, for one file. Left empty, each file is named from what it says.</div></div></div>' +
-        '<fieldset class="field doc-vis"><legend>Who can see it</legend><label class="check"><input type="radio" name="visibility" value="public"' + (docVisChoice === 'public' ? ' checked' : '') + '><span>Families, on the site</span></label>' +
-        '<label class="check"><input type="radio" name="visibility" value="private"' + (docVisChoice === 'public' ? '' : ' checked') + '><span>Puppy Connection staff only</span></label></fieldset>' +
-        // Alex, 2026-11-02. The upload sits right under What it is and Name.
-        // Alex, 2026-11-18. Several files can be chosen at once, and each is added with the same What it is and Who can see it.
-        '<label for="doc-file-' + owner + '" class="btn btn-sm doc-up">Choose files and upload</label><input id="doc-file-' + owner + '" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple hidden>' +
-        '<div class="hint">You can choose several files at once, up to ' + (max - docs.length) + ' more. Each one is added with the Who can see it choice above.</div>' +
-        '<p class="error" data-doc-error hidden></p></form>' : '') + '</section>';
+    var room = canEdit && docs.length < max;
+    var tiles = docs.map(function (doc) {
+      var pub = doc.visibility === 'public', pdf = doc.content_type === 'application/pdf';
+      var kinds = Object.keys(K).map(function (k) { return '<option value="' + esc(k) + '"' + (k === doc.kind ? ' selected' : '') + '>' + esc(K[k]) + '</option>'; }).join('');
+      /* Alex, 2026-11-01. Each document shows as a preview, an image as itself and a PDF as its
+         first page, so a sideways or upside-down scan is seen before families see it. */
+      return '<div class="doc" data-id="' + esc(doc.id) + '">' +
+        '<a class="doc-preview" href="' + esc(doc.file) + '" target="_blank" rel="noopener" aria-label="Open ' + esc(doc.title) + '" data-doc-preview="' + (pdf ? 'pdf' : 'image') + '" data-type="' + esc(doc.content_type) + '">' +
+          (pdf ? '<span class="doc-pdf-label">PDF</span>' : '<img src="' + esc(doc.file) + '" alt="" loading="lazy">') + '</a>' +
+        '<div class="doc-body">' +
+          (canEdit ? '<button type="button" class="doc-name" data-doc-rename title="Rename">' + esc(doc.title) + '</button>' +
+              '<span class="doc-kind"><select data-doc-kind aria-label="What ' + esc(doc.title) + ' is">' + kinds + '</select><span class="muted">, ' + (pdf ? 'PDF' : 'photo') + '</span></span>' +
+              '<span class="doc-who" role="group" aria-label="Who can see ' + esc(doc.title) + '">' +
+                '<button type="button" data-doc-vis="public" aria-pressed="' + pub + '" title="Shown on the ' + (owner === 'parent' ? 'puppy pages of this parent&#39;s litters' : 'puppy page') + '">Families</button>' +
+                '<button type="button" data-doc-vis="private" aria-pressed="' + !pub + '" title="Only Puppy Connection staff can see it">Staff only</button></span>'
+            : '<a class="doc-name" href="' + esc(doc.file) + '" target="_blank" rel="noopener">' + esc(doc.title) + '</a><span class="muted small">' + esc(doc.kind_label) + ', ' + (pdf ? 'PDF' : 'photo') + '</span>' +
+              '<span class="pill ' + (pub ? 'pill-ok' : '') + '">' + (pub ? 'Families can see it' : 'Puppy Connection only') + '</span>') +
+        '</div>' +
+        (canEdit ? dotsMenu('Options for ' + doc.title, '<button type="button" role="menuitem" data-doc-rename>Rename</button>' +
+          '<button type="button" role="menuitem" data-doc-rot="270">Rotate left</button><button type="button" role="menuitem" data-doc-rot="90">Rotate right</button>' +
+          '<a role="menuitem" href="' + esc(doc.file) + '" target="_blank" rel="noopener">Open</a>' +
+          '<button type="button" role="menuitem" class="x" data-doc-remove>Remove</button>') : '') + '</div>';
+    }).join('');
+    var reads = !!(state.config && state.config.prefill);
+    return pn('Documents',
+      (docs.length ? '<div class="doc-grid">' + tiles + '</div>' : '<p class="hint" style="margin:0">No documents yet.</p>') +
+      (room ? '<div class="doc-form"><input id="doc-file-' + owner + '" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple hidden>' +
+        (fill && reads ? '<label class="check doc-fill"><input type="checkbox" data-doc-fill checked><span>Fill in empty fields from them</span></label>' : '') +
+        '<p class="hint" style="margin:0">Health records and pedigrees, as a PDF or a photo of the page, up to 10 MB each. Each file is named and sorted for you, and starts as staff only.</p>' +
+        '<p class="error" data-doc-error hidden></p><p class="hint" data-doc-status role="status" hidden></p></div>' : ''),
+      (docs.length ? pnCount(docs.length) : '') + PN_SP + (room ? '<label for="doc-file-' + owner + '" class="btn btn-sm">Upload documents</label>' : ''),
+      'docs');
   }
   /* pdf.js (Mozilla, Apache 2.0, the legacy build of 6.2.108 under /vendor/pdfjs) draws the first
      page of each PDF as its preview. It loads only when a drawer shows a PDF. If it cannot load or
@@ -2294,7 +2439,7 @@
       img.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
     });
   }
-  function wireDocs(d, canEdit, uploadPath, reopen) {
+  function wireDocs(d, canEdit, uploadPath, reopen, fill) {
     var sec = $('.docs', d);
     if (!sec) return;
     pdfPreviews(sec);
@@ -2311,51 +2456,87 @@
           .catch(function (err) { li.classList.remove('is-turning'); $$('[data-doc-rot]', li).forEach(function (o) { o.disabled = false; }); toast(err.message); });
       });
     });
-    var form = $('.doc-form', sec), errBox = form && $('[data-doc-error]', form);
-    if (form) $$('[name=visibility]', form).forEach(function (r) { r.addEventListener('change', function () { if (r.checked) docVisChoice = r.value; }); });
+    var form = $('.doc-form', sec), errBox = form && $('[data-doc-error]', form), status = form && $('[data-doc-status]', form);
     var max = (state.listings && state.listings.max_doc_bytes) || (state.parents && state.parents.max_doc_bytes) || 10485760;
     if (form) $('input[type=file]', form).addEventListener('change', function () {
       var input = this, files = Array.prototype.slice.call(input.files || []);
       if (!files.length) return;
-      errBox.hidden = true;
+      errBox.hidden = true; status.hidden = true;
       var room = (state.listings && state.listings.max_docs) || (state.parents && state.parents.max_docs) || 10;
       room -= $$('.doc', sec).length;
       var big = files.filter(function (f) { return f.size > max; });
       var go = files.filter(function (f) { return f.size <= max; });
       var over = go.length > room ? go.slice(room) : [];
       go = go.slice(0, Math.max(room, 0));
-      var f = formData(form);
-      var vis = ($('[name=visibility]:checked', form) || {}).value || 'private';
-      // A typed Name fits one file, so with several each keeps its own file name.
-      var title = go.length === 1 ? (f.title || '') : '';
       var failed = [];
-      var reading = f.kind === 'auto';
+      var tick = $('[data-doc-fill]', form), filling = !!(fill && tick && tick.checked && go.length);
       var fb = fileBusy(input, go.length > 1 ? 'Uploading ' + go.length + ' files…' : 'Uploading…');
-      go.reduce(function (p, file, i) {
-        return p.then(function () {
-          fb.set((reading ? 'Uploading and reading ' : 'Uploading ') + (go.length > 1 ? (i + 1) + ' of ' + go.length : file.name) + '…');
-          var q = '?kind=' + encodeURIComponent(f.kind) + '&visibility=' + encodeURIComponent(vis) + '&title=' + encodeURIComponent(title) + '&name=' + encodeURIComponent(file.name.replace(/\.[^.]+$/, ''));
-          return api('POST', uploadPath + q, undefined, file).catch(function (err) { failed.push(file.name + ': ' + err.message); });
-        });
-      }, Promise.resolve()).then(function () {
+      // The fields fill first, while the form is on the screen, and then each file goes up.
+      if (filling) fb.set(go.length > 1 ? 'Reading the documents…' : 'Reading the document…');
+      (filling ? fill(go) : Promise.resolve(null)).then(function (said) {
+        return go.reduce(function (p, file, i) {
+          return p.then(function () {
+            fb.set('Uploading and reading ' + (go.length > 1 ? (i + 1) + ' of ' + go.length : file.name) + '…');
+            var q = '?kind=auto&visibility=private&title=&name=' + encodeURIComponent(file.name.replace(/\.[^.]+$/, ''));
+            return api('POST', uploadPath + q, undefined, file).catch(function (err) { failed.push(file.name + ': ' + err.message); });
+          });
+        }, Promise.resolve()).then(function () { return said; });
+      }).then(function (said) {
         fb.done(); input.value = '';
         var added = go.length - failed.length;
         var notes = failed.concat(big.map(function (b) { return b.name + ' is larger than 10 MB. A scan at a lower resolution, or one page per file, will fit.'; }))
           .concat(over.length ? [plural(over.length, 'file') + ' did not fit, as each record holds up to ' + (room + $$('.doc', sec).length) + ' documents.'] : []);
         if (!added) { errBox.hidden = false; errBox.textContent = notes.join(' '); return; }
-        toast((added === 1 ? (vis === 'public' ? 'Document added for families to see' : 'Document added, for Puppy Connection only')
-          : added + ' documents added' + (vis === 'public' ? ' for families to see' : ', for Puppy Connection only')) + (notes.length ? '. ' + notes.join(' ') : ''));
-        reopen();
+        toast((added === 1 ? 'Document added, for Puppy Connection staff only' : added + ' documents added, for Puppy Connection staff only') + (notes.length ? '. ' + notes.join(' ') : ''));
+        // The drawer redraws with the new documents, and edits not yet saved, filled ones included, come back with it.
+        return Promise.resolve(reopen()).then(function () {
+          if (!said) return;
+          var st = $('.docs [data-doc-status]');
+          if (st) { st.hidden = false; st.textContent = said.text; st.classList.toggle('error', !!said.bad); }
+        });
       });
     });
     $$('[data-doc-vis]', sec).forEach(function (b) {
-      b.addEventListener('change', function () {
-        if (!b.checked) return;
+      b.addEventListener('click', function () {
+        if (b.getAttribute('aria-pressed') === 'true') return;
         var group = $$('[data-doc-vis]', b.closest('.doc'));
         group.forEach(function (o) { o.disabled = true; });
-        api('PUT', '/api/documents/' + b.closest('.doc').dataset.id, { visibility: b.value })
-          .then(function () { toast(b.value === 'public' ? 'Families can see it now' : 'Kept for Puppy Connection only'); reopen(); })
-          .catch(function (err) { group.forEach(function (o) { o.disabled = false; o.checked = o.defaultChecked; }); toast(err.message); });
+        api('PUT', '/api/documents/' + b.closest('.doc').dataset.id, { visibility: b.dataset.docVis })
+          .then(function () { toast(b.dataset.docVis === 'public' ? 'Families can see it now' : 'Kept for Puppy Connection staff only'); reopen(); })
+          .catch(function (err) { group.forEach(function (o) { o.disabled = false; }); toast(err.message); });
+      });
+    });
+    $$('[data-doc-kind]', sec).forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        sel.disabled = true;
+        api('PUT', '/api/documents/' + sel.closest('.doc').dataset.id, { kind: sel.value })
+          .then(function () { toast('Saved as ' + docKinds()[sel.value]); reopen(); })
+          .catch(function (err) { sel.disabled = false; toast(err.message); });
+      });
+    });
+    // Click the name, or Rename in the menu, to type a new one. Enter or leaving the box saves it, and Escape keeps the old name.
+    $$('[data-doc-rename]', sec).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var tile = b.closest('.doc'), nm = $('.doc-name', tile);
+        if (!nm || nm.tagName !== 'BUTTON') return;
+        var old = nm.textContent;
+        var inp = document.createElement('input');
+        inp.type = 'text'; inp.className = 'doc-name-edit'; inp.maxLength = 120; inp.value = old; inp.setAttribute('aria-label', 'Document name');
+        nm.replaceWith(inp); inp.focus(); inp.select();
+        var done = false;
+        function finish(save) {
+          if (done) return; done = true;
+          var v = inp.value.trim();
+          if (!save || !v || v === old) { inp.replaceWith(nm); nm.focus(); return; }
+          inp.disabled = true;
+          api('PUT', '/api/documents/' + tile.dataset.id, { title: v }).then(function () { toast('Renamed'); reopen(); })
+            .catch(function (err) { inp.replaceWith(nm); toast(err.message); });
+        }
+        inp.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+        });
+        inp.addEventListener('blur', function () { finish(true); });
       });
     });
     $$('[data-doc-remove]', sec).forEach(function (b) {

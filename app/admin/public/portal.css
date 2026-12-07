@@ -1283,4 +1283,6 @@ button.doc-name:hover { border-bottom-color: var(--muted); }
   .rrow:has(> .ra > .dm) { grid-template-columns: 48px minmax(0, 1fr) auto; align-items: start; }
   .rrow.noimg:has(> .ra > .dm) { grid-template-columns: minmax(0, 1fr) auto; }
   .rrow:has(> .ra > .dm) > .ra { grid-column: -2; grid-row: 1; }
+  /* A panel heading keeps its actions on its own line, such as the puppy editor's Photos with Photo rules, Select and Add photos. */
+  .pn-hd { column-gap: .45rem; }
 }

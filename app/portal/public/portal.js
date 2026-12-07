@@ -2093,28 +2093,50 @@
     if (p && p.registry && regs.indexOf(p.registry) < 0) regs.push(p.registry);
     var word = sex === 'female' ? 'mom' : 'dad';
     var kept = takeEdits('#parent', p && p.id);
+    /* Alex, 2026-12-07. The same layout as the puppy editor Amber approved: the dark header with
+       the parent's standing, the details in panels on the left, the photo and documents on the
+       right, and Save, Cancel and Remove from the litter picker in a bar pinned to the bottom.
+       Fill from a document stays at the top of the form. */
+    var br = catalogFor(p ? p.breed : '');
+    var Word = sex === 'female' ? 'Mom' : 'Dad';
+    var head = '<div class="dh-who"><span class="dh-k">' + esc([Word, br && br.name].filter(Boolean).join(' · ')) + '</span>' +
+        '<h2>' + esc(p ? p.name : 'Add a ' + word) + '</h2></div>' +
+      (p ? '<span class="dh-pills">' + (p.archived_at ? '<span class="pill pill-warn">Off the litter picker</span>' : '<span class="pill pill-ok">On the litter picker</span>') +
+        (p.litters ? '<span class="pill">On ' + plural(p.litters, 'litter') + '</span>' : '') +
+        (p.photo_url && p.focus_x == null ? '<span class="pill pill-gold">Face not set</span>' : '') + '</span>' : '') + PN_SP +
+      '<button class="dh-close" type="button" data-close>Close</button>';
+    var foot = canEdit ? (p ? '<button class="' + (p.archived_at ? 'btn' : 'btn-x') + '" type="button" id="archive-parent">' + (p.archived_at ? 'Put back on the litter picker' : 'Remove from the litter picker') + '</button>' : '') + PN_SP +
+        '<button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit" form="parent">' + (p ? 'Save' : 'Add ' + word) + '</button>'
+      : PN_SP + '<button class="btn" type="button" data-close>Close</button>';
     openDrawer(p ? p.name : 'Add a ' + word,
       '<form id="parent" novalidate data-rec="' + esc(p ? p.id : '') + '">' + (p ? '<input type="hidden" name="version" value="' + esc(p.version) + '">' : '') +
       '<input type="hidden" name="sex" value="' + esc(sex) + '">' + (canEdit ? prefillBox('parent', word) : '') +
-      '<div class="field"><label for="pa-name">Name</label><input id="pa-name" name="name" type="text" value="' + esc(p ? p.name : '') + '" required' + dis + '><div class="hint">The ' + word + '\'s call name or registered name.</div></div>' +
-      '<div class="field"><label for="pa-breed">Breed</label><select id="pa-breed" name="breed"' + dis + '><option value="">Choose a breed</option>' +
-        P.breeds.map(function (b) { return '<option value="' + esc(b.slug) + '"' + (p && p.breed === b.slug ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="grid-2"><div class="field"><label for="pa-reg">Registration</label><select id="pa-reg" name="registry"' + dis + '><option value="">Not registered or not set</option>' +
-        regs.map(function (r) { return '<option' + (p && r === p.registry ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label for="pa-regno">Registration number</label><input id="pa-regno" name="registration" type="text" value="' + esc(p ? p.registration : '') + '"' + dis + '></div></div>' +
-      '<div id="pa-tests-slot">' + testPicks(p ? p.breed : '', p ? p.health_tests : [], dis) + '</div>' +
-      '<div class="field"><label for="pa-other">Other health testing</label><textarea id="pa-other" name="health_other" style="min-height:70px"' + dis + '>' + esc(p ? p.health_other : '') + '</textarea><div class="hint">Any test not on the list, and results if you want families to see them.</div></div>' +
-      '<div class="field"><label for="pa-ped">Pedigree</label><textarea id="pa-ped" name="pedigree" style="min-height:70px"' + dis + '>' + esc(p ? p.pedigree : '') + '</textarea><div class="hint">The ' + word + '\'s parents and lines, as you would tell a family. You can also upload it under Documents.</div></div>' +
-      (canEdit ? '<div class="btn-row"><button class="btn btn-primary" type="submit">' + (p ? 'Save ' + word : 'Add ' + word) + '</button>' +
-        (p ? '<button class="btn btn-quiet" type="button" id="archive-parent">' + (p.archived_at ? 'Put back on the litter picker' : 'Remove from the litter picker') + '</button>' : '') + '</div>' : '') +
+      pn('The ' + word,
+        '<div class="pe-row pe-r2"><div class="field"><label for="pa-name">Name</label><input id="pa-name" name="name" type="text" value="' + esc(p ? p.name : '') + '" placeholder="Call name or registered name" required' + dis + '></div>' +
+        '<div class="field"><label for="pa-breed">Breed</label><select id="pa-breed" name="breed"' + dis + '><option value="">Choose a breed</option>' +
+          P.breeds.map(function (b) { return '<option value="' + esc(b.slug) + '"' + (p && p.breed === b.slug ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select></div></div>' +
+        '<div class="pe-row pe-r2"><div class="field"><label for="pa-reg">Registration</label><select id="pa-reg" name="registry"' + dis + '><option value="">Not registered or not set</option>' +
+          regs.map(function (r) { return '<option' + (p && r === p.registry ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field"><label for="pa-regno">Registration number</label><input id="pa-regno" name="registration" type="text" value="' + esc(p ? p.registration : '') + '"' + dis + '></div></div>') +
+      pn('Health testing',
+        '<div id="pa-tests-slot">' + testPicks(p ? p.breed : '', p ? p.health_tests : [], dis) + '</div>' +
+        '<div class="field"><label for="pa-other">Other health testing</label><textarea id="pa-other" name="health_other" style="min-height:70px"' + dis + '>' + esc(p ? p.health_other : '') + '</textarea><div class="hint">Any test not on the list, and results if you want families to see them.</div></div>',
+        PN_SP + '<span class="hint" id="pa-tests-n"></span>', 'pa-health') +
+      pn('Pedigree',
+        '<div class="field"><label for="pa-ped">Parents and lines</label><textarea id="pa-ped" name="pedigree" style="min-height:90px"' + dis + '>' + esc(p ? p.pedigree : '') + '</textarea><div class="hint">As you would tell a family. You can also upload the pedigree under Documents.</div></div>') +
       '</form>' + (p ? SPLIT + parentPhotoSection(p, canEdit) + docSection(p.documents, canEdit, 'parent')
         : canEdit ? SPLIT + NEW_UPLOAD_NOTE + parentPhotoSection({ name: '', photo_url: null }, true) + docSection([], true, 'parent') : ''),
       function (d) {
         var form = $('#parent', d);
+        var testsN = $('#pa-tests-n', d);
+        function countTests() { testsN.textContent = plural($$('[name=test]:checked', form).length, 'test') + ' ticked'; }
+        form.addEventListener('change', function (e) { if (e.target.name === 'test') countTests(); });
         $('#pa-breed', d).addEventListener('change', function () {
           var picked = $$('[name=test]:checked', form).map(function (c) { return c.value; });
           $('#pa-tests-slot', d).innerHTML = testPicks(this.value, picked, dis);
+          countTests();
         });
+        countTests();
         breedSearch($('#pa-breed', d));
         form.addEventListener('submit', function (e) {
           e.preventDefault();
@@ -2140,17 +2162,25 @@
         });
         if (p) { wireParentPhoto(d, p, canEdit); wireDocs(d, canEdit, '/api/parents/' + p.id + '/documents', function () { return loadParents().then(function () { parentsView(); parentDrawer(findParent(p.id)); }); }); carryUpload(d); }
         restoreEdits(d, form, kept);
-      });
+        countTests();
+        form.addEventListener('input', countTests);
+      }, { head: head, foot: foot, cls: 'rec' });
   }
 
+  /* Alex, 2026-12-07. The photo in a panel like the puppy's: Add or Replace on the band, and Set the
+     face and Remove photo in the menu, which shows gold while the face is not set. */
   function parentPhotoSection(p, canEdit) {
-    return '<section style="margin-top:1.4rem"><h3>Photo</h3>' +
-      (p.photo_url ? '<img src="' + esc(p.photo_url) + '" alt="' + esc(p.name) + '" style="max-width:100%;max-height:16rem;border-radius:8px;display:block">' : '<p class="muted small">No photo yet. Families like to see the parents.</p>') +
-      (canEdit ? '<div class="upload btn-row"><label for="pa-photo" class="btn btn-sm">' + (p.photo_url ? 'Replace photo' : 'Add a photo') + '</label><input id="pa-photo" type="file" accept="image/*" hidden>' +
-        (p.photo_url ? '<button type="button" class="btn btn-sm' + (p.focus_x == null ? ' face-needed' : '') + '" id="pa-face">Face</button>' +
-          '<button type="button" class="btn btn-sm btn-quiet" id="pa-photo-remove">Remove photo</button>' : '') + '</div>' +
-        '<div class="hint">JPEG, PNG or WebP, at least 1,000 pixels across. The photo is checked that the dog can be seen clearly, as puppy photos are.</div>' +
-        '<p class="error" id="pa-photo-error" hidden></p>' : '') + '</section>';
+    var needFace = p.photo_url && p.focus_x == null;
+    var right = PN_SP + (canEdit ? '<label for="pa-photo" class="btn btn-sm">' + (p.photo_url ? 'Replace photo' : 'Add a photo') + '</label>' +
+      (p.photo_url ? dotsMenu('Photo options', '<button type="button" role="menuitem" id="pa-face"' + (needFace ? ' class="face-needed"' : '') + '>Set the face</button>' +
+        '<button type="button" role="menuitem" class="x" id="pa-photo-remove">Remove photo</button>', needFace ? 'face-needed' : '') : '') : '');
+    return pn('Photo',
+      (p.photo_url ? '<img class="pa-photo-img" src="' + esc(p.photo_url) + '" alt="' + esc(p.name) + '">' : '<p class="hint" style="margin:0">No photo yet. Families like to see the parents.</p>') +
+      (canEdit ? '<input id="pa-photo" type="file" accept="image/*" hidden>' +
+        '<p class="hint" style="margin:0">JPEG, PNG or WebP, at least 1,000 pixels across. The photo is checked that the dog can be seen clearly, as puppy photos are.' +
+        (needFace ? ' Set the face so the card on the puppy page keeps it in view.' : '') + '</p>' +
+        '<p class="error" id="pa-photo-error" hidden></p>' : ''),
+      right, 'pa-photo-sec');
   }
   /* The parent card on a puppy page is 4:3 at every width (css/style.css .parent-card img), so Face
      previews that one shape (Alex, 2026-11-10). */

@@ -1222,14 +1222,26 @@ button.doc-name:hover { border-bottom-color: var(--muted); }
 .clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .clamp.open { display: block; }
 .clamp p { margin: 0 0 .6rem; }
-.act { display: grid; gap: .25rem; font-size: .86rem; }
-.act > div { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .8rem; }
+.actlog { display: grid; gap: .25rem; font-size: .86rem; }
+.actlog > div { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .8rem; }
 .pn.flat .pn-hd { border-bottom: 0; border-radius: var(--r-lg); }
 .pn.flat .pn-bd:empty { display: none; }
 @media (max-width: 560px) {
   .ken { grid-template-columns: 1fr; }
   .ken .pics { grid-template-columns: repeat(2, max-content); }
-  .act > div { grid-template-columns: 1fr; gap: 0; }
+  .actlog > div { grid-template-columns: 1fr; gap: 0; }
   .rrow { grid-template-columns: 48px minmax(0, 1fr); }
   .rrow .ra { grid-column: 2; }
+}
+/* admin breeder screen: menu labels, folded rows, the profile form under the facts */
+.dm-menu label { display: block; text-align: left; padding: .45rem .65rem; border-radius: 3px; font: 400 .88rem var(--sans); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.dm-menu label:hover { background: var(--soft, #f6f5f1); }
+.rrows:not(.all) > .rr-x { display: none; }
+.pn-sub { margin-top: .8rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+.pn-sub:empty { display: none; }
+/* on a phone, Close sits beside the name and the actions take the next line */
+@media (max-width: 560px) {
+  .dh .dh-who { order: -2; flex: 1 1 calc(100% - 5rem); }
+  .dh .dh-close { order: -1; }
+  .dh > .pn-sp { display: none; }
 }

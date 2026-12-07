@@ -1286,3 +1286,7 @@ button.doc-name:hover { border-bottom-color: var(--muted); }
   /* A panel heading keeps its actions on its own line, such as the puppy editor's Photos with Photo rules, Select and Add photos. */
   .pn-hd { column-gap: .45rem; }
 }
+/* Alex, 2026-12-07. The puppy editor's Status buttons grow to the height of the Price and Deposit boxes beside them. */
+.pe-row > .field:has(> .seg) { display: flex; flex-direction: column; }
+.pe-row > .field > .seg { flex: 1 1 auto; }
+@media (max-width: 560px) { .pe-row .seg button { min-height: 42px; } }

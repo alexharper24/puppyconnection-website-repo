@@ -182,12 +182,12 @@
       ['Today', [['', 'Overview'], ['checklist', 'Launch checklist', state.checklistMine || null], ['approvals', 'Approvals', s.queue], ['reported', 'Reported listings', s.open_reports || null], ['photo-review', 'Photo review', s.photo_review || null]]],
       ['Directory', [['breeders', 'Breeders', s.approved], ['listings', 'Listings', s.public_puppies], ['breeds', 'Breeds']]],
       ['Money', [['payments', 'Payments', s.needs_review || null], ['reports', 'Reports']]],
-      ['People', [['list', 'Mailing list'], ['breeder-emails', 'Breeder emails'], ['people', 'Sign-ins']]],
+      ['People', [['list', 'Mailing list'], ['people', 'Sign-ins']]],
       ['Site', [['publish', 'Publish', s.unpublished_changes || null], ['terms', 'Terms'], ['email', 'Email log'], ['settings', 'Settings'], ['activity', 'Activity']]],
     ];
     // Staff see only what they can use (admin/worker.js STAFF_ALLOWED). The server enforces it.
     if (state.who.role !== 'owner') {
-      var STAFF = { '': 1, reported: 1, 'photo-review': 1, breeders: 1, listings: 1, list: 1, 'breeder-emails': 1, publish: 1, activity: 1 };
+      var STAFF = { '': 1, reported: 1, 'photo-review': 1, breeders: 1, listings: 1, list: 1, publish: 1, activity: 1 };
       groups = groups.map(function (g) { return [g[0], g[1].filter(function (n) { return STAFF[n[0]]; })]; }).filter(function (g) { return g[1].length; });
     }
     var waiting = s.unpublished_changes || 0;
@@ -1968,7 +1968,10 @@
       '<div class="seg" role="group" aria-label="Show the email as it reaches" id="camp-look-who" hidden><button type="button" class="on" data-look-n="Jordan Lee" aria-pressed="true">As Jordan Lee</button><button type="button" data-look-n="" aria-pressed="false">' + esc(o.noName) + '</button></div></div>' +
       '<p class="small muted camp-look-subj" id="camp-look-subj"></p><p class="notice notice-alert small" id="camp-look-warn" hidden></p>' +
       '<div class="camp-frame" id="camp-frame"><iframe id="camp-iframe" title="Preview of the email" sandbox="allow-same-origin"></iframe></div>' +
-      '<p class="hint" id="camp-look-hint">' + esc(o.gets) + '</p></div></div>';
+      '<p class="hint" id="camp-look-hint">' + esc(o.gets) + '</p></div>' +
+      // o.after is Send to and the buttons. From 1,100px they sit under the email in the left column, and on a
+      // narrower screen they come after the preview (portal.css).
+      (o.after ? '<div class="camp-send">' + o.after + '</div>' : '') + '</div>';
   }
   /* The list email editor (Alex, 2026-11-05). A picture is drawn as a JPEG up to 1200 px wide on the
      email's cream, because Outlook for Windows shows no WebP and a transparent PNG would turn black,
@@ -2120,7 +2123,7 @@
         radio('selected', 'Selected people, <span id="aud-selected-n">' + num(cnt.selected) + '</span> ticked', false) : '') +
       radio('breeders', 'Every approved breeder, ' + plural(all.count, 'person', 'people'), to === 'breeders') +
       radio('breeder', 'One kennel' + (k ? ', ' + plural(reach.count, 'person', 'people') : ''), to === 'breeder') +
-      '<div style="padding-left:1.6rem"><label class="sr" for="camp-kennel">Kennel</label><select id="camp-kennel"' + (to === 'breeder' ? '' : ' disabled') + '><option value="">Choose a kennel</option>' +
+      '<div class="camp-kennel"><label class="sr" for="camp-kennel">Kennel</label><select id="camp-kennel"' + (to === 'breeder' ? '' : ' disabled') + '><option value="">Choose a kennel</option>' +
         kennels.map(function (x) { return '<option value="' + esc(x.id) + '"' + (k && x.id === k.id ? ' selected' : '') + '>' + esc(x.business_name || 'Unnamed kennel') + (x.status && x.status !== 'approved' ? ' (not approved)' : '') + '</option>'; }).join('') + '</select></div>' +
       (to === 'list' ? '<div class="hint">All contacts adds imported contacts who never subscribed, for announcements such as the new site. For selected people, tick each person in the list below, using the filter to find them. Someone who unsubscribed cannot be ticked.</div>' +
         (edit ? '<div class="btn-row" style="margin-top:.2rem"><button class="btn btn-sm btn-quiet" type="button" id="pick-shown">Tick everyone on this page</button><button class="btn btn-sm btn-quiet" type="button" id="pick-clear">Clear ticks</button></div>' : '') : '') +
@@ -2140,11 +2143,11 @@
         (edit ? 'Editing the draft "' + esc(edit.subject) + '".' : 'Writing a new email.') + (others ? ' ' + plural(others, 'other draft is', 'other drafts are') + ' in the emails below.' : '') + '</p>' +
         (edit ? '<a class="btn btn-sm" href="' + esc(mailHere(['draft=new'])) + '">New email</a>' : '') + '</div>' +
       '<form id="camp-form" novalidate' + (edit ? ' data-id="' + esc(edit.id) + '"' : '') + '>' +
-      campaignComposer(edit, { hint: hint, noName: 'As someone with no name', gets: bk ? 'Drawn the way breeders get it.' : 'Drawn the way the list gets it.' }) + aud +
+      campaignComposer(edit, { hint: hint, noName: 'As someone with no name', gets: bk ? 'Drawn the way breeders get it.' : 'Drawn the way the list gets it.', after: aud +
       '<div class="btn-row"><button class="btn" type="submit">Save draft</button>' +
       (edit ? '<button class="btn" type="button" id="camp-test">Send me a test</button><button class="btn btn-primary" type="button" id="camp-send"' + (bk && (!reach.count || (to === 'breeder' && !k)) ? ' disabled' : '') + '>' +
         (bk ? 'Send to ' + plural(reach.count, 'person', 'people') : sendLabel(c, 'subscribers')) + '</button>' +
-        '<button class="btn btn-quiet" type="button" id="camp-delete">Delete draft</button>' : '') + '</div></form>' +
+        '<button class="btn btn-quiet" type="button" id="camp-delete">Delete draft</button>' : '') + '</div>' }) + '</form>' +
       ((c ? c.email_mode : b.email_mode) === 'log' ? '<p class="notice small">Real email is not switched on yet, so sends land in the test mailbox.</p>' : '') +
       mailHistory(o.rows, edit ? edit.id : '') +
       (o.owner ? '<p class="small muted">A large list goes out in batches of about 400 every 15 minutes, so 3,000 people take about two hours.</p>' : '') + '</section>';
@@ -2176,6 +2179,10 @@
     });
     if (!id && mailHeld) { $('#camp-subject').value = mailHeld.subject; $('#camp-body').value = mailHeld.body; }
     mailHeld = null;
+    // Alex, 2026-12-07. The email box grows with what is written, up to 800px, so more of a long email shows beside its preview.
+    var ta = $('#camp-body');
+    function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(Math.max(ta.scrollHeight + 2, 260), 800) + 'px'; }
+    ta.addEventListener('input', grow); grow();
     wirePictures(f, wirePreview(f, bk ? { kind: 'breeder', kennel: k ? k.name : 'Sample Kennel', gets: 'Drawn the way breeders get it.',
       fallback: 'or as ' + (k ? 'the kennel name' : 'a sample kennel name') + ' for someone with no name stored.' } : undefined));
     function text() { return { subject: $('#camp-subject').value, body: $('#camp-body').value }; }
@@ -2247,79 +2254,10 @@
     });
   }
 
-  // ------------------------------------------------------------ breeder emails (migrations/0108)
-  /* Alex, 2026-12-05. Staff and owners email every approved kennel, or one kennel from its drawer, with the mailing
-     list's editor, pictures, preview and test. A draft's audience is set when it is first saved, and the server keeps
-     breeder emails and list emails apart. */
-  function breederEmailsScreen() {
-    var p = params(), bid = p.breeder || '';
-    Promise.all([refreshStats(), api('GET', '/api/breeder-emails' + (bid ? '?breeder=' + encodeURIComponent(bid) : ''))]).then(function (r) {
-      var d = r[1], k = d.kennel, reach = d.reach, n = reach.count;
-      var mine = function (x) { return x.status === 'draft' && (k ? x.audience === 'breeder' && x.breeder_id === k.id : x.audience === 'breeders'); };
-      var edit = d.campaigns.filter(function (x) { return mine(x) && (!p.id || x.id === p.id); })[0] || null;
-      var who = k ? 'the people who sign in for ' + k.name : 'everyone who signs in for an approved kennel';
-      var sendText = 'Send to ' + plural(n, 'person', 'people');
-      shell(head(k ? 'Email ' + k.name : 'Breeder emails',
-          k ? 'An email to the people who sign in for this kennel. It is recorded in the kennel\'s Activity.'
-            : 'An email to every approved breeder. Kennels still signing up or waiting for approval are left out, and each address gets one copy.',
-          k ? '<a class="btn btn-sm" href="#/breeder-emails">Email all breeders instead</a>' : '') +
-        '<section class="card" id="bemail-card"><h2>' + (k ? 'To ' + esc(k.name) : 'To every approved breeder') + '</h2>' +
-        '<p class="small" id="bemail-reach">This email goes to ' + plural(n, 'person', 'people') + ', ' + esc(who) + '.' +
-          (reach.opted_out ? ' ' + plural(reach.opted_out, 'person has', 'people have') + ' turned announcement emails off and will not get it.' : '') +
-          (k && k.status !== 'approved' ? ' This kennel is not approved.' : '') + '</p>' +
-        (d.address ? '' : '<p class="notice notice-alert small">An owner has to add the mailing address on the Mailing list screen before anything can be sent.</p>') +
-        '<form id="camp-form" novalidate' + (edit ? ' data-id="' + esc(edit.id) + '"' : '') + '>' +
-        campaignComposer(edit, {
-          hint: 'Leave a blank line between paragraphs. A picture goes where its line is. {first name} becomes each person\'s first name, and anyone with no name stored gets their kennel\'s name. ' +
-            Number(reach.named).toLocaleString('en-US') + ' of the ' + Number(n).toLocaleString('en-US') + ' people have a name stored. ' +
-            'Your mailing address and a link to stop announcement emails are added at the end. That link never stops account, payment or listing emails.',
-          noName: 'As someone with no name', gets: 'Drawn the way breeders get it.' }) +
-        '<div class="btn-row"><button class="btn" type="submit">Save draft</button>' +
-        (edit ? '<button class="btn" type="button" id="camp-test">Send me a test</button><button class="btn btn-primary" type="button" id="camp-send"' + (n ? '' : ' disabled') + '>' + esc(sendText) + '</button>' +
-          '<button class="btn btn-quiet" type="button" id="camp-delete">Delete draft</button>' : '') + '</div></form>' +
-        (d.email_mode === 'log' ? '<p class="notice small">Real email is not switched on yet, so sends land in the test mailbox.</p>' : '') + '</section>' +
-        breederEmailHistory(d.campaigns));
-      var f = $('#camp-form');
-      wirePictures(f, wirePreview(f, { kind: 'breeder', kennel: k ? k.name : 'Sample Kennel', gets: 'Drawn the way breeders get it.',
-        fallback: 'or as ' + (k ? 'the kennel name' : 'a sample kennel name') + ' for someone with no name stored.' }));
-      f.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var body = { subject: $('#camp-subject').value, body: $('#camp-body').value };
-        if (!f.dataset.id && k) body.breeder_id = k.id;
-        (f.dataset.id ? api('PUT', '/api/breeder-emails/' + f.dataset.id, body) : api('POST', '/api/breeder-emails', body))
-          .then(function () { toast('Draft saved'); breederEmailsScreen(); }).catch(function (err) { showError(f, err); });
-      });
-      var t = $('#camp-test');
-      if (t) t.addEventListener('click', function () {
-        api('POST', '/api/breeder-emails/' + f.dataset.id + '/test', {}).then(function (x) { toast('Test sent to ' + x.to); }).catch(function (err) { showError(f, err); });
-      });
-      var del = $('#camp-delete');
-      if (del) del.addEventListener('click', function () {
-        if (!pcConfirm(del, 'Delete this draft? Nothing has been sent.', { yes: 'Delete draft' })) return;
-        api('DELETE', '/api/breeder-emails/' + f.dataset.id).then(function () { toast('Draft deleted'); breederEmailsScreen(); }).catch(function (err) { showError(f, err); });
-      });
-      var sbtn = $('#camp-send');
-      if (sbtn) sbtn.addEventListener('click', function () {
-        if (!pcConfirm(sbtn, 'Send "' + $('#camp-subject').value + '" to ' + plural(n, 'person', 'people') + ', ' + who + '? Save any changes first. This cannot be undone.', { yes: k ? 'Send to this kennel' : 'Send to breeders' })) return;
-        api('POST', '/api/breeder-emails/' + f.dataset.id + '/send', { confirm_count: n }).then(function (x) { toast('Sending to ' + plural(x.total, 'person', 'people')); breederEmailsScreen(); })
-          .catch(function (err) { showError(f, err); });
-      });
-    });
-  }
-  function breederEmailHistory(rows) {
-    if (!rows.length) return '';
-    function to(x) { return x.audience === 'breeder' ? x.kennel || 'One kennel' : 'Breeders'; }
-    function open(x) { return '#/breeder-emails?' + (x.breeder_id ? 'breeder=' + encodeURIComponent(x.breeder_id) + '&' : '') + 'id=' + encodeURIComponent(x.id); }
-    function whenOf(x) { return day(x.sent_at || x.send_started_at || x.updated_at); }
-    return '<section class="card" id="bemail-history"><h2>Breeder emails</h2><div class="table-wrap"><table class="list"><thead><tr><th>Subject</th><th>To</th><th>Status</th><th class="num">Sent</th><th class="num">Failed</th><th>When</th></tr></thead><tbody>' +
-      rows.map(function (x) {
-        var subj = x.status === 'draft' ? '<a href="' + esc(open(x)) + '">' + esc(x.subject) + '</a>' : esc(x.subject);
-        return '<tr><td>' + subj + '<span class="sub">by ' + esc(x.created_by) + '</span></td><td>' + esc(to(x)) + '</td><td>' + esc(CAMPAIGN_STATUS[x.status]) +
-          (x.status === 'sending' ? ' <span class="muted small">' + x.sent_count + ' of ' + x.total + '</span>' : '') + '</td>' +
-          '<td class="num">' + (x.status === 'draft' ? '' : x.sent_count) + '</td><td class="num">' + (x.status === 'draft' ? '' : x.failed_count) + '</td><td class="when">' + esc(whenOf(x)) + '</td>' +
-          mcell(mrow({ name: subj, side: '<span class="pill">' + esc(CAMPAIGN_STATUS[x.status]) + '</span>',
-            sub: esc(whenOf(x) + ', ' + to(x) + (x.status === 'draft' ? ', draft' : ', ' + x.sent_count + ' sent' + (x.status === 'sending' ? ' of ' + x.total : '') + (x.failed_count ? ', ' + x.failed_count + ' failed' : ''))), acts: '' }));
-      }).join('') + '</tbody></table></div></section>';
+  // The Breeder emails screen was folded into the Mailing list (Alex, 2026-12-07), so an old link opens it there.
+  function breederEmailsLink() {
+    var p = params();
+    location.replace('#/list' + (p.id ? '?draft=' + encodeURIComponent(p.id) : p.breeder ? '?breeder=' + encodeURIComponent(p.breeder) : ''));
   }
 
   // ------------------------------------------------------------ reports (plan P3.7)
@@ -2422,7 +2360,7 @@
     state.route = (location.hash || '#/').replace(/^#\/?/, '');
     var r = state.route.split('?')[0].split('/')[0];
     ({ '': overview, approvals: approvals, breeders: breeders, listings: listings, payments: payments, settings: settings, activity: activity, search: search,
-      breeds: breedsScreen, terms: termsScreen, publish: publishScreen, email: emailScreen, reports: reportsScreen, reported: reportedScreen, 'photo-review': photoReviewScreen, list: listScreen, 'breeder-emails': breederEmailsScreen, people: peopleScreen,
+      breeds: breedsScreen, terms: termsScreen, publish: publishScreen, email: emailScreen, reports: reportsScreen, reported: reportedScreen, 'photo-review': photoReviewScreen, list: listScreen, 'breeder-emails': breederEmailsLink, people: peopleScreen,
       checklist: function () { window.pcChecklist.screen(); } }[r] || overview)();
     window.scrollTo(0, 0);
   }

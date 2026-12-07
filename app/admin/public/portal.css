@@ -1245,3 +1245,13 @@ button.doc-name:hover { border-bottom-color: var(--muted); }
   .dh .dh-close { order: -1; }
   .dh > .pn-sp { display: none; }
 }
+/* Hope, 2026-12-07. A photo's menu was cut off by its tile, so the tile no longer clips and the
+   photo rounds its own corners. The menu in the first column opens rightward to stay inside the panel. */
+.ph-sec .photo { overflow: visible; }
+.ph-sec .photo img { border-radius: calc(var(--radius) - 1px); }
+.ph-sec .photo:has(.dm-menu:not([hidden])) { z-index: 7; }
+.ph-sec .photo:nth-child(4n+1) .dm-menu { right: auto; left: 0; }
+@media (max-width: 560px) {
+  .ph-sec .photo:nth-child(4n+1) .dm-menu { right: 0; left: auto; }
+  .ph-sec .photo:nth-child(3n+1) .dm-menu { right: auto; left: 0; }
+}

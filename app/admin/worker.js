@@ -1411,11 +1411,11 @@ async function subscribersCsv(req, env) {
 // ------------------------------------------------------------------ sending to the mailing list
 
 async function listCampaigns(req, env) {
-  // A breeder email's draft belongs to the Breeder emails screen (migrations/0108), and once sent it shows in this history too.
+  // Alex, 2026-12-07. Breeder emails (migrations/0108) are written here too, so their drafts are listed with the list's.
   const { results } = await env.DB.prepare(
-    `SELECT c.id, c.subject, c.body, c.status, c.audience, c.created_by, c.created_at, c.updated_at, c.send_started_at, c.sent_at, c.total, c.sent_count, c.failed_count, k.kennel
+    `SELECT c.id, c.subject, c.body, c.status, c.audience, c.created_by, c.created_at, c.updated_at, c.send_started_at, c.sent_at, c.total, c.sent_count, c.failed_count,
+            k.breeder_id, k.kennel
        FROM campaigns c LEFT JOIN campaign_kennel k ON k.campaign_id = c.id
-      WHERE c.audience IN ('subscribers', 'all', 'selected') OR c.status != 'draft'
       ORDER BY c.created_at DESC LIMIT 50`,
   ).all();
   // The count for each audience, shown on the send button before anything is sent (launch workplan C5).
@@ -1625,7 +1625,9 @@ async function listBreederEmails(req, env) {
       WHERE c.audience IN ('breeders', 'breeder') ORDER BY c.created_at DESC LIMIT 100`,
   ).all();
   const kennel = breederId ? await kennelOf(env, breederId) : null;
-  return json({ campaigns: results, kennel, reach: await breederReach(env, kennel ? kennel.id : null),
+  const reach = await breederReach(env, kennel ? kennel.id : null);
+  // reach_all is every approved breeder, which the Mailing list shows beside one kennel's count.
+  return json({ campaigns: results, kennel, reach, reach_all: kennel ? await breederReach(env, null) : reach,
     address: await mailingAddress(env), email_mode: env.EMAIL_MODE || 'off' });
 }
 
@@ -1696,6 +1698,34 @@ async function sendBreederEmail(req, env, ctx, id, who) {
   ]);
   ctx.waitUntil(runCampaigns(env).catch((e) => console.error('campaign run failed', e)));
   return json({ ok: true, total });
+}
+
+/** Alex, 2026-12-07. The Mailing list writes to subscribers, every approved breeder or one kennel, so a draft moves
+    between them here. Staff move a breeder email between all breeders and one kennel, and only an owner moves an email
+    to or from the list, because staff never reach the list. Ticked people go when a draft becomes a breeder email. */
+async function setEmailAudience(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const owner = who.person.role === 'owner';
+  const c = await env.DB.prepare('SELECT id, subject, status, audience FROM campaigns WHERE id = ?').bind(id).first();
+  if (!c || (!owner && !isBreederAudience(c.audience))) throw notFound();
+  if (c.status !== 'draft') throw bad('That email has been sent, so who it goes to can no longer change.');
+  const body = await readJson(req);
+  const to = ['subscribers', 'breeders', 'breeder'].includes(body.audience) ? body.audience : '';
+  if (!to) throw bad('Choose who the email goes to.');
+  if (to === 'subscribers' && !owner) throw bad('Only an owner can send to the mailing list.');
+  if (to === 'breeder' && !body.breeder_id) throw bad('Choose the kennel.');
+  const kennel = to === 'breeder' ? await kennelOf(env, String(body.breeder_id)) : null;
+  const was = await campaignKennel(env, id);
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM campaign_kennel WHERE campaign_id = ? AND EXISTS (SELECT 1 FROM campaigns WHERE id = ? AND status = 'draft')").bind(id, id),
+    ...(isBreederAudience(to) ? [env.DB.prepare("DELETE FROM campaign_picks WHERE campaign_id = ? AND EXISTS (SELECT 1 FROM campaigns WHERE id = ? AND status = 'draft')").bind(id, id)] : []),
+    ...(kennel ? [env.DB.prepare('INSERT INTO campaign_kennel (campaign_id, breeder_id, kennel) VALUES (?, ?, ?)').bind(id, kennel.id, kennel.name)] : []),
+    env.DB.prepare("UPDATE campaigns SET audience = ?, updated_at = ? WHERE id = ? AND status = 'draft'").bind(to, t, id),
+    auditStmt(env, 'operator', who.email, 'campaign.audience', 'campaign', id,
+      { audience: c.audience, breeder_id: was ? was.breeder_id : null }, { audience: to, breeder_id: kennel ? kennel.id : null }),
+  ]);
+  return json({ ok: true, audience: to, breeder_id: kennel ? kennel.id : null, kennel: kennel ? kennel.name : null });
 }
 
 // ------------------------------------------------------------------ the people who sign in here
@@ -2021,6 +2051,9 @@ const STAFF_ALLOWED = [
   ['DELETE', /^\/api\/breeder-emails\/[\w-]+$/],
   ['POST', /^\/api\/breeder-emails\/[\w-]+\/(test|send)$/],
   ['POST', /^\/api\/(campaign-preview|email-pictures)$/],
+  // Alex, 2026-12-07. Staff write breeder emails on the Mailing list screen, moving a draft between all breeders and one
+  // kennel. The handler keeps list emails and the subscriber list with the owners.
+  ['PUT', /^\/api\/campaigns\/[\w-]+\/audience$/],
 ];
 // The admin's pages may show pictures from the portal and the email logo from the public site,
 // because the list email preview loads both from the same public addresses the email uses (Alex,
@@ -2065,6 +2098,7 @@ const ROUTES = [
   ['POST', /^\/api\/campaigns\/([\w-]+)\/test$/, testCampaign],
   ['POST', /^\/api\/campaigns\/([\w-]+)\/send$/, sendCampaign],
   ['PUT', /^\/api\/campaigns\/([\w-]+)\/picks$/, pickCampaign],
+  ['PUT', /^\/api\/campaigns\/([\w-]+)\/audience$/, setEmailAudience],
   ['POST', /^\/api\/campaign-preview$/, previewCampaign],
   ['GET', /^\/api\/breeder-emails$/, listBreederEmails],
   ['POST', /^\/api\/breeder-emails$/, createBreederEmail],

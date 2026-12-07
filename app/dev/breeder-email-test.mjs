@@ -169,8 +169,32 @@ async function part2() {
     check('even for an owner, a list route answers 404 for a breeder email', (await admin.post(`/api/campaigns/${kid}/send`, { confirm_count: 1 })).status === 404);
     const lid = (await admin.post('/api/campaigns', { subject: `List ${stamp}`, body: 'x' })).data.id;
     check('a breeder route answers 404 for a list email', (await admin.post(`/api/breeder-emails/${lid}/send`, { confirm_count: 1 })).status === 404);
+    // Alex, 2026-12-07. The Mailing list writes breeder emails too, so its drafts include them and a draft moves between audiences.
+    const inList = (await admin.get('/api/campaigns')).data.campaigns.filter((x) => x.id === kid)[0];
+    check('the Mailing list shows a breeder draft with its kennel', inList && inList.status === 'draft' && inList.breeder_id === b.id && inList.kennel === b.business_name, JSON.stringify(inList));
+    r = await admin.put(`/api/campaigns/${lid}/audience`, { audience: 'breeders' });
+    check('an owner moves a list draft to every breeder', r.status === 200 && sql(`SELECT audience FROM campaigns WHERE id = '${lid}'`)[0].audience === 'breeders', JSON.stringify(r.data));
+    check('the move has its audit row', sql(`SELECT 1 FROM audit_log WHERE action = 'campaign.audience' AND entity_id = '${lid}'`).length === 1);
+    check('the moved draft is now a breeder email', (await admin.put(`/api/breeder-emails/${lid}`, { subject: `List ${stamp}`, body: 'y' })).status === 200);
+    r = await admin.put(`/api/campaigns/${lid}/audience`, { audience: 'subscribers' });
+    check('an owner moves it back to the list', r.status === 200 && sql(`SELECT audience FROM campaigns WHERE id = '${lid}'`)[0].audience === 'subscribers'
+      && sql(`SELECT COUNT(*) AS n FROM campaign_kennel WHERE campaign_id = '${lid}'`)[0].n === 0);
+    check('a one-kennel move needs the kennel', (await admin.put(`/api/campaigns/${lid}/audience`, { audience: 'breeder' })).status === 400);
+    const aid = (await admin.post('/api/breeder-emails', { subject: `All ${stamp}`, body: 'Hi {first name}.' })).data.id;
+    sql(`UPDATE people SET role = 'staff' WHERE email = '${me.email}'`);
+    r = await admin.put(`/api/campaigns/${aid}/audience`, { audience: 'breeder', breeder_id: b.id });
+    check('staff move an all-breeders draft to one kennel', r.status === 200 && r.data.kennel === b.business_name
+      && sql(`SELECT breeder_id FROM campaign_kennel WHERE campaign_id = '${aid}'`)[0].breeder_id === b.id, JSON.stringify(r.data));
+    r = await admin.put(`/api/campaigns/${aid}/audience`, { audience: 'breeders' });
+    check('staff move it back to every breeder', r.status === 200 && sql(`SELECT COUNT(*) AS n FROM campaign_kennel WHERE campaign_id = '${aid}'`)[0].n === 0);
+    check('staff cannot move a breeder email to the list', (await admin.put(`/api/campaigns/${aid}/audience`, { audience: 'subscribers' })).status === 400
+      && sql(`SELECT audience FROM campaigns WHERE id = '${aid}'`)[0].audience === 'breeders');
+    check('staff cannot move a list email', (await admin.put(`/api/campaigns/${lid}/audience`, { audience: 'breeders' })).status === 404
+      && sql(`SELECT audience FROM campaigns WHERE id = '${lid}'`)[0].audience === 'subscribers');
+    check('staff get both counts for one kennel', typeof (await admin.get(`/api/breeder-emails?breeder=${b.id}`)).data.reach_all.count === 'number');
+    await admin.req('DELETE', `/api/breeder-emails/${aid}`);
+    sql(`UPDATE people SET role = 'owner' WHERE email = '${me.email}'`);
     await admin.req('DELETE', `/api/campaigns/${lid}`);
-    check('the list editor does not pick up a breeder draft', !(await admin.get('/api/campaigns')).data.campaigns.some((x) => x.id === kid));
     sql(`UPDATE people SET role = 'staff' WHERE email = '${me.email}'`);
 
     r = await admin.post(`/api/breeder-emails/${kid}/test`, {});

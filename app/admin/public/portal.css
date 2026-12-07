@@ -1255,3 +1255,9 @@ button.doc-name:hover { border-bottom-color: var(--muted); }
   .ph-sec .photo:nth-child(4n+1) .dm-menu { right: 0; left: auto; }
   .ph-sec .photo:nth-child(3n+1) .dm-menu { right: auto; left: 0; }
 }
+/* Alex, 2026-12-07. The mom and dad editor in the same panels as the puppy editor. The test list
+   sits inside its panel, so it drops its own box, and the photo shows whole at a set height. */
+.pn .test-picks { border: 0; padding: 0; margin: 0; }
+.pn .test-picks legend { padding: 0; font-size: .85rem; color: var(--muted); }
+.pa-photo-img { display: block; max-width: 100%; max-height: 18rem; border-radius: var(--radius); }
+.pa-photo-sec .pn-hd .dm-menu { min-width: 9.5rem; }

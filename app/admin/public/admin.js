@@ -725,6 +725,7 @@
       var puppies = pn('Puppies', pups.length ? '<div class="rrows' + (showAll ? ' all' : '') + '" id="pup-rows">' + pups.map(function (p, i) {
           var ph = p.photos[0], held = p.operator_hold, unlisted = p.publication_state === 'draft' || p.publication_state === 'expired';
           var items = '<button type="button" role="menuitem" data-photos-puppy="' + esc(p.id) + '">Photos</button>' +
+            '<button type="button" role="menuitem" data-videos-puppy="' + esc(p.id) + '">Videos' + ((p.videos || []).length ? ' (' + p.videos.length + ')' : '') + '</button>' +
             (held ? '<button type="button" role="menuitem" data-hold="' + esc(p.id) + '" data-on="0">Release</button>'
               : '<button type="button" role="menuitem" class="x" data-hold="' + esc(p.id) + '" data-on="1">Hold</button>' +
                 // Workplan A14. Off the site until the breeder uploads photos that pass the photo check.
@@ -826,6 +827,9 @@
           });
           $$('[data-edit-puppy]', d).forEach(function (btn) {
             btn.addEventListener('click', function () { puppyEditor(data, pups.filter(function (p) { return p.id === btn.dataset.editPuppy; })[0]); });
+          });
+          $$('[data-videos-puppy]', d).forEach(function (btn) {
+            btn.addEventListener('click', function () { videoDrawer(data, pups.filter(function (p) { return p.id === btn.dataset.videosPuppy; })[0]); });
           });
           $$('[data-photos-puppy]', d).forEach(function (btn) {
             btn.addEventListener('click', function () { photoDrawer(data, pups.filter(function (p) { return p.id === btn.dataset.photosPuppy; })[0]); });
@@ -992,6 +996,87 @@
   function photoThumb(url) {
     return url && url.indexOf('wixstatic.com') >= 0 && url.indexOf('/v1/') < 0 ? url + '/v1/fill/w_320,h_240,al_t,q_80,enc_auto/i.jpg' : url;
   }
+  /* Alex, 2026-12-08. A puppy's videos, from its menu on the breeder screen, as Photos is. Staff
+     watch, remove and add them, and a video still processing is checked every few seconds until
+     Stream finishes it. */
+  function videoDrawer(data, p, notice) {
+    api('GET', '/api/puppies/' + p.id + '/videos').then(function (V) {
+      var live = V.videos.filter(function (v) { return v.status !== 'error'; });
+      var can = V.on && live.length < V.max;
+      var mins = Math.round((V.max_seconds || 120) / 6) / 10;
+      var limits = 'Up to ' + V.max + (V.max === 1 ? ' video' : ' videos') + ', ' + mins + (mins === 1 ? ' minute' : ' minutes') + ' and 200 MB each.';
+      openDrawer('Videos of ' + p.name,
+        (V.videos.length ? '<div class="vgrid">' + V.videos.map(function (v) {
+          var body = v.status === 'ready' && v.iframe
+            ? '<div style="position:relative;padding-top:56.25%"><iframe src="' + esc(v.iframe) + '" title="Video of ' + esc(p.name) + '" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div>'
+            : '<p class="small muted">' + (v.status === 'error' ? 'This video could not be processed. Remove it and add it again.' : 'Processing. It shows here, and on the site, when it is ready.') + '</p>';
+          return '<div class="video" data-id="' + esc(v.id) + '" data-status="' + esc(v.status) + '">' + body +
+            '<button type="button" class="btn btn-sm btn-danger" data-remove-vid>Remove video</button></div>';
+        }).join('') + '</div>' : '<p class="muted">No videos yet.</p>') +
+        (!V.on ? '<p class="small muted">Video uploads are switched off.</p>'
+          : can ? '<div class="field"><label for="vid-add">Add a video</label><input id="vid-add" type="file" accept="video/*"><div class="hint">' + esc(limits) + '</div></div>'
+          : '<p class="small muted">' + esc(p.name) + ' has the most videos a puppy can have. Remove one to add another.</p>') +
+        '<p class="small" id="vid-prog" hidden></p><p class="notice notice-alert small" id="vid-err" hidden></p>' +
+        '<div class="btn-row"><button class="btn btn-quiet" type="button" data-back>Back to the breeder</button></div>',
+        function (d) {
+          var err = $('#vid-err', d), prog = $('#vid-prog', d);
+          function fail(e) { prog.hidden = true; err.hidden = false; err.textContent = e.message; }
+          function again(note) { videoDrawer(data, p, note); }
+          if (notice) { err.hidden = false; err.textContent = notice; }
+          $('[data-back]', d).addEventListener('click', function () { breederDrawer(data.breeder.id); });
+          $$('[data-remove-vid]', d).forEach(function (b) {
+            b.addEventListener('click', function () {
+              if (!pcConfirm(b, 'Remove this video from ' + p.name + '?', { yes: 'Remove', danger: true })) return;
+              b.disabled = true;
+              api('DELETE', '/api/videos/' + b.closest('.video').dataset.id).then(function () { toast('Video removed'); again(); })
+                .catch(function (e) { b.disabled = false; fail(e); });
+            });
+          });
+          var waiting = $$('.video[data-status=processing], .video[data-status=uploading]', d).map(function (el) { return el.dataset.id; });
+          if (waiting.length) {
+            var tries = 0;
+            var poll = setInterval(function () {
+              if (!document.body.contains(d) || ++tries > 60) return clearInterval(poll);
+              Promise.all(waiting.map(function (id) { return api('POST', '/api/videos/' + id + '/check', {}); })).then(function (rs) {
+                if (rs.some(function (r) { return r.status === 'ready' || r.status === 'error'; })) { clearInterval(poll); again(); }
+              }).catch(function () { clearInterval(poll); });
+            }, 5000);
+          }
+          var input = $('#vid-add', d);
+          if (!input) return;
+          input.addEventListener('change', function () {
+            var file = input.files && input.files[0];
+            if (!file) return;
+            err.hidden = true;
+            if (file.size > V.max_bytes) { input.value = ''; return fail(new Error('That video is larger than 200 MB. A shorter clip, or one saved at a lower quality, will fit.')); }
+            input.disabled = true;
+            var started = null;
+            api('POST', '/api/puppies/' + p.id + '/videos', {}).then(function (r) {
+              started = r.id;
+              return new Promise(function (ok, no) {
+                var fd = new FormData(); fd.append('file', file);
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', r.upload_url);
+                xhr.upload.onprogress = function (e) { if (e.lengthComputable) { prog.hidden = false; prog.textContent = 'Uploading ' + Math.round(e.loaded / e.total * 100) + '%'; } };
+                xhr.onload = function () { if (xhr.status < 300) ok(r); else no(new Error(xhr.status === 413 ? 'That video is too large.' : 'The video service refused the upload (' + xhr.status + '). Try again.')); };
+                xhr.onerror = function () { no(new Error('The video could not be sent to the video service. Try again, and if it happens again, let Alex know.')); };
+                xhr.send(fd);
+              });
+            }).then(function (r) {
+              prog.textContent = 'Uploaded. Processing the video.';
+              return api('POST', '/api/videos/' + r.id + '/check', {});
+            }).then(function () { toast('Video added'); again(); })
+              .catch(function (e) {
+                input.disabled = false; input.value = '';
+                fail(e);
+                // An upload that never finished is taken back off the puppy, so it does not hold a place.
+                if (started) api('DELETE', '/api/videos/' + started).catch(function () {});
+              });
+          });
+        });
+    }).catch(function (e) { toast(e.message); });
+  }
+
   function photoDrawer(data, p, notice) {
     api('GET', '/api/puppies/' + p.id + '/photos').then(function (photos) {
       openDrawer('Photos of ' + p.name, WIDE +

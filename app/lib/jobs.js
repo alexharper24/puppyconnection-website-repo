@@ -152,7 +152,9 @@ const BACKUP_TABLES = ['breeders', 'breeder_profiles', 'breeder_references', 'pe
   'credentials', 'recovery_codes',
   // Added 2026-11-01 (migrations/0087). Who has closed the breeder walkthrough on which kennel, so a restore
   // does not open it again for everyone.
-  'walkthrough_seen'];
+  'walkthrough_seen',
+  // Added 2026-12-09 (migrations/0109). The named mailing lists. Subscribers carry the list's id, with no foreign key.
+  'mailing_lists'];
 async function backup(env) {
   const dump = { taken_at: now(), tables: {} };
   let rows = 0;

@@ -219,7 +219,7 @@ node app/dev/legal-staging-test.mjs     # the privacy and terms pages and the st
 node app/dev/portal-features-test.mjs   # plan P2: standing, site links, extras, batches, views, account. Also needs the site Worker: node app/dev/build-site.mjs, then wrangler dev --config app/site/wrangler.jsonc --persist-to app/.state --port 8791 (or set SITE)
 node app/dev/admin-features-test.mjs    # plan P3: every admin route operator-only, edits, notes, breeds, terms, publish, refunds, reports
 node app/dev/add-breeder-test.mjs       # Add a breeder from the admin (2026-11-05): the portal's profile rules, approved with access on, Manage as adds a litter and a puppy, the invitation only when ticked, a shared main contact, staff
-node app/dev/breeder-email-test.mjs [--http]  # Breeder emails (migrations/0108): who they reach (approved kennels only, one copy per address, nobody who turned announcements off), the kennel-name greeting, the stop link, staff kept to breeder emails, moving a Mailing list draft between the list, every breeder and one kennel, Activity and history
+node app/dev/breeder-email-test.mjs [--http]  # Named mailing lists (migrations/0109, parts 3 and 4): a send to one list never reaches another, the move, the import choice, the unsubscribe. Breeder emails (migrations/0108): who they reach (approved kennels only, one copy per address, nobody who turned announcements off), the kennel-name greeting, the stop link, staff kept to breeder emails, moving a Mailing list draft between the list, every breeder and one kennel, Activity and history
 node app/dev/publish-test.mjs   # plan P4.3 and P4.4: the publish against a stand-in GitHub on 8798, the generator, the binding, the cron, CPU, and the generated site's Worker on 8795
 node app/dev/wix-import-test.mjs        # plan P4.7: the Wix import into a copy, with a made-up pairing and a stand-in Wix on 8797
 node app/dev/restore-test.mjs   # plan P4.8: the nightly backup restored into a fresh local database, table by table
@@ -526,6 +526,14 @@ settings, terms and operators are not touched. The audit log and email log are k
   audience's count, which the server checks again. A contact's email says they have been in touch
   rather than that they signed up, and carries the same one-click unsubscribe. Unsubscribed
   addresses are in neither audience and are skipped if they leave mid-send.
+- **Named mailing lists** (Alex, 2026-12-09, migrations/0109 and 0110). Each address is on one list, and the
+  family mailing list is the default for site sign-ups, Add one person and imports. An owner imports a file into
+  a chosen or new list, and moves the people ticked, or a whole import, to another list or a new one from the
+  Mailing list screen. A move changes only the list, so state and unsubscribe link stay. A list email goes to the
+  list chosen on its draft, every audience is counted and queued within that list, and someone moved after a send
+  starts is skipped. An address is one row, so an unsubscribe from any list's email stops every list email to it.
+  A sign-up again from the site puts the address back on the family list. The 37 breeder addresses imported on
+  2026-12-09 were moved to Breeder prospects by 0110.
 - **Listing without payment** (Alex, 2026-11-07, `lib/listing.js`, migrations/0094). Owners and staff list a
   puppy or a whole litter without payment, from List free in the admin or from List without payment on the
   portal's Pay screen in a Manage as session. Each one is recorded as comped, with `comp_basis` set to

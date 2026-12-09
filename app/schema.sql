@@ -1005,9 +1005,22 @@ CREATE TABLE IF NOT EXISTS subscribers (
   unsub_token      TEXT NOT NULL UNIQUE,
   created_at       TEXT NOT NULL,
   unsubscribed_at  TEXT,
-  import_batch     TEXT
+  import_batch     TEXT,
+  -- migrations/0109. The mailing list the address is on (mailing_lists.id). Everyone is on the family list unless
+  -- an owner moves them or imports them into another list. No REFERENCES, as the column was added by ALTER.
+  list_id          TEXT NOT NULL DEFAULT 'family'
 );
 CREATE INDEX IF NOT EXISTS subscribers_status ON subscribers(status, created_at);
+CREATE INDEX IF NOT EXISTS subscribers_list ON subscribers(list_id, status);
+
+-- migrations/0109. Named mailing lists (Alex, 2026-12-09). 'family' is the family mailing list and the default.
+CREATE TABLE IF NOT EXISTS mailing_lists (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  created_at TEXT NOT NULL,
+  created_by TEXT
+);
+INSERT OR IGNORE INTO mailing_lists (id, name, created_at, created_by) VALUES ('family', 'Family mailing list', '2026-12-09T16:38:47Z', NULL);
 
 -- Sending to the mailing list (migrations/0012_campaigns.sql).
 CREATE TABLE IF NOT EXISTS campaigns (
@@ -1027,7 +1040,9 @@ CREATE TABLE IF NOT EXISTS campaigns (
   -- picked on the draft in campaign_picks, or (migrations/0108) a breeder email: 'breeders' for everyone who signs
   -- in for an approved kennel, 'breeder' for one kennel named in campaign_kennel. A breeder email's audience is set
   -- when its draft is made.
-  audience        TEXT NOT NULL DEFAULT 'subscribers' CHECK (audience IN ('subscribers','all','selected','breeders','breeder'))
+  audience        TEXT NOT NULL DEFAULT 'subscribers' CHECK (audience IN ('subscribers','all','selected','breeders','breeder')),
+  -- migrations/0109. The mailing list a list email goes to, NULL for the family list. Breeder emails leave it NULL.
+  list_id         TEXT
 );
 
 CREATE TABLE IF NOT EXISTS campaign_sends (

@@ -31,8 +31,8 @@ import { KEEP } from '../lib/retention.js';
 import { provider, handleEvent } from '../lib/payments.js';
 import { siteStatus, publishNow } from '../lib/publish.js';
 import { csvResponse } from '../lib/csv.js';
-import { addSubscriber, parseSubscriberCsv, readSubscriberRows, EMAIL_OK } from '../lib/subscribers.js';
-import { mailingAddress, startCampaign, runCampaigns, sendCampaignTest, audienceCount, audienceOf, renderCampaign, unknownFields, pictureIds, ADDRESS_NOT_SET,
+import { addSubscriber, parseSubscriberCsv, readSubscriberRows, EMAIL_OK, FAMILY_LIST, mailingLists, listById, resolveList } from '../lib/subscribers.js';
+import { mailingAddress, startCampaign, runCampaigns, sendCampaignTest, audienceCount, audienceOf, renderCampaign, unknownFields, pictureIds, ADDRESS_NOT_SET, campaignList,
   isBreederAudience, breederRecipients, campaignKennel, startBreederCampaign } from '../lib/campaigns.js';
 import { emailLogoUrl } from '../lib/email-html.js';
 import { cleanImage } from '../lib/images.js';
@@ -1292,18 +1292,81 @@ const LIST_STATES = ['subscribed', 'contact', 'unsubscribed'];
 // picks more. "all" is capped well above the Wix list, so one request can never grow without end.
 const LIST_SHOW = { 200: 200, 1000: 1000, all: 20000 };
 
+// Named mailing lists (migrations/0109, Alex 2026-12-09). The screen shows one list at a time, the family list
+// unless another is chosen, or every list at once.
+async function listScope(env, v) {
+  if (v === 'all') return { list: 'all', where: '1 = 1', bind: [] };
+  const l = await listById(env, v || FAMILY_LIST);
+  const id = l ? l.id : FAMILY_LIST;
+  return { list: id, where: 'list_id = ?', bind: [id] };
+}
+
 async function listSubscribers(req, env) {
   const url = new URL(req.url);
   const status = LIST_STATES.includes(url.searchParams.get('status')) ? url.searchParams.get('status') : 'subscribed';
   const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
   const show = LIST_SHOW[url.searchParams.get('show')] ? url.searchParams.get('show') : '200';
-  const counts = (await env.DB.prepare('SELECT status, source, COUNT(*) AS n FROM subscribers GROUP BY status, source').all()).results;
+  const scope = await listScope(env, url.searchParams.get('list'));
+  const counts = (await env.DB.prepare(`SELECT status, source, COUNT(*) AS n FROM subscribers WHERE ${scope.where} GROUP BY status, source`).bind(...scope.bind).all()).results;
   const where = q ? 'AND (email LIKE ? OR lower(name) LIKE ?)' : '';
-  const bind = q ? [status, `%${q}%`, `%${q}%`] : [status];
+  const bind = q ? [status, ...scope.bind, `%${q}%`, `%${q}%`] : [status, ...scope.bind];
   const { results } = await env.DB.prepare(
-    `SELECT id, email, name, source, created_at, unsubscribed_at FROM subscribers WHERE status = ? ${where} ORDER BY created_at DESC, email LIMIT ?`,
+    `SELECT id, email, name, source, created_at, unsubscribed_at, list_id, import_batch FROM subscribers WHERE status = ? AND ${scope.where} ${where} ORDER BY created_at DESC, email LIMIT ?`,
   ).bind(...bind, LIST_SHOW[show]).all();
-  return json({ counts, rows: results, status, q, show });
+  // Each import still holding people, newest first, so a whole import can be moved at once. An unsubscribed
+  // address loses its import (lib/retention.js), so these count the people a move would carry.
+  const { results: batches } = await env.DB.prepare(
+    `SELECT import_batch AS batch, MIN(created_at) AS at, COUNT(*) AS n, MIN(list_id) AS list_id, COUNT(DISTINCT list_id) AS lists
+       FROM subscribers WHERE import_batch IS NOT NULL GROUP BY import_batch ORDER BY at DESC LIMIT 50`,
+  ).all();
+  return json({ counts, rows: results, status, q, show, list: scope.list, lists: await mailingLists(env), batches });
+}
+
+/** A new list from the Mailing list screen, with nobody on it yet. */
+async function createMailingList(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const body = await readJson(req);
+  if (!String(body.name || '').trim()) throw bad('Name the list.');
+  let l;
+  try { l = await resolveList(env, { new_list: body.name }, who.email); } catch (e) { throw bad(e.message); }
+  if (!l.created) throw bad(`There is already a list called ${l.name}.`);
+  await auditStmt(env, 'operator', who.email, 'mailing_list.create', 'mailing_list', l.id, null, { name: l.name }).run();
+  return json({ ok: true, id: l.id, name: l.name }, 201);
+}
+
+/**
+ * Move people to another list, or to a new list named here (Alex, 2026-12-09). Takes { ids } for the people ticked or
+ * { batch } for a whole import, and { list_id } or { new_list }. Only the list changes, so each person's state,
+ * name and unsubscribe link stay as they were, and someone who unsubscribed stays unsubscribed on the new list.
+ */
+const MOVE_MAX = 5000;
+async function moveSubscribers(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const body = await readJson(req, 300_000);
+  const ids = Array.isArray(body.ids) ? [...new Set(body.ids.filter((x) => typeof x === 'string' && /^[\w-]{1,64}$/.test(x)))] : [];
+  const batch = /^[0-9A-Z]{26}$/.test(String(body.batch || '')) ? body.batch : '';
+  if (!ids.length && !batch) throw bad('Tick the people to move, or choose an import.');
+  if (ids.length > MOVE_MAX) throw bad(`Move up to ${MOVE_MAX.toLocaleString('en-US')} people at a time.`);
+  if (!body.list_id && !String(body.new_list || '').trim()) throw bad('Choose the list to move them to, or name a new one.');
+  let l;
+  try { l = await resolveList(env, body, who.email); } catch (e) { throw bad(e.message); }
+  const t = now();
+  let moved = 0;
+  if (batch) {
+    const r = await env.DB.prepare('UPDATE subscribers SET list_id = ? WHERE import_batch = ? AND list_id != ?').bind(l.id, batch, l.id).run();
+    moved = r.meta.changes;
+  } else {
+    for (let i = 0; i < ids.length; i += 90) {
+      const part = ids.slice(i, i + 90);
+      const r = await env.DB.prepare(`UPDATE subscribers SET list_id = ? WHERE list_id != ? AND id IN (${part.map(() => '?').join(',')})`).bind(l.id, l.id, ...part).run();
+      moved += r.meta.changes;
+    }
+  }
+  await env.DB.batch([
+    ...(l.created ? [auditStmt(env, 'operator', who.email, 'mailing_list.create', 'mailing_list', l.id, null, { name: l.name })] : []),
+    auditStmt(env, 'operator', who.email, 'subscriber.move', 'mailing_list', l.id, null, { list: l.name, moved, batch: batch || null, ticked: ids.length || null, at: t }),
+  ]);
+  return json({ ok: true, moved, list: { id: l.id, name: l.name, created: l.created } });
 }
 
 async function addSubscriberAdmin(req, env, ctx, id, who) {
@@ -1346,6 +1409,10 @@ async function importSubscribers(req, env, ctx, id, who) {
   }
   if (!parsed.rows.length && !parsed.blank) throw bad('No email column was found in that file.');
   const batchId = /^[0-9A-Z]{26}$/.test(String(body.batch || '')) ? body.batch : ulid();
+  // The list the file goes into (migrations/0109), the family mailing list unless another is chosen or named. A new
+  // list is made by the first part, and the screen sends its id with the parts after it.
+  let list;
+  try { list = await resolveList(env, body, who.email); } catch (e) { throw bad(e.message); }
   const rank = { contact: 1, subscribed: 2, unsubscribed: 3 };
   const seen = new Map();
   let invalid = 0, dupes = 0;
@@ -1359,24 +1426,26 @@ async function importSubscribers(req, env, ctx, id, who) {
   const have = new Map();
   for (let i = 0; i < emails.length; i += 90) {
     const part = emails.slice(i, i + 90);
-    const { results } = await env.DB.prepare(`SELECT id, lower(email) AS email, status, import_batch FROM subscribers WHERE lower(email) IN (${part.map(() => '?').join(',')})`).bind(...part).all();
+    const { results } = await env.DB.prepare(`SELECT id, lower(email) AS email, status, import_batch, list_id FROM subscribers WHERE lower(email) IN (${part.map(() => '?').join(',')})`).bind(...part).all();
     for (const x of results) have.set(x.email, x);
   }
   const t = now();
   const added = { subscribed: 0, unsubscribed: 0, contact: 0 };
-  const out = { added, already: 0, kept_unsubscribed: 0, joined: 0, unsubscribed_now: 0 };
+  const out = { added, already: 0, kept_unsubscribed: 0, joined: 0, unsubscribed_now: 0, other_list: 0 };
   const stmts = [];
   for (const [e, r] of seen) {
     const x = have.get(e);
     if (!x) {
       added[r.state] += 1;
       stmts.push(env.DB.prepare(
-        "INSERT OR IGNORE INTO subscribers (id, email, name, source, status, unsub_token, created_at, unsubscribed_at, import_batch) VALUES (?, ?, ?, 'import', ?, ?, ?, ?, ?)",
-      ).bind(ulid(), e, clean(r.name, 120), r.state, randomToken(), t, r.state === 'unsubscribed' ? t : null, batchId));
+        "INSERT OR IGNORE INTO subscribers (id, email, name, source, status, unsub_token, created_at, unsubscribed_at, import_batch, list_id) VALUES (?, ?, ?, 'import', ?, ?, ?, ?, ?, ?)",
+      ).bind(ulid(), e, clean(r.name, 120), r.state, randomToken(), t, r.state === 'unsubscribed' ? t : null, batchId, list.id));
       continue;
     }
     // A repeat of an address an earlier part of this same file added counts as a duplicate row.
     if (x.import_batch === batchId) dupes += 1;
+    // An address already held stays on its own list, because a move is the owner's choice on the screen.
+    else if (x.list_id !== list.id) out.other_list += 1;
     if (x.status === 'unsubscribed') { if (x.import_batch !== batchId) out.kept_unsubscribed += 1; continue; }
     const to = r.state === 'unsubscribed' ? 'unsubscribed' : r.state === 'subscribed' && x.status === 'contact' ? 'subscribed' : null;
     if (to) stmts.push(to === 'unsubscribed'
@@ -1388,7 +1457,8 @@ async function importSubscribers(req, env, ctx, id, who) {
     else out.already += 1;
   }
   for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
-  Object.assign(out, { invalid, no_address: parsed.blank, duplicates_in_file: dupes, status_column: parsed.statusColumn, batch: batchId });
+  Object.assign(out, { invalid, no_address: parsed.blank, duplicates_in_file: dupes, status_column: parsed.statusColumn, batch: batchId, list: { id: list.id, name: list.name } });
+  if (list.created) await auditStmt(env, 'operator', who.email, 'mailing_list.create', 'mailing_list', list.id, null, { name: list.name }).run();
   await auditStmt(env, 'operator', who.email, 'subscriber.import', 'subscriber', batchId, null, { ...out, part: Number(body.part) || 0 }).run();
   return json(out);
 }
@@ -1404,8 +1474,10 @@ async function unsubscribeAdmin(req, env, ctx, id, who) {
 }
 
 async function subscribersCsv(req, env) {
-  const { results } = await env.DB.prepare("SELECT email, name, source, created_at FROM subscribers WHERE status = 'subscribed' ORDER BY created_at").all();
-  return csvResponse('puppy-connection-mailing-list.csv', ['Email', 'Name', 'Joined from', 'Joined'], results.map((r) => [r.email, r.name, r.source, r.created_at]));
+  const scope = await listScope(env, new URL(req.url).searchParams.get('list'));
+  const { results } = await env.DB.prepare(`SELECT s.email, s.name, s.source, s.created_at, l.name AS list FROM subscribers s LEFT JOIN mailing_lists l ON l.id = s.list_id
+    WHERE s.status = 'subscribed' AND ${scope.where.replace('list_id', 's.list_id')} ORDER BY s.created_at`).bind(...scope.bind).all();
+  return csvResponse('puppy-connection-mailing-list.csv', ['Email', 'Name', 'List', 'Joined from', 'Joined'], results.map((r) => [r.email, r.name, r.list, r.source, r.created_at]));
 }
 
 // ------------------------------------------------------------------ sending to the mailing list
@@ -1413,22 +1485,28 @@ async function subscribersCsv(req, env) {
 async function listCampaigns(req, env) {
   // Alex, 2026-12-07. Breeder emails (migrations/0108) are written here too, so their drafts are listed with the list's.
   const { results } = await env.DB.prepare(
-    `SELECT c.id, c.subject, c.body, c.status, c.audience, c.created_by, c.created_at, c.updated_at, c.send_started_at, c.sent_at, c.total, c.sent_count, c.failed_count,
+    `SELECT c.id, c.subject, c.body, c.status, c.audience, c.created_by, c.created_at, c.updated_at, c.send_started_at, c.sent_at, c.total, c.sent_count, c.failed_count, c.list_id,
+            (SELECT l.name FROM mailing_lists l WHERE l.id = COALESCE(c.list_id, 'family')) AS list_name,
             k.breeder_id, k.kennel
        FROM campaigns c LEFT JOIN campaign_kennel k ON k.campaign_id = c.id
       ORDER BY c.created_at DESC LIMIT 50`,
   ).all();
-  // The count for each audience, shown on the send button before anything is sent (launch workplan C5).
-  const n = await audienceCount(env, 'subscribers'), all = await audienceCount(env, 'all');
-  // A send to selected people (Alex, 2026-11-05). Each draft carries the ids ticked on it and how many of them a send would reach.
+  // The count for each audience on each list, shown on the send button before anything is sent (launch workplan C5,
+  // and migrations/0109 for the lists). A list email goes to the list on its draft, the family list unless another is chosen.
+  const lists = await mailingLists(env);
+  const byList = Object.fromEntries(lists.map((l) => [l.id, { subscribers: l.subscribed, all: l.subscribed + l.contact }]));
+  const fam = byList[FAMILY_LIST] || { subscribers: 0, all: 0 };
+  // A send to selected people (Alex, 2026-11-05). Each draft carries the ids ticked on it and how many of them on its list a send would reach.
   for (const c of results) {
     if (c.status !== 'draft') continue;
+    c.list_id = campaignList(c);
     c.picked = (await env.DB.prepare('SELECT subscriber_id FROM campaign_picks WHERE campaign_id = ?').bind(c.id).all()).results.map((r) => r.subscriber_id);
-    c.audiences = { subscribers: n, all, selected: await audienceCount(env, 'selected', c.id) };
+    c.audiences = { ...(byList[c.list_id] || { subscribers: 0, all: 0 }), selected: await audienceCount(env, 'selected', c.id, c.list_id) };
   }
   // How many of everyone reachable have a name stored, so the editor can say how many get the {first name} fallback.
   const { named } = await env.DB.prepare("SELECT COUNT(*) AS named FROM subscribers WHERE status IN ('subscribed', 'contact') AND TRIM(COALESCE(name, '')) != ''").first();
-  return json({ campaigns: results, subscribed: n, audiences: { subscribers: n, all }, named, address: await mailingAddress(env), email_mode: env.EMAIL_MODE || 'off' });
+  return json({ campaigns: results, subscribed: fam.subscribers, audiences: fam, by_list: byList, lists: lists.map((l) => ({ id: l.id, name: l.name })),
+    named, address: await mailingAddress(env), email_mode: env.EMAIL_MODE || 'off' });
 }
 
 /** Tick or untick people on a draft for a send to selected people. Someone who unsubscribed cannot be ticked. */
@@ -1449,7 +1527,7 @@ async function pickCampaign(req, env, ctx, id, who) {
   for (const sid of remove) stmts.push(env.DB.prepare('DELETE FROM campaign_picks WHERE campaign_id = ? AND subscriber_id = ?').bind(id, sid));
   stmts.push(auditStmt(env, 'operator', who.email, 'campaign.picks', 'campaign', id, null, { added: add.length, removed: remove.length, cleared: body.clear === true }));
   for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
-  return json({ ok: true, selected: await audienceCount(env, 'selected', id) });
+  return json({ ok: true, selected: await audienceCount(env, 'selected', id, campaignList(c)) });
 }
 
 function campaignInput(body) {
@@ -1462,13 +1540,32 @@ function campaignInput(body) {
 
 async function createCampaign(req, env, ctx, id, who) {
   requireSameOrigin(req);
-  const { subject, text } = campaignInput(await readJson(req));
+  const body = await readJson(req);
+  const { subject, text } = campaignInput(body);
+  const l = await listById(env, body.list_id || FAMILY_LIST);
+  if (!l) throw bad('That list no longer exists. Reload the page and choose again.');
   const cid = ulid(), t = now();
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO campaigns (id, subject, body, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(cid, subject, text, who.email, t, t),
-    auditStmt(env, 'operator', who.email, 'campaign.create', 'campaign', cid, null, { subject }),
+    env.DB.prepare('INSERT INTO campaigns (id, subject, body, created_by, created_at, updated_at, list_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(cid, subject, text, who.email, t, t, l.id === FAMILY_LIST ? null : l.id),
+    auditStmt(env, 'operator', who.email, 'campaign.create', 'campaign', cid, null, { subject, list: l.id }),
   ]);
   return json({ id: cid }, 201);
+}
+
+/** Choose the list a draft list email goes to (migrations/0109). Ticks on people from another list stay, and are not counted. */
+async function setCampaignList(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const c = await draftOf(env, id);
+  if (c.status !== 'draft') throw bad('That email has been sent, so its list can no longer be changed.');
+  const body = await readJson(req);
+  const l = await listById(env, body.list_id);
+  if (!l) throw bad('That list no longer exists. Reload the page and choose again.');
+  await env.DB.batch([
+    env.DB.prepare("UPDATE campaigns SET list_id = ?, updated_at = ? WHERE id = ? AND status = 'draft'").bind(l.id === FAMILY_LIST ? null : l.id, now(), id),
+    auditStmt(env, 'operator', who.email, 'campaign.list', 'campaign', id, { list: campaignList(c) }, { list: l.id }),
+  ]);
+  return json({ ok: true, list_id: l.id });
 }
 
 /** A mailing list email. A breeder email is not one, so no list route can change, test or send it. */
@@ -1531,12 +1628,15 @@ async function sendCampaign(req, env, ctx, id, who) {
   const body = await readJson(req);
   let audience;
   try { audience = audienceOf(body.audience); } catch { throw bad('Choose subscribers only, all contacts, or selected people.'); }
-  const n = await audienceCount(env, audience, id);
+  // The list the operator saw on the send button must still be the draft's list (migrations/0109).
+  const listId = campaignList(c);
+  if (body.list_id && body.list_id !== listId) throw bad('The list for this email changed since the page loaded. Check the list and send again.');
+  const n = await audienceCount(env, audience, id, listId);
   if (!n) throw bad(audience === 'all' ? 'There are no contacts to send to.' : audience === 'selected' ? 'Tick the people to send to in the list first.' : 'Nobody is on the list yet.');
   // The count the operator saw must still be the count, so a send never reaches more people than they confirmed.
   if (Number(body.confirm_count) !== n) throw bad(`${audience === 'all' ? 'All contacts come' : audience === 'selected' ? 'The people ticked come' : 'The list comes'} to ${n} people now. Check the number and send again.`);
-  const total = await startCampaign(env, id, audience);
-  await auditStmt(env, 'operator', who.email, 'campaign.send', 'campaign', id, null, { subject: c.subject, audience, total }).run();
+  const total = await startCampaign(env, id, audience, listId);
+  await auditStmt(env, 'operator', who.email, 'campaign.send', 'campaign', id, null, { subject: c.subject, audience, list: listId, total }).run();
   ctx.waitUntil(runCampaigns(env).catch((e) => console.error('campaign run failed', e)));
   return json({ ok: true, total });
 }
@@ -2148,6 +2248,7 @@ const ROUTES = [
   ['POST', /^\/api\/campaigns\/([\w-]+)\/send$/, sendCampaign],
   ['PUT', /^\/api\/campaigns\/([\w-]+)\/picks$/, pickCampaign],
   ['PUT', /^\/api\/campaigns\/([\w-]+)\/audience$/, setEmailAudience],
+  ['PUT', /^\/api\/campaigns\/([\w-]+)\/list$/, setCampaignList],
   ['POST', /^\/api\/campaign-preview$/, previewCampaign],
   ['GET', /^\/api\/breeder-emails$/, listBreederEmails],
   ['POST', /^\/api\/breeder-emails$/, createBreederEmail],
@@ -2175,6 +2276,8 @@ const ROUTES = [
   ['GET', /^\/api\/subscribers$/, listSubscribers],
   ['POST', /^\/api\/subscribers$/, addSubscriberAdmin],
   ['POST', /^\/api\/subscribers\/import$/, importSubscribers],
+  ['POST', /^\/api\/subscribers\/move$/, moveSubscribers],
+  ['POST', /^\/api\/mailing-lists$/, createMailingList],
   ['GET', /^\/api\/subscribers\.csv$/, subscribersCsv],
   ['POST', /^\/api\/subscribers\/([\w-]+)\/unsubscribe$/, unsubscribeAdmin],
   ['GET', /^\/dev\/mail$/, devMail],

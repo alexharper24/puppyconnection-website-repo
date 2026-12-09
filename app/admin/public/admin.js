@@ -1878,7 +1878,9 @@
   }
   // Send a file in parts of 400 rows, each with the file's first row ahead of it, so every request
   // stays inside the free plan's CPU, and add up the counts each part answers.
-  function importParts(cells, progress) {
+  // The list the file goes into (migrations/0109) is { list_id } or { new_list }. A new list is made by the first part,
+  // and the parts after it name the list that part answered with.
+  function importParts(cells, progress, into) {
     if (!cells.length) return Promise.reject(new Error('That file is empty.'));
     var head = cells[0], body = cells.slice(1), size = 400, total = null, i = 0;
     function add(a, b) {
@@ -1889,7 +1891,9 @@
       });
     }
     function next() {
-      return api('POST', '/api/subscribers/import', { cells: [head].concat(body.slice(i, i + size)), part: Math.floor(i / size), batch: total ? total.batch : null }).then(function (o) {
+      var req = { cells: [head].concat(body.slice(i, i + size)), part: Math.floor(i / size), batch: total ? total.batch : null };
+      if (total && total.list) req.list_id = total.list.id; else Object.keys(into || {}).forEach(function (k) { req[k] = into[k]; });
+      return api('POST', '/api/subscribers/import', req).then(function (o) {
         if (!total) total = { added: { subscribed: 0, unsubscribed: 0, contact: 0 } };
         add(total, o);
         i += size;
@@ -1899,20 +1903,44 @@
     }
     return next();
   }
+  /* Named mailing lists (migrations/0109, Alex 2026-12-09). The people below are one list at a time, the family list
+     unless another is chosen (?list=), or every list. ?move=1 turns the ticks into who to move, so they never mix
+     with the people ticked for an email. */
+  var FAMILY = 'family';
+  function listOptions(lists, on, extra) {
+    return lists.map(function (l) { return '<option value="' + esc(l.id) + '"' + (l.id === on ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') + (extra || '');
+  }
+  function listName(lists, id) { var l = lists.filter(function (x) { return x.id === id; })[0]; return l ? l.name : 'Family mailing list'; }
+  // A list chosen from a select that also offers a new one: { list_id } or { new_list }, or an Error when the name is blank.
+  function listChoice(sel, input) {
+    if (sel.value !== 'new') return { list_id: sel.value };
+    var n = input.value.replace(/\s+/g, ' ').trim();
+    if (!n) throw new Error('Name the new list.');
+    return { new_list: n };
+  }
   function listScreen() {
     if (state.who.role !== 'owner') { staffMailScreen(); return; }
     var p = params(), st = p.status === 'unsubscribed' || p.status === 'contact' ? p.status : '';
     var show = p.show === '1000' || p.show === 'all' ? p.show : '';
-    var query = function (s, w) { return [s ? 'status=' + s : '', w ? 'show=' + w : ''].filter(Boolean).join('&'); };
-    Promise.all([refreshStats(), api('GET', '/api/subscribers' + (query(st, show) ? '?' + query(st, show) : '')), api('GET', '/api/campaigns'), api('GET', '/api/breeders?status=approved')]).then(function (r) {
+    var lst = p.list && /^[\w-]{1,40}$/.test(p.list) && p.list !== FAMILY ? p.list : '', moving = p.move === '1';
+    var query = function (s, w, l, mv) {
+      l = l === undefined ? lst : l; mv = mv === undefined ? moving : mv;
+      return [s ? 'status=' + s : '', w ? 'show=' + w : '', l ? 'list=' + encodeURIComponent(l) : '', mv ? 'move=1' : ''].filter(Boolean).join('&');
+    };
+    Promise.all([refreshStats(), api('GET', '/api/subscribers?' + query(st, show, lst, false)), api('GET', '/api/campaigns'), api('GET', '/api/breeders?status=approved')]).then(function (r) {
       var m = mailTarget(p, r[2].campaigns, true);
       return api('GET', '/api/breeder-emails' + (m.bid ? '?breeder=' + encodeURIComponent(m.bid) : '')).then(function (b) { r.push(b); r.push(m); return r; });
     }).then(function (r) {
       var cmp = r[2], gone = st === 'unsubscribed', m = r[5];
       cmp.open = m.edit && m.to === 'list' ? m.edit : null;
       var d = r[1], n = function (status, source) { return d.counts.filter(function (c) { return c.status === status && (!source || c.source === source); }).reduce(function (a, c) { return a + c.n; }, 0); };
+      var lists = d.lists, cur = d.list, all = cur === 'all', num = function (x) { return Number(x).toLocaleString('en-US'); };
+      var newOpt = '<option value="new">A new list…</option>';
+      var batchName = function (b) {
+        return 'Everyone from the import of ' + when(b.at) + ' (' + plural(b.n, 'person', 'people') + ', ' + (b.lists > 1 ? 'on more than one list' : 'on ' + listName(lists, b.list_id)) + ')';
+      };
       shell(head('Mailing list', 'People who asked for Puppy Connection emails, and emails to breeders. Write an email below, choose who it goes to, send yourself a test, then send it.',
-        '<a class="btn btn-sm" href="/api/subscribers.csv" download>Download CSV</a>') +
+        '<a class="btn btn-sm" href="/api/subscribers.csv' + (all ? '?list=all' : cur !== FAMILY ? '?list=' + encodeURIComponent(cur) : '') + '" download>Download CSV</a>') +
         '<div class="stats">' +
         '<div class="stat"><b>' + n('subscribed').toLocaleString('en-US') + '</b><span>On the list</span></div>' +
         '<div class="stat"><b>' + n('contact').toLocaleString('en-US') + '</b><span>Never subscribed, get no list email</span></div>' +
@@ -1922,34 +1950,62 @@
         '<div class="cols">' +
         '<section class="card" id="import-card"><h2>Import a list</h2><p class="small muted">A CSV with an email column, such as the Wix contacts export. Anyone who unsubscribed stays off the list.</p>' +
         '<form id="import-form" novalidate><div class="field"><label for="import-file">CSV file</label><input id="import-file" type="file" accept=".csv,text/csv"></div>' +
+        '<div class="field"><label for="import-list">Add them to</label><select id="import-list">' + listOptions(lists, FAMILY, newOpt) + '</select>' +
+          '<div class="hint">Anyone already here stays on their own list. Use Move to change that.</div></div>' +
+        '<div class="field" id="import-new-f" hidden><label for="import-new">Name of the new list</label><input id="import-new" type="text" maxlength="60" placeholder="Breeder prospects"></div>' +
         '<button class="btn btn-primary" type="submit">Import</button></form><div id="import-result"></div></section>' +
         '<section class="card" id="add-card"><h2>Add one person</h2><p class="small muted">Only add someone who asked to be on the list.</p>' +
         '<form id="sub-form" novalidate><div class="field"><label for="sub-name">Name <span class="muted">(optional)</span></label><input id="sub-name" type="text" maxlength="120"></div>' +
         '<div class="field"><label for="sub-email">Email address</label><input id="sub-email" type="email" maxlength="200" required></div>' +
         '<button class="btn btn-primary" type="submit">Add</button></form></section></div>' +
+        '<section class="card" id="move-card"><h2>Move people to another list</h2>' +
+          '<p class="small muted">Moving changes only the list. Each person stays subscribed or unsubscribed as they were, and keeps the same unsubscribe link.</p>' +
+          '<form id="move-form" novalidate><div class="cols">' +
+          '<div class="field"><label for="move-what">Who to move</label><select id="move-what">' +
+            '<option value="ticked"' + (moving ? ' selected' : '') + '>The people ticked below</option>' +
+            d.batches.map(function (b) { return '<option value="' + esc(b.batch) + '">' + esc(batchName(b)) + '</option>'; }).join('') + '</select>' +
+            '<div class="hint" id="move-hint">' + (moving ? 'Tick people in the list below. <span id="move-n">0</span> ticked.' : 'To tick people, choose Tick people to move.') + '</div></div>' +
+          '<div class="field"><label for="move-to">Move them to</label><select id="move-to">' + listOptions(lists, lists.length > 1 && lists[1] ? lists[1].id : FAMILY, newOpt) + '</select></div></div>' +
+          '<div class="field" id="move-new-f" hidden><label for="move-new">Name of the new list</label><input id="move-new" type="text" maxlength="60" placeholder="Breeder prospects"></div>' +
+          '<div class="btn-row"><button class="btn btn-primary" type="submit" id="move-go">Move</button>' +
+            '<a class="btn" href="#/list' + (query(st, show, lst, !moving) ? '?' + query(st, show, lst, !moving) : '') + '">' + (moving ? 'Done moving' : 'Tick people to move') + '</a>' +
+            (moving ? '<button class="btn btn-quiet" type="button" id="move-all">Tick everyone on this page</button>' : '') + '</div></form></section>' +
         listPanel({ id: 'subs', find: 'Filter by name or email', pick: ['Joined from', ['Site sign-up', 'Imported', 'Added here']],
-          tabs: seg('list', query(st, show), [[query('', show), 'On the list'], [query('contact', show), 'Never subscribed'], [query('unsubscribed', show), 'Unsubscribed']], 'Who to show') +
+          tabs: '<label class="sr" for="subs-list">Which list</label><select id="subs-list">' + listOptions(lists, cur, '<option value="all"' + (all ? ' selected' : '') + '>All lists</option>') + '</select>' +
+            seg('list', query(st, show), [[query('', show), 'On the list'], [query('contact', show), 'Never subscribed'], [query('unsubscribed', show), 'Unsubscribed']], 'Who to show') +
             '<label class="sr" for="subs-show">How many to show</label><select id="subs-show" data-show>' +
             [['', 'Newest 200'], ['1000', 'Newest 1,000'], ['all', 'Everyone']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === show ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
             (d.rows.length < n(st || 'subscribed') ? '<span class="small muted" data-shown-note>Showing the newest ' + d.rows.length.toLocaleString('en-US') + ' of ' + n(st || 'subscribed').toLocaleString('en-US') + '. The filter searches only these.</span>' : '') }));
       $('#subs-show').addEventListener('change', function () { location.hash = '#/list' + (query(st, this.value) ? '?' + query(st, this.value) : ''); });
-      var draft = campaignDraft(cmp), picks = {}, picking = !!draft && !gone;
+      $('#subs-list').addEventListener('change', function () { var v = this.value === FAMILY ? '' : this.value; location.hash = '#/list' + (query(st, show, v) ? '?' + query(st, show, v) : ''); });
+      // Ticks are for the email open above, or for a move while moving. An email's ticks count only people on its list.
+      var draft = campaignDraft(cmp), picks = {}, picking = !!draft && !gone && !moving, moves = {};
+      var tickable = function (s) { return moving || (picking && s.list_id === draft.list_id); };
       // Ticking people belongs to a list email, so a breeder email shows the list without ticks.
       (draft && draft.picked || []).forEach(function (x) { picks[x] = true; });
+      var ticking = picking || moving;
       list($('#subs'), { rows: d.rows, text: function (s) { return [s.email, s.name].join(' '); }, pick: function (s) { return SOURCE_NAMES[s.source]; },
-        head: (picking ? '<th class="act"><span class="sr">Tick for the email</span></th>' : '') + sh('email', 'Email') + sh('name', 'Name') + sh('source', 'Joined from', 'hide-sm') + sh('at', gone ? 'Unsubscribed' : st ? 'Added' : 'Joined', 'hide-sm') + (gone ? '' : '<th class="act"><span class="sr">Actions</span></th>'),
-        sorts: { email: function (s) { return s.email; }, name: function (s) { return s.name; }, source: function (s) { return SOURCE_NAMES[s.source]; }, at: function (s) { return gone ? s.unsubscribed_at : s.created_at; } },
+        head: (ticking ? '<th class="act"><span class="sr">' + (moving ? 'Tick to move' : 'Tick for the email') + '</span></th>' : '') + sh('email', 'Email') + sh('name', 'Name') +
+          (all ? sh('list', 'List', 'hide-sm') : '') + sh('source', 'Joined from', 'hide-sm') + sh('at', gone ? 'Unsubscribed' : st ? 'Added' : 'Joined', 'hide-sm') + (gone ? '' : '<th class="act"><span class="sr">Actions</span></th>'),
+        sorts: { email: function (s) { return s.email; }, name: function (s) { return s.name; }, list: function (s) { return listName(lists, s.list_id); }, source: function (s) { return SOURCE_NAMES[s.source]; }, at: function (s) { return gone ? s.unsubscribed_at : s.created_at; } },
         sortFirst: { at: -1 },
-        mrow: picking ? null : function (s) {
-          return mrow({ name: esc(s.email), sub: esc([s.name, SOURCE_NAMES[s.source], day(gone ? s.unsubscribed_at : s.created_at)].filter(Boolean).join(', ')),
+        mrow: ticking ? null : function (s) {
+          return mrow({ name: esc(s.email), sub: esc([s.name, all ? listName(lists, s.list_id) : '', SOURCE_NAMES[s.source], day(gone ? s.unsubscribed_at : s.created_at)].filter(Boolean).join(', ')),
             acts: gone ? '' : '<button class="btn btn-sm" data-unsub="' + esc(s.id) + '" data-email="' + esc(s.email) + '">Unsubscribe</button>' });
         },
         row: function (s) {
-          return '<tr>' + (picking ? '<td class="act"><input type="checkbox" data-pick-sub="' + esc(s.id) + '"' + (picks[s.id] ? ' checked' : '') + ' aria-label="Tick ' + esc(s.email) + ' for the email"></td>' : '') +
-            '<td>' + esc(s.email) + '</td><td>' + esc(s.name || '') + '</td><td class="hide-sm">' + esc(SOURCE_NAMES[s.source]) + '</td><td class="when hide-sm">' + esc(day(gone ? s.unsubscribed_at : s.created_at)) + '</td>' +
+          var box = !tickable(s) ? '' : moving
+            ? '<input type="checkbox" data-move-sub="' + esc(s.id) + '"' + (moves[s.id] ? ' checked' : '') + ' aria-label="Tick ' + esc(s.email) + ' to move">'
+            : '<input type="checkbox" data-pick-sub="' + esc(s.id) + '"' + (picks[s.id] ? ' checked' : '') + ' aria-label="Tick ' + esc(s.email) + ' for the email">';
+          return '<tr>' + (ticking ? '<td class="act">' + box + '</td>' : '') +
+            '<td>' + esc(s.email) + '</td><td>' + esc(s.name || '') + '</td>' + (all ? '<td class="hide-sm">' + esc(listName(lists, s.list_id)) + '</td>' : '') +
+            '<td class="hide-sm">' + esc(SOURCE_NAMES[s.source]) + '</td><td class="when hide-sm">' + esc(day(gone ? s.unsubscribed_at : s.created_at)) + '</td>' +
             (gone ? '' : '<td class="act"><button class="btn btn-sm btn-quiet" data-unsub="' + esc(s.id) + '" data-email="' + esc(s.email) + '">Unsubscribe</button></td>') + '</tr>';
         },
         wire: function (box) {
+          $$('[data-move-sub]', box).forEach(function (cb) {
+            cb.addEventListener('change', function () { if (cb.checked) moves[cb.dataset.moveSub] = true; else delete moves[cb.dataset.moveSub]; setMoves(); });
+          });
           $$('[data-pick-sub]', box).forEach(function (cb) {
             cb.addEventListener('change', function () {
               var body = cb.checked ? { add: [cb.dataset.pickSub] } : { remove: [cb.dataset.pickSub] };
@@ -1966,6 +2022,40 @@
         },
         emptyTitle: gone ? 'Nobody has unsubscribed' : st ? 'No contacts outside the list' : 'Nobody on the list yet', emptyText: st ? '' : 'Import the Wix list, or wait for sign-ups from the site.' });
       wireMail({ owner: true, c: cmp, b: r[4], m: m });
+      // Moving people between lists.
+      function setMoves() { var el = $('#move-n'); if (el) el.textContent = num(Object.keys(moves).length); }
+      function newField(sel, f) { var go = function () { f.hidden = sel.value !== 'new'; }; sel.addEventListener('change', go); go(); }
+      newField($('#move-to'), $('#move-new-f'));
+      newField($('#import-list'), $('#import-new-f'));
+      var mvAll = $('#move-all');
+      if (mvAll) mvAll.addEventListener('click', function () {
+        var boxes = $$('#subs [data-move-sub]').filter(function (b) { return !b.checked && b.offsetParent !== null; });
+        boxes.forEach(function (b) { b.checked = true; moves[b.dataset.moveSub] = true; });
+        setMoves();
+      });
+      $('#move-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var mf = $('#move-form'), what = $('#move-what').value, body;
+        try { body = listChoice($('#move-to'), $('#move-new')); } catch (err) { showError(mf, err); return; }
+        var count, label;
+        if (what === 'ticked') {
+          body.ids = Object.keys(moves);
+          if (!body.ids.length) { showError(mf, new Error(moving ? 'Tick the people to move in the list below.' : 'Choose Tick people to move, then tick them in the list below, or choose an import.')); return; }
+          count = body.ids.length; label = plural(count, 'person', 'people');
+        } else {
+          body.batch = what;
+          var b = d.batches.filter(function (x) { return x.batch === what; })[0];
+          count = b ? b.n : 0; label = 'everyone from the import of ' + (b ? when(b.at) : '') + ', ' + plural(count, 'person', 'people');
+        }
+        var to = body.new_list ? 'a new list called ' + body.new_list : listName(lists, body.list_id);
+        if (!pcConfirm($('#move-go'), 'Move ' + label + ' to ' + to + '? Only their list changes.', { yes: 'Move' })) return;
+        api('POST', '/api/subscribers/move', body).then(function (o) {
+          toast(plural(o.moved, 'person', 'people') + ' moved to ' + o.list.name);
+          var v = o.list.id === FAMILY ? '' : o.list.id;
+          var h = '#/list' + (query(st, show, v, false) ? '?' + query(st, show, v, false) : '');
+          if (location.hash === h) listScreen(); else location.hash = h;
+        }).catch(function (err) { showError(mf, err); });
+      });
       // The count beside Selected people and the send button follow every tick.
       function setPicked(n) {
         draft.audiences.selected = n;
@@ -1997,12 +2087,15 @@
         if (!f) { showError($('#import-form'), new Error('Choose a CSV file first.')); return; }
         var btn = $('#import-form button[type=submit]');
         btn.disabled = true;
-        f.text().then(function (text) { return importParts(csvCells(text.replace(/^﻿/, '')), function (done, all) { btn.textContent = 'Importing ' + done + ' of ' + all + '…'; }); }).then(function (o) {
+        var into;
+        try { into = listChoice($('#import-list'), $('#import-new')); } catch (err) { btn.disabled = false; showError($('#import-form'), err); return; }
+        f.text().then(function (text) { return importParts(csvCells(text.replace(/^﻿/, '')), function (done, all) { btn.textContent = 'Importing ' + done + ' of ' + all + '…'; }, into); }).then(function (o) {
           toast('Imported');
           listScreen();
           setTimeout(function () {
             var box = $('#import-result'), a = o.added;
-            if (box) box.innerHTML = '<p class="notice small">' + plural(a.subscribed, 'new subscriber', 'new subscribers') + ' joined the list. ' +
+            if (box) box.innerHTML = '<p class="notice small">' + plural(a.subscribed, 'new subscriber', 'new subscribers') + ' joined ' + esc(o.list ? o.list.name : 'the list') + '. ' +
+              (o.other_list ? o.other_list + ' were already on another list and stayed there. ' : '') +
               (a.contact ? plural(a.contact, 'contact', 'contacts') + ' who never subscribed were kept, with no list email. ' : '') +
               (a.unsubscribed ? a.unsubscribed + ' who had unsubscribed were kept off. ' : '') +
               (o.already ? o.already + ' were already here and left as they were. ' : '') +
@@ -2027,11 +2120,19 @@
   var AUDIENCE_NAMES = { subscribers: 'Subscribers', all: 'All contacts', selected: 'Selected people' };
   // A sent breeder email (migrations/0108) shows in the list's history as Breeders or the kennel it went to.
   AUDIENCE_NAMES.breeders = 'Breeders';
-  function audienceName(x) { return x.audience === 'breeder' ? (x.kennel || 'One kennel') : AUDIENCE_NAMES[x.audience] || 'Subscribers'; }
+  // A list email to a list other than the family list (migrations/0109) names its list.
+  function audienceName(x) {
+    if (x.audience === 'breeder') return x.kennel || 'One kennel';
+    var a = AUDIENCE_NAMES[x.audience] || 'Subscribers';
+    return x.list_id && x.list_id !== 'family' && mailKind(x.audience) === 'list' ? (x.list_name || 'Another list') + ', ' + a.toLowerCase() : a;
+  }
   // The list email open in the editor, chosen by mailTarget, or none when a breeder email or a new one is open.
   function campaignDraft(c) { return c.open || null; }
+  // The list a list email goes to: its draft's, or for a new email the list chosen in the editor, the family list by default.
+  var mailNewList = 'family';
+  function mailList(c) { var d = campaignDraft(c); return d ? d.list_id || 'family' : mailNewList; }
   function audienceCounts(c) {
-    var a = c.audiences || { subscribers: c.subscribed, all: c.subscribed }, d = campaignDraft(c);
+    var by = c.by_list || {}, a = by[mailList(c)] || c.audiences || { subscribers: c.subscribed, all: c.subscribed }, d = campaignDraft(c);
     return { subscribers: a.subscribers, all: a.all, selected: d && d.audiences ? d.audiences.selected : 0 };
   }
   function sendLabel(c, a) { var n = audienceCounts(c)[a]; return 'Send to ' + n.toLocaleString('en-US') + ' ' + (n === 1 ? 'person' : 'people'); }
@@ -2181,7 +2282,7 @@
     return { edit: edit, to: to, bid: bid };
   }
   function mailHere(parts) {
-    var p = params(), keep = ['status', 'show'].filter(function (x) { return p[x]; }).map(function (x) { return x + '=' + encodeURIComponent(p[x]); });
+    var p = params(), keep = ['status', 'show', 'list'].filter(function (x) { return p[x]; }).map(function (x) { return x + '=' + encodeURIComponent(p[x]); });
     keep = keep.concat(parts);
     return '#/list' + (keep.length ? '?' + keep.join('&') : '');
   }
@@ -2201,7 +2302,11 @@
       : 'Leave a blank line between paragraphs. A picture goes where its line is. {first name} becomes each person\'s first name, and anyone with no name stored gets "there", so "Hi {first name}," reads "Hi there,". To use another word, write {first name or friend}. ' +
         (c.audiences ? num(c.named || 0) + ' of the ' + num(c.audiences.all) + ' people you can send to have a name stored. ' : '') +
         'The unsubscribe link and your mailing address are added at the end of every email.';
+    var lists = c && c.lists ? c.lists : [], ml = c ? mailList(c) : 'family';
     var aud = '<fieldset class="field" style="border:0;padding:0;margin:0 0 1rem;display:grid;gap:.4rem"><legend style="font-weight:600;padding:0;margin-bottom:.3rem">Send to</legend>' +
+      // Named mailing lists (Alex, 2026-12-09). A list email goes to one list, and its counts below are that list's.
+      (o.owner && lists.length > 1 ? '<div class="camp-list" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.2rem"><label for="camp-list" style="font-weight:600">Mailing list</label><select id="camp-list" style="max-width:26rem"' + (to === 'list' ? '' : ' disabled') + '>' +
+        lists.map(function (l) { return '<option value="' + esc(l.id) + '"' + (l.id === ml ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') + '</select></div>' : '') +
       (o.owner ? radio('subscribers', 'Subscribers only, ' + num(cnt.subscribers) + ' people', to === 'list') +
         radio('all', 'All contacts who have not unsubscribed, ' + num(cnt.all) + ' people', false) +
         // A send to selected people (Alex, 2026-11-05). The people are ticked in the list below and saved on the draft as they are ticked.
@@ -2210,7 +2315,8 @@
       radio('breeder', 'One kennel' + (k ? ', ' + plural(reach.count, 'person', 'people') : ''), to === 'breeder') +
       '<div class="camp-kennel"><label class="sr" for="camp-kennel">Kennel</label><select id="camp-kennel"' + (to === 'breeder' ? '' : ' disabled') + '><option value="">Choose a kennel</option>' +
         kennels.map(function (x) { return '<option value="' + esc(x.id) + '"' + (k && x.id === k.id ? ' selected' : '') + '>' + esc(x.business_name || 'Unnamed kennel') + (x.status && x.status !== 'approved' ? ' (not approved)' : '') + '</option>'; }).join('') + '</select></div>' +
-      (to === 'list' ? '<div class="hint">All contacts adds imported contacts who never subscribed, for announcements such as the new site. For selected people, tick each person in the list below, using the filter to find them. Someone who unsubscribed cannot be ticked.</div>' +
+      (to === 'list' ? '<div class="hint">' + (lists.length > 1 ? 'Every choice here reaches only the mailing list chosen above. ' : '') +
+        'All contacts adds imported contacts who never subscribed, for announcements such as the new site. For selected people, tick each person in the list below, using the filter to find them. Someone who unsubscribed cannot be ticked.</div>' +
         (edit ? '<div class="btn-row" style="margin-top:.2rem"><button class="btn btn-sm btn-quiet" type="button" id="pick-shown">Tick everyone on this page</button><button class="btn btn-sm btn-quiet" type="button" id="pick-clear">Clear ticks</button></div>' : '') : '') +
       (bk ? '<p class="hint" id="bemail-reach">' + (to === 'breeder' && !k ? 'Choose the kennel.'
         : 'This email goes to ' + plural(reach.count, 'person', 'people') + ', ' + esc(who) + '. ' + (to === 'breeders' ? 'Kennels still signing up or waiting for approval are left out, and each address gets one copy. ' : 'It is recorded in the kennel\'s Activity. ') +
@@ -2245,7 +2351,7 @@
         var draft = x.status === 'draft';
         var subj = !draft ? esc(x.subject) : x.id === openId ? esc(x.subject) + ' <span class="pill">Open</span>' : '<a href="' + esc(mailHere(['draft=' + encodeURIComponent(x.id)])) + '">' + esc(x.subject) + '</a>';
         // A list draft's audience is chosen when it is sent, and a breeder draft's when it is written.
-        var to = draft && mailKind(x.audience) === 'list' ? 'The list' : audienceName(x);
+        var to = draft && mailKind(x.audience) === 'list' ? (x.list_name || 'The list') : audienceName(x);
         return '<tr><td>' + subj + '</td><td>' + esc(to) + '</td><td>' + esc(CAMPAIGN_STATUS[x.status]) + (x.status === 'sending' ? ' <span class="muted small">' + x.sent_count + ' of ' + x.total + '</span>' : '') + '</td>' +
           '<td class="num">' + (draft ? '' : x.sent_count) + '</td><td class="num">' + (draft ? '' : x.failed_count) + '</td><td class="when">' + esc(when(x)) + '</td>' +
           mcell(mrow({ name: subj, side: '<span class="pill">' + esc(CAMPAIGN_STATUS[x.status]) + '</span>',
@@ -2277,6 +2383,7 @@
       if (id) return api('PUT', path + id, body).then(function () { return id; });
       if (to === 'breeder' && !m.bid) return Promise.reject(new Error('Choose the kennel first.'));
       if (to === 'breeder') body.breeder_id = m.bid;
+      if (!bk) body.list_id = mailList(c);
       return api('POST', bk ? '/api/breeder-emails' : '/api/campaigns', body).then(function (r) { return r.id; });
     }
     f.addEventListener('submit', function (e) {
@@ -2304,6 +2411,15 @@
       });
     });
     if (sel) sel.addEventListener('change', function () { if (sel.value && !(to === 'breeder' && sel.value === m.bid)) move('breeder', sel.value); });
+    // Choosing the mailing list. A draft saves its words and its list, and a new email keeps the choice for its first save.
+    var lsel = $('#camp-list');
+    if (lsel) lsel.addEventListener('change', function () {
+      if (!id) { mailNewList = lsel.value; mailHeld = text(); listScreen(); return; }
+      var t = text(), first = t.subject.trim() && t.body.trim() ? saveText() : Promise.resolve(id);
+      first.then(function () { return api('PUT', '/api/campaigns/' + id + '/list', { list_id: lsel.value }); })
+        .then(function () { toast('Draft saved for ' + lsel.options[lsel.selectedIndex].text); listScreen(); })
+        .catch(function (err) { toast(err.message); listScreen(); });
+    });
     var tb = $('#camp-test');
     if (tb) tb.addEventListener('click', function () {
       api('POST', path + id + '/test', {}).then(function (x) { toast('Test sent to ' + x.to); }).catch(oops);
@@ -2321,9 +2437,9 @@
         api('POST', path + id + '/send', { confirm_count: n }).then(function (x) { toast('Sending to ' + plural(x.total, 'person', 'people')); again(mailHere([])); }).catch(oops);
         return;
       }
-      var a = chosen(), cn = audienceCounts(c)[a];
-      if (!pcConfirm(sbtn, 'Send "' + subj + '" to ' + cn.toLocaleString('en-US') + ' people (' + AUDIENCE_NAMES[a].toLowerCase() + ')? Save any changes first. This cannot be undone.', { yes: a === 'selected' ? 'Send to these people' : 'Send to the list' })) return;
-      api('POST', path + id + '/send', { audience: a, confirm_count: cn }).then(function (r) { toast('Sending to ' + r.total + ' people'); again(mailHere([])); }).catch(oops);
+      var a = chosen(), cn = audienceCounts(c)[a], ln = (c.lists || []).filter(function (l) { return l.id === mailList(c); })[0];
+      if (!pcConfirm(sbtn, 'Send "' + subj + '" to ' + cn.toLocaleString('en-US') + ' people on ' + (ln ? ln.name : 'the family mailing list') + ' (' + AUDIENCE_NAMES[a].toLowerCase() + ')? Save any changes first. This cannot be undone.', { yes: a === 'selected' ? 'Send to these people' : 'Send to the list' })) return;
+      api('POST', path + id + '/send', { audience: a, confirm_count: cn, list_id: mailList(c) }).then(function (r) { toast('Sending to ' + r.total + ' people'); again(mailHere([])); }).catch(oops);
     });
   }
   // Staff write breeder emails here and never see the subscriber list.

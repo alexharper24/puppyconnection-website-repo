@@ -1,6 +1,6 @@
 // Puppy Connection's own mailing list (migrations/0011_mailing_list.sql). The portal takes
 // sign-ups from the site's footer box and serves the unsubscribe page; the admin lists, imports,
-// exports and unsubscribes. Nothing here sends mail, because sending waits on real email (L4).
+// exports and unsubscribes. Sending is lib/campaigns.js.
 //
 // A row is in one of three states (migrations/0027_contact_state.sql). 'subscribed' is on the
 // list. 'unsubscribed' asked to stop and is never put back by an import. 'contact' is someone
@@ -15,19 +15,67 @@ export const EMAIL_OK = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-z]{2,}$/
 /** Every email sent to the list carries this link, and the List-Unsubscribe header points at it. */
 export const unsubscribeUrl = (portalOrigin, token) => `${String(portalOrigin).replace(/\/+$/, '')}/unsubscribe?t=${encodeURIComponent(token)}`;
 
+// ---------- named mailing lists (migrations/0109, Alex 2026-12-09) ----------
+//
+// Each address is on one list. The family mailing list is the default for every sign-up, addition and import, and
+// an owner can move people, or a whole import, to another list or to a new one she names. A move changes the list
+// and nothing else, so the person's state and unsubscribe link stay as they were. An address is still one row, so
+// an unsubscribe from any list's email stops every list email to it.
+export const FAMILY_LIST = 'family';
+export const LIST_NAME_MAX = 60;
+
+/** Every list, the family list first, with how many on it are subscribed, contacts and unsubscribed. */
+export async function mailingLists(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT l.id, l.name, l.created_at,
+            (SELECT COUNT(*) FROM subscribers s WHERE s.list_id = l.id AND s.status = 'subscribed') AS subscribed,
+            (SELECT COUNT(*) FROM subscribers s WHERE s.list_id = l.id AND s.status = 'contact') AS contact,
+            (SELECT COUNT(*) FROM subscribers s WHERE s.list_id = l.id AND s.status = 'unsubscribed') AS unsubscribed
+       FROM mailing_lists l ORDER BY l.id != 'family', l.created_at, l.name`,
+  ).all();
+  return results;
+}
+
+/** The list with this id, or null. */
+export async function listById(env, id) {
+  if (typeof id !== 'string' || !/^[\w-]{1,40}$/.test(id)) return null;
+  return env.DB.prepare('SELECT id, name, created_at FROM mailing_lists WHERE id = ?').bind(id).first();
+}
+
+/**
+ * The list a request names: { list_id } for an existing list, or { new_list: 'Name' } to make one, which answers the
+ * list already called that when there is one. Answers { id, name, created } or throws an Error the screen shows.
+ */
+export async function resolveList(env, body, actor) {
+  const name = String((body && body.new_list) || '').replace(/\s+/g, ' ').trim();
+  if (name) {
+    if (name.length > LIST_NAME_MAX) throw new Error(`Keep the list name to ${LIST_NAME_MAX} characters.`);
+    const had = await env.DB.prepare('SELECT id, name FROM mailing_lists WHERE name = ? COLLATE NOCASE').bind(name).first();
+    if (had) return { ...had, created: false };
+    const id = ulid();
+    await env.DB.prepare('INSERT OR IGNORE INTO mailing_lists (id, name, created_at, created_by) VALUES (?, ?, ?, ?)').bind(id, name, now(), actor || null).run();
+    const row = await env.DB.prepare('SELECT id, name FROM mailing_lists WHERE name = ? COLLATE NOCASE').bind(name).first();
+    return { ...row, created: row.id === id };
+  }
+  const row = await listById(env, body && body.list_id ? body.list_id : FAMILY_LIST);
+  if (!row) throw new Error('That list no longer exists. Reload the page and choose again.');
+  return { ...row, created: false };
+}
+
 /**
  * Add one address. Someone already on the list stays as they are, so a second sign-up changes
  * nothing, and someone who unsubscribed is left unsubscribed unless they signed up again
  * themselves from the site, which is a new request from them.
  */
-export async function addSubscriber(env, { email, name, source, batch = null, actor = null }) {
+export async function addSubscriber(env, { email, name, source, batch = null, actor = null, listId = FAMILY_LIST }) {
   const e = String(email || '').trim().toLowerCase();
   if (!EMAIL_OK.test(e) || e.length > 200) return { ok: false, reason: 'invalid' };
   const had = await env.DB.prepare('SELECT id, status FROM subscribers WHERE email = ?').bind(e).first();
   const t = now();
   if (had) {
+    // A sign-up from the site is for the family mailing list, so someone coming back that way rejoins that list.
     if (had.status === 'unsubscribed' && source === 'site') {
-      await env.DB.prepare("UPDATE subscribers SET status = 'subscribed', unsubscribed_at = NULL, source = 'site', created_at = ? WHERE id = ?").bind(t, had.id).run();
+      await env.DB.prepare("UPDATE subscribers SET status = 'subscribed', unsubscribed_at = NULL, source = 'site', created_at = ?, list_id = ? WHERE id = ?").bind(t, FAMILY_LIST, had.id).run();
       return { ok: true, result: 'resubscribed', id: had.id };
     }
     // A contact who never subscribed joins when they sign up themselves, or when they ask an
@@ -39,8 +87,8 @@ export async function addSubscriber(env, { email, name, source, batch = null, ac
     return { ok: true, result: had.status === 'unsubscribed' ? 'kept_unsubscribed' : 'already', id: had.id };
   }
   const id = ulid();
-  await env.DB.prepare('INSERT INTO subscribers (id, email, name, source, unsub_token, created_at, import_batch) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, e, clean(name, 120), source, randomToken(), t, batch).run();
+  await env.DB.prepare('INSERT INTO subscribers (id, email, name, source, unsub_token, created_at, import_batch, list_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, e, clean(name, 120), source, randomToken(), t, batch, listId).run();
   return { ok: true, result: 'added', id, actor };
 }
 

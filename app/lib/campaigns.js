@@ -9,7 +9,7 @@
 // commercial email. A send cannot start until the mailing address is set.
 
 import { now, randomToken } from './util.js';
-import { unsubscribeUrl, EMAIL_OK } from './subscribers.js';
+import { unsubscribeUrl, EMAIL_OK, FAMILY_LIST } from './subscribers.js';
 import { campaignHtml, emailLogoUrl } from './email-html.js';
 
 export const PER_REQUEST = 100;
@@ -78,14 +78,19 @@ export async function campaignKennel(env, campaignId) {
 }
 const statusList = (audience) => AUDIENCES[audienceOf(audience)].map((x) => `'${x}'`).join(', ');
 
-/** How many people a send to this audience would reach now. A selected send counts the draft's picks. */
-export async function audienceCount(env, audience, campaignId) {
+// Named mailing lists (migrations/0109, Alex 2026-12-09). A list email goes to one list, the family list unless the
+// draft names another, and every audience above is read within that list, so a send to the family list never
+// reaches a prospect list and the reverse. campaigns.list_id NULL is the family list.
+export const campaignList = (c) => (c && c.list_id) || FAMILY_LIST;
+
+/** How many people a send to this audience on this list would reach now. A selected send counts the draft's picks on the list. */
+export async function audienceCount(env, audience, campaignId, listId = FAMILY_LIST) {
   if (audienceOf(audience) === 'selected') {
     const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM campaign_picks p JOIN subscribers s ON s.id = p.subscriber_id
-      WHERE p.campaign_id = ? AND s.status IN (${statusList('selected')})`).bind(campaignId || '').first();
+      WHERE p.campaign_id = ? AND s.list_id = ? AND s.status IN (${statusList('selected')})`).bind(campaignId || '', listId).first();
     return n;
   }
-  const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM subscribers WHERE status IN (${statusList(audience)})`).first();
+  const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM subscribers WHERE list_id = ? AND status IN (${statusList(audience)})`).bind(listId).first();
   return n;
 }
 export const BATCHES = 4;
@@ -194,18 +199,19 @@ export function renderCampaign(c, { token, portalOrigin, address, status = 'subs
 // What the footer of a breeder email promises still comes after announcements are turned off.
 export const BREEDER_STILL = 'Emails about your account, payments and listings still come.';
 
-/** Queue one row per person in the audience and mark the campaign sending. Returns the count. */
-export async function startCampaign(env, id, audience = 'subscribers') {
+/** Queue one row per person in the audience on the list and mark the campaign sending. Returns the count. */
+export async function startCampaign(env, id, audience = 'subscribers', listId = FAMILY_LIST) {
   const t = now();
   const a = audienceOf(audience);
   const r = await env.DB.batch([
     a === 'selected'
       ? env.DB.prepare(`INSERT OR IGNORE INTO campaign_sends (campaign_id, subscriber_id, status)
           SELECT ?, s.id, 'pending' FROM campaign_picks p JOIN subscribers s ON s.id = p.subscriber_id
-           WHERE p.campaign_id = ? AND s.status IN (${statusList(a)})`).bind(id, id)
+           WHERE p.campaign_id = ? AND s.list_id = ? AND s.status IN (${statusList(a)})`).bind(id, id, listId)
       : env.DB.prepare(`INSERT OR IGNORE INTO campaign_sends (campaign_id, subscriber_id, status)
-          SELECT ?, id, 'pending' FROM subscribers WHERE status IN (${statusList(a)})`).bind(id),
-    env.DB.prepare("UPDATE campaigns SET status = 'sending', audience = ?, send_started_at = ?, updated_at = ? WHERE id = ? AND status = 'draft'").bind(a, t, t, id),
+          SELECT ?, id, 'pending' FROM subscribers WHERE list_id = ? AND status IN (${statusList(a)})`).bind(id, listId),
+    env.DB.prepare("UPDATE campaigns SET status = 'sending', audience = ?, list_id = ?, send_started_at = ?, updated_at = ? WHERE id = ? AND status = 'draft'")
+      .bind(a, listId === FAMILY_LIST ? null : listId, t, t, id),
   ]);
   if (r[1].meta.changes !== 1) throw new Error('That email has already been sent or is sending.');
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM campaign_sends WHERE campaign_id = ?').bind(id).first();
@@ -276,12 +282,13 @@ function sendSource(c) {
       render: (r) => ({ token: r.token, name: r.name, kind: 'breeder', kennel: r.kennel || '' }),
     };
   }
-  const may = AUDIENCES[audienceOf(c.audience)];
+  const may = AUDIENCES[audienceOf(c.audience)], list = campaignList(c);
   return {
     table: 'campaign_sends', key: 'subscriber_id', template: 'campaign',
-    pending: `SELECT cs.subscriber_id AS k, s.email, s.name, s.status, s.unsub_token FROM campaign_sends cs JOIN subscribers s ON s.id = cs.subscriber_id
+    pending: `SELECT cs.subscriber_id AS k, s.email, s.name, s.status, s.unsub_token, s.list_id FROM campaign_sends cs JOIN subscribers s ON s.id = cs.subscriber_id
                 WHERE cs.campaign_id = ? AND cs.status = 'pending' LIMIT ?`,
-    may: (r) => may.includes(r.status),
+    // Someone moved to another list after the send started is skipped, so the email stays on its own list.
+    may: (r) => may.includes(r.status) && r.list_id === list,
     render: (r) => ({ token: r.unsub_token, status: r.status, name: r.name }),
   };
 }
@@ -303,8 +310,8 @@ export async function runCampaigns(env, { batches = BATCHES } = {}) {
       if (!rows.length) break;
       left -= 1;
       const t = now();
-      // Someone who unsubscribed or turned breeder announcements off after the send started, or who is outside a
-      // test allowlist, is skipped.
+      // Someone who unsubscribed, moved to another list or turned breeder announcements off after the send started,
+      // or who is outside a test allowlist, is skipped.
       const go = rows.filter((r) => src.may(r) && (!allow.length || allow.includes(r.email.toLowerCase())));
       const skip = rows.filter((r) => !go.includes(r));
       const results = go.length ? await deliver(env, go.map((r) => ({ to: r.email, ...renderCampaign(c, { ...src.render(r), portalOrigin, address, logoUrl }) })), src.template) : [];

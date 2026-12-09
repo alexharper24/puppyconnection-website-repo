@@ -1,4 +1,5 @@
-// Breeder emails (migrations/0108, Alex 2026-12-05).
+// Breeder emails (migrations/0108, Alex 2026-12-05), and named mailing lists (migrations/0109, Alex 2026-12-09) in
+// parts 3 and 4 below.
 //
 //   node app/dev/breeder-email-test.mjs                 part 1 only, on Node with no server
 //   PORTAL=http://localhost:8817 ADMIN=http://localhost:8818 node app/dev/breeder-email-test.mjs --http
@@ -227,7 +228,222 @@ async function part2() {
   }
 }
 
+// ---------------------------------------------------------------- named mailing lists (migrations/0109, Alex 2026-12-09)
+//
+// Part 3 runs the real lib/campaigns.js and lib/subscribers.js on Node. It proves a send to one list never reaches
+// another, for subscribers only, all contacts and selected people, that someone moved after a send starts is skipped,
+// that an unsubscribe from any list's email keeps the address out of every list's email, and that a new list name
+// already in use answers the list that has it.
+async function part3() {
+  const { startCampaign, audienceCount } = await import('../lib/campaigns.js');
+  const { resolveList, unsubscribeToken, addSubscriber, FAMILY_LIST } = await import('../lib/subscribers.js');
+  const db = d1();
+  await freshSchema(db);
+  const env = { DB: db, EMAIL_MODE: 'log', PORTAL_ORIGIN: 'https://portal.test' };
+  const run = (sql, ...a) => db.prepare(sql).bind(...a).run();
+  await run("INSERT INTO settings (key, value) VALUES ('mailing_address', ?)", ADDRESS);
+  check('a fresh database has the family mailing list', (await db.prepare("SELECT name FROM mailing_lists WHERE id = 'family'").first()).name === 'Family mailing list');
+  const pros = await resolveList(env, { new_list: 'Breeder prospects' }, 'test');
+  check('a new list is made from its name', pros.created && pros.name === 'Breeder prospects');
+  const same = await resolveList(env, { new_list: '  breeder   PROSPECTS ' }, 'test');
+  check('the same name in other case answers the list that has it', !same.created && same.id === pros.id);
+  let bad = '';
+  try { await resolveList(env, { list_id: 'nope' }); } catch (e) { bad = e.message; }
+  check('an unknown list is refused', /no longer exists/.test(bad), bad);
+  const P = pros.id;
+  const sub = (id, email, status, list, name = null) => run(
+    'INSERT INTO subscribers (id, email, name, source, status, unsub_token, created_at, list_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    id, email, name, 'import', status, `tok-${id}`, T, list);
+  await sub('f1', 'fam1@family.test', 'subscribed', FAMILY_LIST, 'Fran Family');
+  await sub('f2', 'fam2@family.test', 'contact', FAMILY_LIST);
+  await sub('f3', 'fam3@family.test', 'unsubscribed', FAMILY_LIST);
+  await sub('p1', 'pro1@kennel.test', 'subscribed', P, 'Pat Prospect');
+  await sub('p2', 'pro2@kennel.test', 'subscribed', P);
+  await sub('p3', 'pro3@kennel.test', 'contact', P);
+  await sub('p4', 'pro4@kennel.test', 'unsubscribed', P);
+  check('counts are per list', await audienceCount(env, 'subscribers') === 1 && await audienceCount(env, 'all') === 2
+    && await audienceCount(env, 'subscribers', null, P) === 2 && await audienceCount(env, 'all', null, P) === 3);
+
+  const mailTo = async () => (await db.prepare('SELECT to_addr FROM dev_mailbox ORDER BY to_addr').all()).results.map((m) => m.to_addr);
+  const camp = (id, list = null) => run("INSERT INTO campaigns (id, subject, body, created_by, created_at, updated_at, list_id) VALUES (?, 'News', 'Hi {first name},', 'test', ?, ?, ?)", id, T, T, list);
+  const send = async (id, audience, list) => { await db.exec('DELETE FROM dev_mailbox'); const n = await startCampaign(env, id, audience, list); await runCampaigns(env); return n; };
+
+  await camp('l-pro', P);
+  let n = await send('l-pro', 'subscribers', P);
+  let to = await mailTo();
+  check('a send to the prospect list reaches its subscribers only', n === 2 && to.join() === 'pro1@kennel.test,pro2@kennel.test', to.join());
+  check('the campaign records its list', (await db.prepare("SELECT list_id, status FROM campaigns WHERE id = 'l-pro'").first()).list_id === P);
+  const proMail = (await db.prepare("SELECT body FROM dev_mailbox WHERE to_addr = 'pro1@kennel.test'").first()).body;
+  check('a prospect email carries the same unsubscribe link and mailing address', proMail.includes('https://portal.test/unsubscribe?t=tok-p1') && proMail.includes(ADDRESS));
+
+  await camp('l-fam');
+  n = await send('l-fam', 'subscribers', FAMILY_LIST);
+  to = await mailTo();
+  check('a send to the family list skips every prospect', n === 1 && to.join() === 'fam1@family.test', to.join());
+  check('a family send records no list, meaning the family list', (await db.prepare("SELECT list_id FROM campaigns WHERE id = 'l-fam'").first()).list_id === null);
+
+  await camp('l-fam-all');
+  await send('l-fam-all', 'all', FAMILY_LIST);
+  to = await mailTo();
+  check('all contacts on the family list leaves out the prospects', to.join() === 'fam1@family.test,fam2@family.test', to.join());
+  await camp('l-pro-all', P);
+  await send('l-pro-all', 'all', P);
+  to = await mailTo();
+  check('all contacts on the prospect list leaves out the family', to.join() === 'pro1@kennel.test,pro2@kennel.test,pro3@kennel.test', to.join());
+
+  await camp('l-pick');
+  for (const sid of ['f1', 'p1']) await run('INSERT INTO campaign_picks (campaign_id, subscriber_id, picked_at) VALUES (?, ?, ?)', 'l-pick', sid, T);
+  check('ticked people count only on the email\'s list', await audienceCount(env, 'selected', 'l-pick') === 1 && await audienceCount(env, 'selected', 'l-pick', P) === 1);
+  await send('l-pick', 'selected', FAMILY_LIST);
+  to = await mailTo();
+  check('a selected send to the family list skips a ticked prospect', to.join() === 'fam1@family.test', to.join());
+
+  // Someone moved to the family list after a prospect send starts is skipped, so that email stays on its list.
+  await camp('l-moved', P);
+  await db.exec('DELETE FROM dev_mailbox');
+  await startCampaign(env, 'l-moved', 'subscribers', P);
+  await run("UPDATE subscribers SET list_id = 'family' WHERE id = 'p2'");
+  await runCampaigns(env);
+  to = await mailTo();
+  check('someone moved after the send started is skipped', to.join() === 'pro1@kennel.test', to.join());
+  check('their send row is marked skipped', (await db.prepare("SELECT status FROM campaign_sends WHERE campaign_id = 'l-moved' AND subscriber_id = 'p2'").first()).status === 'skipped');
+  const p2 = await db.prepare("SELECT status, unsub_token FROM subscribers WHERE id = 'p2'").first();
+  check('a move changes nothing else about the person', p2.status === 'subscribed' && p2.unsub_token === 'tok-p2');
+
+  // An unsubscribe from a prospect email stops every list email to that address.
+  await unsubscribeToken(env, 'tok-p1');
+  check('the unsubscribe link from a prospect email unsubscribes the address', (await db.prepare("SELECT status FROM subscribers WHERE id = 'p1'").first()).status === 'unsubscribed');
+  await run("UPDATE subscribers SET list_id = 'family' WHERE id = 'p1'");
+  await camp('l-after');
+  await send('l-after', 'all', FAMILY_LIST);
+  to = await mailTo();
+  check('after unsubscribing, a later email to any list leaves the address out', !to.includes('pro1@kennel.test'), to.join());
+
+  // A sign-up from the site is for the family list, so someone who left a prospect list rejoins the family list.
+  await run("UPDATE subscribers SET list_id = ? WHERE id = 'p4'", P);
+  const back = await addSubscriber(env, { email: 'pro4@kennel.test', source: 'site' });
+  check('signing up again on the site rejoins the family list', back.result === 'resubscribed'
+    && (await db.prepare("SELECT list_id FROM subscribers WHERE id = 'p4'").first()).list_id === 'family');
+  check('a new sign-up goes to the family list', (await addSubscriber(env, { email: 'new@family.test', source: 'site' })).result === 'added'
+    && (await db.prepare("SELECT list_id FROM subscribers WHERE email = 'new@family.test'").first()).list_id === 'family');
+}
+
+// Part 4 (--http) proves the admin routes: making a list, importing a file into a chosen or new list, moving the
+// people ticked and a whole import, the list filter, a send to one list with its count, the refusals, and that staff
+// cannot reach any of it. Sends land in the local test mailbox, because the local admin runs with EMAIL_MODE=log.
+async function part4() {
+  const { Client } = await import('./e2e.mjs');
+  const PORTAL = process.env.PORTAL || 'http://localhost:8787';
+  const ADMIN = process.env.ADMIN || 'http://localhost:8788';
+  const WRANGLER = process.env.WRANGLER_JS || path.resolve(APP, '../../teapup-website-repo/admin/node_modules/wrangler/bin/wrangler.js');
+  const sql = (command) => {
+    const out = execFileSync(process.execPath, [WRANGLER, 'd1', 'execute', 'puppyconnection', '--local', '--persist-to', path.join(APP, '.state'),
+      '--config', path.join(APP, 'portal/wrangler.jsonc'), '--json', '--command', command], { cwd: APP, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+    return JSON.parse(out.slice(out.indexOf('[')))[0].results;
+  };
+  const admin = new Client(ADMIN);
+  const stamp = Date.now();
+  const me = (await admin.get('/api/whoami')).data;
+  const role = me.role;
+  sql(`INSERT INTO settings (key, value) VALUES ('mailing_address', '${ADDRESS}') ON CONFLICT (key) DO NOTHING`);
+  sql(`UPDATE people SET role = 'owner' WHERE email = '${me.email}'`);
+  try {
+    const fam0 = (await admin.get('/api/campaigns')).data.audiences.subscribers;
+    // An address already on the family list, to show an import leaves it there.
+    const kept = `kept-${stamp}@family.test`;
+    check('an owner adds one person to the family list', (await admin.post('/api/subscribers', { email: kept, name: 'Kept Here' })).status === 201);
+    const keptRow = sql(`SELECT id, list_id, unsub_token FROM subscribers WHERE email = '${kept}'`)[0];
+    check('Add one person uses the family list', keptRow.list_id === 'family');
+
+    // Import into a new list, in two parts as the screen sends a large file.
+    const name = `Prospects ${stamp}`;
+    const rows = [['Email', 'First name', 'Last name'], [`a-${stamp}@kennel.test`, 'Avery', 'Kennel'], [`b-${stamp}@kennel.test`, 'Blake', '']];
+    let r = await admin.post('/api/subscribers/import', { cells: rows, part: 0, new_list: name });
+    check('an import into a new list makes the list', r.status === 200 && r.data.list && r.data.list.name === name && r.data.added.subscribed === 2, JSON.stringify(r.data));
+    const L = r.data.list.id, batch = r.data.batch;
+    r = await admin.post('/api/subscribers/import', { cells: [rows[0], [`c-${stamp}@kennel.test`, 'Casey', ''], [kept, 'Kept', '']], part: 1, batch, list_id: L });
+    check('the next part goes to the same list, and an address already here stays on its own list', r.status === 200 && r.data.added.subscribed === 1 && r.data.other_list === 1 && r.data.list.id === L, JSON.stringify(r.data));
+    check('the imported people are on the new list', sql(`SELECT COUNT(*) AS n FROM subscribers WHERE list_id = '${L}' AND import_batch = '${batch}'`)[0].n === 3);
+    check('the family address was not moved by the import', sql(`SELECT list_id FROM subscribers WHERE email = '${kept}'`)[0].list_id === 'family');
+    check('the default import goes to the family list', (await admin.post('/api/subscribers/import', { csv: `email\nd-${stamp}@family.test\n` })).data.list.id === 'family'
+      && sql(`SELECT list_id FROM subscribers WHERE email = 'd-${stamp}@family.test'`)[0].list_id === 'family');
+    check('an import into an unknown list is refused', (await admin.post('/api/subscribers/import', { csv: 'email\nx@y.test\n', list_id: 'nope' })).status === 400);
+    check('the family count did not take the new list\'s people', (await admin.get('/api/campaigns')).data.audiences.subscribers === fam0 + 2);
+
+    // The list filter.
+    let page = (await admin.get(`/api/subscribers?list=${L}`)).data;
+    check('the list filter shows that list alone', page.list === L && page.rows.length === 3 && page.rows.every((x) => x.list_id === L), JSON.stringify(page.rows.map((x) => x.list_id)));
+    check('the screen lists the lists and the imports', page.lists.some((x) => x.id === 'family') && page.lists.some((x) => x.id === L) && page.batches.some((b) => b.batch === batch && b.n === 3));
+    check('All lists shows every list', (await admin.get('/api/subscribers?list=all&show=all')).data.rows.some((x) => x.list_id === 'family'));
+
+    // Move the people ticked, to an existing list and to a new one.
+    r = await admin.post('/api/subscribers/move', { ids: [keptRow.id], list_id: L });
+    check('moving the people ticked moves them', r.status === 200 && r.data.moved === 1 && sql(`SELECT list_id FROM subscribers WHERE id = '${keptRow.id}'`)[0].list_id === L, JSON.stringify(r.data));
+    const keptAfter = sql(`SELECT status, unsub_token, name FROM subscribers WHERE id = '${keptRow.id}'`)[0];
+    check('a move keeps the person\'s state, name and unsubscribe link', keptAfter.status === 'subscribed' && keptAfter.unsub_token === keptRow.unsub_token && keptAfter.name === 'Kept Here');
+    check('the move has its audit row', sql(`SELECT 1 FROM audit_log WHERE action = 'subscriber.move' AND entity_id = '${L}'`).length >= 1);
+    const other = `Second ${stamp}`;
+    r = await admin.post('/api/subscribers/move', { batch, new_list: other });
+    check('a whole import moves to a new list named on the spot', r.status === 200 && r.data.moved === 3 && r.data.list.created && r.data.list.name === other, JSON.stringify(r.data));
+    const L2 = r.data.list.id;
+    r = await admin.post('/api/subscribers/move', { batch, list_id: L });
+    check('and moves back', r.data.moved === 3 && sql(`SELECT COUNT(*) AS n FROM subscribers WHERE import_batch = '${batch}' AND list_id = '${L}'`)[0].n === 3);
+    check('a move with nobody chosen is refused', (await admin.post('/api/subscribers/move', { list_id: L })).status === 400);
+    check('a move with no list chosen is refused', (await admin.post('/api/subscribers/move', { batch })).status === 400);
+    check('a new list needs a name that is not taken', (await admin.post('/api/mailing-lists', { name: other.toUpperCase() })).status === 400);
+    check('a list can be made with nobody on it', (await admin.post('/api/mailing-lists', { name: `Empty ${stamp}` })).status === 201);
+
+    // A send to the new list. L holds the three imported people and the kept address.
+    r = await admin.post('/api/campaigns', { subject: `Prospects ${stamp}`, body: 'Hi {first name},\n\nList your puppies with us.', list_id: L });
+    check('a draft is made for a chosen list', r.status === 201 && sql(`SELECT list_id FROM campaigns WHERE id = '${r.data.id}'`)[0].list_id === L);
+    const cid = r.data.id;
+    let draft = (await admin.get('/api/campaigns')).data.campaigns.find((x) => x.id === cid);
+    check('the draft carries its list and that list\'s counts', draft.list_id === L && draft.audiences.subscribers === 4, JSON.stringify(draft.audiences));
+    check('a send with the family count is refused', (await admin.post(`/api/campaigns/${cid}/send`, { audience: 'subscribers', confirm_count: fam0 + 2, list_id: L })).status === 400);
+    check('a send naming another list is refused', (await admin.post(`/api/campaigns/${cid}/send`, { audience: 'subscribers', confirm_count: 4, list_id: 'family' })).status === 400);
+    r = await admin.put(`/api/campaigns/${cid}/list`, { list_id: L2 });
+    check('a draft moves to another list', r.status === 200 && (await admin.get('/api/campaigns')).data.campaigns.find((x) => x.id === cid).audiences.subscribers === 0);
+    await admin.put(`/api/campaigns/${cid}/list`, { list_id: L });
+    check('a draft cannot name an unknown list', (await admin.put(`/api/campaigns/${cid}/list`, { list_id: 'nope' })).status === 400);
+    r = await admin.post(`/api/campaigns/${cid}/send`, { audience: 'subscribers', confirm_count: 4, list_id: L });
+    check('the send to the list starts with its count', r.status === 200 && r.data.total === 4, JSON.stringify(r.data));
+    let st = null;
+    for (let i = 0; i < 20; i += 1) { st = sql(`SELECT status FROM campaigns WHERE id = '${cid}'`)[0].status; if (st === 'sent') break; await sleep(500); }
+    const sentTo = sql(`SELECT s.list_id, cs.status FROM campaign_sends cs JOIN subscribers s ON s.id = cs.subscriber_id WHERE cs.campaign_id = '${cid}'`);
+    check('every send row is on that list and was sent', st === 'sent' && sentTo.length === 4 && sentTo.every((x) => x.list_id === L && x.status === 'sent'), JSON.stringify(sentTo));
+    const hist = (await admin.get('/api/campaigns')).data.campaigns.find((x) => x.id === cid);
+    check('the history names the list', hist.list_id === L && hist.list_name === name);
+
+    // A selected send to the family list skips a ticked person on another list.
+    const fid = (await admin.post('/api/campaigns', { subject: `Family ${stamp}`, body: 'Hello.' })).data.id;
+    const famOne = sql(`SELECT id FROM subscribers WHERE email = 'd-${stamp}@family.test'`)[0].id;
+    r = await admin.put(`/api/campaigns/${fid}/picks`, { add: [famOne, keptRow.id] });
+    check('ticked people on another list are not counted', r.status === 200 && r.data.selected === 1, JSON.stringify(r.data));
+    r = await admin.post(`/api/campaigns/${fid}/send`, { audience: 'selected', confirm_count: 1 });
+    check('the selected family send reaches only the family person', r.status === 200 && r.data.total === 1
+      && sql(`SELECT subscriber_id FROM campaign_sends WHERE campaign_id = '${fid}'`).map((x) => x.subscriber_id).join() === famOne);
+
+    // The unsubscribe link in a prospect email.
+    const tok = sql(`SELECT unsub_token FROM subscribers WHERE email = 'a-${stamp}@kennel.test'`)[0].unsub_token;
+    const un = await fetch(`${PORTAL}/unsubscribe`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `t=${tok}` });
+    check('the unsubscribe link works for a prospect', un.status === 200 && sql(`SELECT status FROM subscribers WHERE email = 'a-${stamp}@kennel.test'`)[0].status === 'unsubscribed');
+    draft = (await admin.get('/api/campaigns')).data;
+    check('the unsubscribed prospect leaves the list\'s count', draft.by_list[L].subscribers === 3, JSON.stringify(draft.by_list[L]));
+
+    // Staff reach none of it.
+    sql(`UPDATE people SET role = 'staff' WHERE email = '${me.email}'`);
+    check('staff cannot move people', (await admin.post('/api/subscribers/move', { batch, list_id: 'family' })).status === 403);
+    check('staff cannot make a list', (await admin.post('/api/mailing-lists', { name: `Staff ${stamp}` })).status === 403);
+    check('staff cannot import', (await admin.post('/api/subscribers/import', { csv: 'email\nz@z.test\n' })).status === 403);
+    check('staff cannot change a draft\'s list', (await admin.put(`/api/campaigns/${cid}/list`, { list_id: 'family' })).status === 403);
+  } finally {
+    sql(`UPDATE people SET role = '${role}' WHERE email = '${me.email}'`);
+  }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 await part1();
-if (process.argv.includes('--http')) await part2();
+await part3();
+if (process.argv.includes('--http')) { await part2(); await part4(); }
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

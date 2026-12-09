@@ -35,7 +35,7 @@ import { reportTarget, reportForm, saveReport } from '../lib/reports.js';
 import { photoCheckMode, checkPhoto, reasonText } from '../lib/photocheck.js';
 import { photoPassedStmts, scheduleFor, inactivitySettings } from '../lib/inactivity.js';
 import {
-  streamMode, createUpload, refreshVideo, removeVideo, videoUrls, simUpload, simServe, MAX_UPLOAD_BYTES,
+  streamMode, createUpload, refreshVideo, hostOf, removeVideo, videoUrls, simUpload, simServe, MAX_UPLOAD_BYTES,
 } from '../lib/stream.js';
 import { googleEnabled, startUrl, exchangeCode, verifyWithGoogle, randomString } from '../lib/google.js';
 import {
@@ -1797,7 +1797,7 @@ async function startVideo(request, env, ctx, puppyId) {
   await env.DB.batch([
     env.DB.prepare('INSERT INTO puppy_videos (id, breeder_id, puppy_id, stream_uid, status, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .bind(id, breeder.id, puppyId, up.uid, 'uploading', have.last + 1, now()),
-    auditStmt(env, ...who(breeder), 'video.add', 'puppy', puppyId, null, { video: id }),
+    auditStmt(env, ...who(breeder), 'video.add', 'puppy', puppyId, null, { video: id, host: hostOf(up.uploadURL) }),
   ]);
   return json({ id, upload_url: up.uploadURL, max_bytes: MAX_UPLOAD_BYTES, max_seconds: s.videoMaxSeconds }, 201);
 }
@@ -3194,6 +3194,8 @@ const ROUTES = [
   ['POST', /^\/api\/videos\/([\w-]+)\/check$/, checkVideo],
   ['DELETE', /^\/api\/videos\/([\w-]+)$/, deleteVideo],
   ['POST', /^\/dev\/stream\/upload\/(\w+)$/, (r, e, c, uid) => simUpload(r, e, uid)],
+  // A page on another address, such as the admin, checks first because it reports upload progress, as Stream answers too.
+  ['OPTIONS', /^\/dev\/stream\/upload\/(\w+)$/, (r, e) => (streamMode(e) === 'sim' ? new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'Content-Type' } }) : new Response(null, { status: 404 }))],
   ['GET', /^\/dev\/stream\/(\w+)\/(iframe|video)$/, (r, e, c, uid, what) => simServe(e, uid, what)],
   ['POST', /^\/api\/photos\/([\w-]+)\/card$/, uploadCard],
   ['PUT', /^\/api\/photos\/([\w-]+)\/focus$/, setPhotoFocus],

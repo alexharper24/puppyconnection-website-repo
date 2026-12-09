@@ -92,6 +92,11 @@ export function videoUrls(env, uid, portalOrigin) {
 }
 
 /** The origins the portal, admin and site must allow to frame the player and send the upload. */
+/** The host a one-time upload address points at, kept in the audit record so a failed upload can be traced. */
+export function hostOf(url) {
+  try { return new URL(url).host; } catch { return ''; }
+}
+
 export function streamOrigins(env) {
   if (streamMode(env) !== 'stream' || !env.STREAM_CUSTOMER_CODE) return { frame: '', connect: '', img: '' };
   const c = `https://customer-${env.STREAM_CUSTOMER_CODE}.cloudflarestream.com`;

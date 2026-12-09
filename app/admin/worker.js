@@ -12,7 +12,7 @@ import {
   litterFields, puppyFields, litterInput, puppyInput, currentTerms, contactChanges, puppySet, puppyValues, loadReference,
 } from '../lib/store.js';
 import { sendMail } from '../lib/mail.js';
-import { videoUrls, removeVideo } from '../lib/stream.js';
+import { videoUrls, removeVideo, streamMode, createUpload, refreshVideo, hostOf, MAX_UPLOAD_BYTES } from '../lib/stream.js';
 import { listReports, closeReport } from '../lib/reports.js';
 import { pageKind, SOURCES } from '../lib/stats.js';
 import { reasonText, photoCheckMode, checkPhoto } from '../lib/photocheck.js';
@@ -1952,6 +1952,45 @@ async function closeListingReport(req, env, ctx, id, who, outcome) {
   return json({ ok: true });
 }
 
+/* Alex, 2026-12-08. Staff add and remove a puppy's videos from the admin, as they do its photos. The
+   upload is the portal's own: Stream gives a one-time address and the browser sends the file there. */
+async function adminPuppyVideos(req, env, ctx, id) {
+  const s = await settings(env);
+  const { results } = await env.DB.prepare('SELECT id, stream_uid, status FROM puppy_videos WHERE puppy_id = ? ORDER BY position, created_at').bind(id).all();
+  return json({
+    on: !!streamMode(env), max: s.maxVideos, max_seconds: s.videoMaxSeconds, max_bytes: MAX_UPLOAD_BYTES,
+    videos: results.map((v) => ({ id: v.id, status: v.status, ...(v.status === 'ready' ? videoUrls(env, v.stream_uid, env.PORTAL_ORIGIN || '') : {}) })),
+  });
+}
+
+async function adminStartVideo(req, env, ctx, puppyId, who) {
+  requireSameOrigin(req);
+  if (!streamMode(env)) throw bad('Video uploads are not switched on yet.');
+  const p = await env.DB.prepare('SELECT * FROM puppies WHERE id = ?').bind(puppyId).first();
+  if (!p) throw notFound();
+  if (p.publication_state === 'archived') throw bad('The breeder removed that puppy.');
+  const s = await settings(env);
+  const have = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(MAX(position), -1) AS last FROM puppy_videos WHERE puppy_id = ? AND status != 'error'").bind(puppyId).first();
+  if (have.n >= s.maxVideos) throw bad(s.maxVideos ? `A puppy can have up to ${s.maxVideos} ${s.maxVideos === 1 ? 'video' : 'videos'}.` : 'Videos are not open for listings.');
+  // The sim provider takes the file at the portal, so a local test sends it there.
+  const up = await createUpload(env, { maxSeconds: s.videoMaxSeconds, breederId: p.breeder_id, puppyId, portalOrigin: env.PORTAL_ORIGIN || new URL(req.url).origin });
+  const id = ulid();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO puppy_videos (id, breeder_id, puppy_id, stream_uid, status, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, p.breeder_id, puppyId, up.uid, 'uploading', have.last + 1, now()),
+    auditStmt(env, 'operator', who.email, 'video.add', 'puppy', puppyId, null, { video: id, breeder_id: p.breeder_id, host: hostOf(up.uploadURL) }),
+  ]);
+  return json({ id, upload_url: up.uploadURL, max_bytes: MAX_UPLOAD_BYTES, max_seconds: s.videoMaxSeconds }, 201);
+}
+
+/** Called once the file is sent, and again while Stream is still working on it. */
+async function adminCheckVideo(req, env, ctx, id) {
+  requireSameOrigin(req);
+  const row = await env.DB.prepare('SELECT * FROM puppy_videos WHERE id = ?').bind(id).first();
+  if (!row) throw notFound();
+  return json({ status: await refreshVideo(env, row) });
+}
+
 async function adminDeleteVideo(req, env, ctx, id, who) {
   requireSameOrigin(req);
   const v = await env.DB.prepare('SELECT * FROM puppy_videos WHERE id = ?').bind(id).first();
@@ -2038,6 +2077,10 @@ const STAFF_ALLOWED = [
   ['POST', /^\/api\/parents\/[\w-]+\/photo(\/card)?$/],
   ['PUT', /^\/api\/parents\/[\w-]+\/photo\/focus$/],
   ['DELETE', /^\/api\/videos\/[\w-]+$/],
+  // Alex, 2026-12-08. Staff add a puppy's videos, as they add its photos.
+  ['GET', /^\/api\/puppies\/[\w-]+\/videos$/],
+  ['POST', /^\/api\/puppies\/[\w-]+\/videos$/],
+  ['POST', /^\/api\/videos\/[\w-]+\/check$/],
   // Workplan A5. Staff read and close reports. Suspending the breeder stays with the owners.
   ['GET', /^\/api\/listing-reports$/],
   ['GET', /^\/api\/photo-review$/],
@@ -2065,8 +2108,11 @@ function pageHeaders(env) {
     try { origin = new URL(u || '').origin; } catch { /* not set */ }
     if (/^https?:\/\/[\w.:-]+$/.test(origin) && !extra.includes(origin)) extra.push(origin);
   }
-  if (!extra.length) return SECURITY_HEADERS;
-  return { ...SECURITY_HEADERS, 'content-security-policy': SECURITY_HEADERS['content-security-policy'].replace("img-src 'self'", `img-src 'self' ${extra.join(' ')}`) };
+  // Alex, 2026-12-08. A video staff add goes from the browser straight to Stream's upload host, or
+  // to the portal's stand-in when testing locally.
+  const csp = SECURITY_HEADERS['content-security-policy'].replace("img-src 'self'", `img-src 'self' ${extra.join(' ')}`.trimEnd())
+    .replace("default-src 'self';", `default-src 'self'; connect-src 'self' https://upload.videodelivery.net https://upload.cloudflarestream.com https://*.cloudflarestream.com${env.PORTAL_ORIGIN && extra.length ? ' ' + extra[0] : ''};`);
+  return { ...SECURITY_HEADERS, 'content-security-policy': csp };
 }
 const staffMay = (method, pathname) => STAFF_ALLOWED.some(([m, rx]) => m === method && rx.test(pathname));
 
@@ -2091,6 +2137,9 @@ const ROUTES = [
   ['GET', /^\/api\/listing-reports$/, listingReports],
   ['POST', /^\/api\/listing-reports\/([\w-]+)\/(handled|dismissed)$/, closeListingReport],
   ['DELETE', /^\/api\/videos\/([\w-]+)$/, adminDeleteVideo],
+  ['GET', /^\/api\/puppies\/([\w-]+)\/videos$/, adminPuppyVideos],
+  ['POST', /^\/api\/puppies\/([\w-]+)\/videos$/, adminStartVideo],
+  ['POST', /^\/api\/videos\/([\w-]+)\/check$/, adminCheckVideo],
   ['GET', /^\/api\/campaigns$/, listCampaigns],
   ['POST', /^\/api\/campaigns$/, createCampaign],
   ['PUT', /^\/api\/campaigns\/([\w-]+)$/, updateCampaign],

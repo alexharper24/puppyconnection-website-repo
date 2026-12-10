@@ -2375,7 +2375,7 @@
           mcell(mrow({ name: subj, side: '<span class="pill">' + esc(CAMPAIGN_STATUS[x.status]) + '</span>',
             sub: esc(when(x) + ', ' + to + (draft ? '' : ', ' + x.sent_count + ' sent' + (x.status === 'sending' ? ' of ' + x.total : '') + (x.failed_count ? ', ' + x.failed_count + ' failed' : '') + resultLine(x))), acts: '' }));
       }).join('') + '</tbody></table></div>' +
-      (shown ? '<p class="hint" id="mail-results-hint">Opened runs high, because Apple Mail opens every email to load its pictures. Clicked and Unsubscribed are exact. ' +
+      (shown ? '<p class="hint" id="mail-results-hint">Opens are not counted, because tracking them can push account and payment emails into spam. ' +
         'Anyone whose address bounces or who reports an email as spam is taken off the list for you.</p>' : '');
   }
   function wireMail(o) {

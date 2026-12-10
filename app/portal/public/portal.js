@@ -282,7 +282,7 @@
     if (window.PCWalkthrough) return Promise.resolve();
     return new Promise(function (ok, fail) {
       var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/walkthrough.css?v=2'; document.head.appendChild(l);
-      var sc = document.createElement('script'); sc.src = '/walkthrough.js?v=4'; sc.onload = ok; sc.onerror = fail; document.head.appendChild(sc);
+      var sc = document.createElement('script'); sc.src = '/walkthrough.js?v=5'; sc.onload = ok; sc.onerror = fail; document.head.appendChild(sc);
     });
   }
   function openTour(first) {
@@ -326,10 +326,10 @@
       if (location.hash === target) render(); else location.hash = target;
       return;
     }
-    var b = e.target.closest && e.target.closest('[data-relist]');
+    var b = e.target.closest && e.target.closest('[data-relist], [data-checkout]');
     if (!b) return;
     b.disabled = true;
-    api('POST', '/api/checkouts', { puppy_ids: [b.dataset.relist] }).then(function (r) { location.href = r.url; })
+    api('POST', '/api/checkouts', { puppy_ids: b.dataset.checkout ? b.dataset.checkout.split(',') : [b.dataset.relist] }).then(function (r) { location.href = r.url; })
       .catch(function (err) { b.disabled = false; toast(err.message); });
   });
 
@@ -1160,7 +1160,7 @@
     else if (x.inactive_stage === 'removed') chips.push('<span class="pill pill-warn">Removed, can relist</span>');
     else if (x.publication_state === 'expired') chips.push('<span class="pill pill-warn">Listing ended</span>');
     else if (x.publication_state === 'published') chips.push('<span class="pill pill-warn">Paid, not showing</span>');
-    else if (!x.pay_block) chips.push('<span class="pill pill-gold">Draft, ready to pay for</span>');
+    else if (!x.pay_block) chips.push('<span class="pill pill-gold">Not listed yet</span>');
     else chips.push('<span class="pill">Draft</span>');
     if (x.operator_hold) chips.push('<span class="pill pill-alert">' + (x.hold_kind === 'photos' ? 'Offline until new photos' : 'Paused by Puppy Connection') + '</span>');
     if (x.held_by) chips.push('<span class="pill pill-gold">In checkout</span>');
@@ -1228,6 +1228,14 @@
     var s = standing(x);
     // The Listed pill already says it all for a plain listing, so the line is left out.
     if (s.plain) return '';
+    // Amber, 2026-12-09. A draft that is ready is not on the site, so the card says so and pays from here.
+    if (s.pay) {
+      var fee = money((state.listings || {}).fee_cents);
+      var canPay = state.me && state.me.status === 'approved';
+      return '<div class="standing-pay"><p><b>Not on the site yet.</b> Families cannot see ' + esc(x.name) + ' until it is listed.</p>' +
+        (canPay ? '<button type="button" class="btn btn-sm btn-gold" data-checkout="' + esc(x.id) + '">Pay ' + esc(fee) + ' to list</button>'
+          : '<a class="btn btn-sm btn-gold" href="#/pay?p=' + esc(x.id) + '">Pay to list</a>') + '</div>';
+    }
     return '<div class="standing' + (s.tone ? ' standing-' + s.tone : '') + '">' + esc(s.text) +
       (s.pay ? ' <a href="#/pay">Pay to list</a>' : s.renew ? ' <a href="#/pay">Renew</a>' : '') +
       (s.photos ? ' <button type="button" class="btn btn-sm btn-gold" data-photos="' + esc(x.id) + '">Add a photo</button>' : '') +
@@ -1259,6 +1267,12 @@
           // Workplan A19. The saved mom and dad, by name.
           (l.mom_id || l.dad_id ? '. ' + [l.mom_id ? 'Mom ' + esc(parentName(l.mom_id)) : '', l.dad_id ? 'Dad ' + esc(parentName(l.dad_id)) : ''].filter(Boolean).join(', ') : '') + '</div></div>' +
           (canEdit ? '<div class="btn-row" style="margin:0"><button class="btn btn-sm btn-danger" data-remove-litter="' + esc(l.id) + '">Remove litter</button><button class="btn btn-sm" data-edit-litter="' + esc(l.id) + '">Edit litter</button><button class="btn btn-sm" data-add-many="' + esc(l.id) + '">Add several</button><button class="btn btn-sm btn-primary" data-add-puppy="' + esc(l.id) + '">Add a puppy</button></div>' : '') + '</div>' +
+          (function () {
+            var due = pups.filter(function (x) { return standing(x).pay; });
+            if (due.length < 2 || me.status !== 'approved') return '';
+            return '<div class="litter-pay"><p><b>' + due.length + ' puppies in this litter are not on the site yet.</b> List them together in one payment.</p>' +
+              '<button type="button" class="btn btn-gold" data-checkout="' + esc(due.map(function (x) { return x.id; }).join(',')) + '">Pay ' + esc(money(due.length * L.fee_cents)) + ' to list ' + (due.length === 2 ? 'both' : 'all ' + due.length) + '</button></div>';
+          })() +
           (pups.length ? '<div class="puppy-grid">' + pups.map(function (x) {
             var img = x.photos[0] ? '<img class="thumb" src="' + esc(cardUrl(x.photos[0].url)) + '" alt="">' : '<div class="thumb-empty">No photo</div>';
             var live = x.availability === 'placed' ? ['available', 'Mark available'] : ['placed', 'Mark placed'];

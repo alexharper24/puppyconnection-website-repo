@@ -2346,17 +2346,37 @@
   function mailHistory(rows, openId) {
     if (!rows.length) return '';
     function when(x) { return day(x.sent_at || x.send_started_at || x.updated_at); }
-    return '<div class="table-wrap"><table class="list" id="mail-history"><thead><tr><th>Subject</th><th>To</th><th>Status</th><th class="num">Sent</th><th class="num">Failed</th><th>When</th></tr></thead><tbody>' +
+    // Alex, 2026-12-10. What happened after sending, from Resend's notices and the unsubscribe links (migrations/0111).
+    // An email sent before results were kept shows none.
+    var RESULTS = [['delivered', 'Delivered'], ['opened', 'Opened'], ['clicked', 'Clicked'], ['unsubscribed', 'Unsubscribed'], ['bounced', 'Bounced'], ['complained', 'Spam reports']];
+    function sentCell(x) { return x.sent_count + (x.failed_count ? ' <span class="muted small">' + x.failed_count + ' failed</span>' : ''); }
+    // Only the figures above zero, so the table fits beside the subject. Nothing back yet means Resend has reported nothing.
+    function resultBits(x) {
+      return RESULTS.filter(function (r) { return x[r[0]]; }).map(function (r) { return x[r[0]] + ' ' + (x[r[0]] === 1 && r[0] === 'complained' ? 'spam report' : r[1].toLowerCase()); });
+    }
+    function resultCell(x, draft) {
+      if (draft || !x.has_results) return '<td></td>';
+      var bits = resultBits(x);
+      return '<td class="small">' + (bits.length ? esc(bits.join(', ')) : '<span class="muted">Nothing back yet</span>') + '</td>';
+    }
+    function resultLine(x) {
+      var bits = x.has_results ? resultBits(x) : [];
+      return bits.length ? ', ' + bits.join(', ') : '';
+    }
+    var shown = rows.some(function (x) { return x.has_results; });
+    return '<div class="table-wrap"><table class="list" id="mail-history"><thead><tr><th>Subject</th><th>To</th><th>Status</th><th class="num">Sent</th><th>Results</th><th>When</th></tr></thead><tbody>' +
       rows.map(function (x) {
         var draft = x.status === 'draft';
         var subj = !draft ? esc(x.subject) : x.id === openId ? esc(x.subject) + ' <span class="pill">Open</span>' : '<a href="' + esc(mailHere(['draft=' + encodeURIComponent(x.id)])) + '">' + esc(x.subject) + '</a>';
         // A list draft's audience is chosen when it is sent, and a breeder draft's when it is written.
         var to = draft && mailKind(x.audience) === 'list' ? (x.list_name || 'The list') : audienceName(x);
         return '<tr><td>' + subj + '</td><td>' + esc(to) + '</td><td>' + esc(CAMPAIGN_STATUS[x.status]) + (x.status === 'sending' ? ' <span class="muted small">' + x.sent_count + ' of ' + x.total + '</span>' : '') + '</td>' +
-          '<td class="num">' + (draft ? '' : x.sent_count) + '</td><td class="num">' + (draft ? '' : x.failed_count) + '</td><td class="when">' + esc(when(x)) + '</td>' +
+          '<td class="num">' + (draft ? '' : sentCell(x)) + '</td>' + resultCell(x, draft) + '<td class="when">' + esc(when(x)) + '</td>' +
           mcell(mrow({ name: subj, side: '<span class="pill">' + esc(CAMPAIGN_STATUS[x.status]) + '</span>',
-            sub: esc(when(x) + ', ' + to + (draft ? '' : ', ' + x.sent_count + ' sent' + (x.status === 'sending' ? ' of ' + x.total : '') + (x.failed_count ? ', ' + x.failed_count + ' failed' : ''))), acts: '' }));
-      }).join('') + '</tbody></table></div>';
+            sub: esc(when(x) + ', ' + to + (draft ? '' : ', ' + x.sent_count + ' sent' + (x.status === 'sending' ? ' of ' + x.total : '') + (x.failed_count ? ', ' + x.failed_count + ' failed' : '') + resultLine(x))), acts: '' }));
+      }).join('') + '</tbody></table></div>' +
+      (shown ? '<p class="hint" id="mail-results-hint">Opened runs high, because Apple Mail opens every email to load its pictures. Clicked and Unsubscribed are exact. ' +
+        'Anyone whose address bounces or who reports an email as spam is taken off the list for you.</p>' : '');
   }
   function wireMail(o) {
     var m = o.m, to = m.to, b = o.b, k = to === 'breeder' ? b.kennel : null, c = o.c, bk = to !== 'list', f = $('#camp-form'), id = f.dataset.id || '';

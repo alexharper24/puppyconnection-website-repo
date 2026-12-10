@@ -1088,6 +1088,29 @@ CREATE TABLE IF NOT EXISTS breeder_campaign_sends (
 CREATE INDEX IF NOT EXISTS breeder_campaign_sends_pending ON breeder_campaign_sends(campaign_id, status);
 CREATE INDEX IF NOT EXISTS breeder_campaign_sends_breeder ON breeder_campaign_sends(breeder_id);
 
+-- migrations/0111. What happened to each list and breeder email after it was sent (Alex, 2026-12-10, lib/email-results.js).
+CREATE TABLE IF NOT EXISTS campaign_results (
+  campaign_id  TEXT PRIMARY KEY REFERENCES campaigns(id),
+  delivered    INTEGER NOT NULL DEFAULT 0,
+  bounced      INTEGER NOT NULL DEFAULT 0,
+  complained   INTEGER NOT NULL DEFAULT 0,
+  opened       INTEGER NOT NULL DEFAULT 0,
+  clicked      INTEGER NOT NULL DEFAULT 0,
+  unsubscribed INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS campaign_events (
+  campaign_id TEXT NOT NULL,
+  provider_id TEXT NOT NULL,
+  kind        TEXT NOT NULL CHECK (kind IN ('delivered','bounced','complained','opened','clicked','unsubscribed')),
+  at          TEXT NOT NULL,
+  PRIMARY KEY (provider_id, kind)
+);
+CREATE INDEX IF NOT EXISTS campaign_events_campaign ON campaign_events(campaign_id);
+
+CREATE INDEX IF NOT EXISTS campaign_sends_provider ON campaign_sends(provider_id);
+CREATE INDEX IF NOT EXISTS breeder_campaign_sends_provider ON breeder_campaign_sends(provider_id);
+
 -- migrations/0092. The people ticked on a draft for a send to selected people (Alex, 2026-11-05).
 CREATE TABLE IF NOT EXISTS campaign_picks (
   campaign_id   TEXT NOT NULL REFERENCES campaigns(id),

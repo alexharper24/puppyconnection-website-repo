@@ -10,6 +10,7 @@ import {
 } from '../lib/util.js';
 import { privacyPage, termsPage } from './legal.js';
 import { addSubscriber, unsubscribeToken } from '../lib/subscribers.js';
+import { verifyResendSignature, recordResendEvent, recordUnsubscribe, recordBreederStop } from '../lib/email-results.js';
 import {
   owned, loadBreeder, requireApproved, requireDrafting, settings, auditStmt, dirtyStmt, checkVersion,
   littersWithPuppies, photoUrl, profileFields, profileStmt, profileBefore, noticeContactChange,
@@ -2804,20 +2805,22 @@ async function reportSubmit(request, env, ctx) {
 
 /** GET changes nothing, because mail scanners open links first. The button posts. */
 function unsubscribePage(request) {
-  const t = new URL(request.url).searchParams.get('t') || '';
+  const q = new URL(request.url).searchParams, t = q.get('t') || '', c = q.get('c') || '';
   return html(page('Unsubscribe', `<h1>Unsubscribe from Puppy Connection emails</h1>
 <p>Press the button and we will stop sending you our emails.</p>
-<form method="post" action="/unsubscribe"><input type="hidden" name="t" value="${esc(t)}">
+<form method="post" action="/unsubscribe"><input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="c" value="${esc(c)}">
 <button class="btn btn-primary" type="submit">Unsubscribe</button></form>`));
 }
 
 /** The button, and the one-click POST mail providers send for List-Unsubscribe-Post (RFC 8058). */
 async function unsubscribe(request, env) {
   const url = new URL(request.url);
-  let t = url.searchParams.get('t') || '';
-  if (!t) { const form = await request.formData().catch(() => null); t = String(form?.get('t') || ''); }
+  let t = url.searchParams.get('t') || '', c = url.searchParams.get('c') || '';
+  if (!t) { const form = await request.formData().catch(() => null); t = String(form?.get('t') || ''); c = String(form?.get('c') || ''); }
   const row = await unsubscribeToken(env, t);
   if (!row) return html(page('Link not recognized', '<h1>That link was not recognized</h1><p>If you still get our emails, reply to one and we will take you off the list.</p>'), 400);
+  // The email the link came in counts the unsubscribe, once, and only if this person was still on the list.
+  if (row.status !== 'unsubscribed') await recordUnsubscribe(env, c, row.id);
   return html(page('Unsubscribed', `<h1>You are unsubscribed</h1><p>${esc(row.email)} will not get Puppy Connection emails any more. If that was a mistake, you can sign up again from the bottom of any page on the site.</p>`));
 }
 
@@ -2829,13 +2832,13 @@ const BREEDER_STILL_LINE = 'Emails about your account, payments and listings sti
 
 /** GET changes nothing, because mail scanners open links first. The button posts. */
 async function breederStopPage(request, env) {
-  const t = new URL(request.url).searchParams.get('t') || '';
+  const q = new URL(request.url).searchParams, t = q.get('t') || '', c = q.get('c') || '';
   const row = await env.DB.prepare('SELECT email, announcements_off_at FROM breeder_mail_prefs WHERE token = ?').bind(t).first();
   if (!row) return html(page('Link not recognized', '<h1>That link was not recognized</h1><p>If you still get our announcement emails, reply to one and we will stop them.</p>'), 400);
   if (row.announcements_off_at) return breederStopDone(row.email, t, true);
   return html(page('Stop announcement emails', `<h1>Stop announcement emails</h1>
 <p>Press the button and we will stop sending announcement emails to ${esc(row.email)}. ${esc(BREEDER_STILL_LINE)}</p>
-<form method="post" action="/breeder-emails/stop"><input type="hidden" name="t" value="${esc(t)}">
+<form method="post" action="/breeder-emails/stop"><input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="c" value="${esc(c)}">
 <button class="btn btn-primary" type="submit">Stop announcement emails</button></form>`));
 }
 
@@ -2850,9 +2853,10 @@ function breederStopDone(email, t, off) {
 /** The button, the Turn them back on button, and the one-click POST mail providers send for List-Unsubscribe-Post (RFC 8058). */
 async function breederStop(request, env) {
   const url = new URL(request.url);
-  let t = url.searchParams.get('t') || '', on = false;
+  let t = url.searchParams.get('t') || '', c = url.searchParams.get('c') || '', on = false;
   const form = await request.formData().catch(() => null);
   if (!t) t = String(form?.get('t') || '');
+  if (!c) c = String(form?.get('c') || '');
   if (form && String(form.get('on') || '') === '1') on = true;
   const row = await env.DB.prepare('SELECT email, announcements_off_at FROM breeder_mail_prefs WHERE token = ?').bind(t).first();
   if (!row) return html(page('Link not recognized', '<h1>That link was not recognized</h1><p>If you still get our announcement emails, reply to one and we will stop them.</p>'), 400);
@@ -2861,8 +2865,27 @@ async function breederStop(request, env) {
       env.DB.prepare('UPDATE breeder_mail_prefs SET announcements_off_at = ? WHERE token = ?').bind(on ? null : now(), t),
       auditStmt(env, 'breeder', row.email, on ? 'breeder_mail.on' : 'breeder_mail.off', 'breeder_mail', row.email, null, null),
     ]);
+    if (!on) await recordBreederStop(env, c, row.email);
   }
   return breederStopDone(row.email, t, !on);
+}
+
+// ------------------------------------------------------------------ email results (migrations/0111)
+// Resend reports deliveries, bounces, spam reports, opens and clicks on list and breeder emails here
+// (lib/email-results.js). RESEND_WEBHOOK_SECRET is the endpoint's signing secret from Resend's Webhooks page.
+
+async function resendWebhook(request, env, ctx) {
+  if (!env.RESEND_WEBHOOK_SECRET) return json({ error: 'Email results are not set up.' }, 503);
+  const raw = await request.text();
+  if (!(await verifyResendSignature(env.RESEND_WEBHOOK_SECRET, request.headers, raw))) {
+    ctx.waitUntil(alertOnce(env, 'resend_webhook', 'A Resend notice was refused',
+      'The portal refused a call to /resend/webhook because its signature did not check out. One refusal can be a stranger. Repeated refusals mean RESEND_WEBHOOK_SECRET no longer matches the signing secret of the webhook in Resend, and the Mailing list stops counting deliveries, bounces, opens and clicks.')
+      .catch(() => {}));
+    return json({ error: 'Bad signature.' }, 400);
+  }
+  let event;
+  try { event = JSON.parse(raw); } catch { return json({ error: 'Not JSON.' }, 400); }
+  return json({ ok: true, ...(await recordResendEvent(env, event)) });
 }
 
 // ------------------------------------------------------------------ health guarantee (migrations/0105)
@@ -3130,6 +3153,7 @@ const ROUTES = [
   ['POST', /^\/unsubscribe$/, unsubscribe],
   ['GET', /^\/breeder-emails\/stop$/, (r, e) => breederStopPage(r, e)],
   ['POST', /^\/breeder-emails\/stop$/, breederStop],
+  ['POST', /^\/resend\/webhook$/, resendWebhook],
   ['GET', /^\/privacy$/, (r, e) => html(page('Privacy policy', privacyPage(e), { wide: true }))],
   ['GET', /^\/terms$/, async (r, e) => html(page('Listing terms', termsPage(await currentTerms(e)), { wide: true }))],
   ['POST', /^\/api\/terms\/accept$/, acceptTerms],

@@ -276,8 +276,6 @@ export async function startLink(env, sess, origin) {
  * Stripe sends the breeder back with a code and the state. The state must be this kennel's, unused
  * and current, and the signed-in person must be the one who started it.
  */
-const SANDBOX_PICKED = "Stripe sent back a test sandbox instead of your live account, so nothing was linked. Press Link my Stripe account again, and on Stripe's page choose your live business account from the account menu at the top, not one marked sandbox or test.";
-
 export async function finishLink(env, sess, { code, state, error, error_description: why }) {
   if (error) throw bad(error === 'access_denied' ? 'The Stripe account was not linked.' : `Stripe did not link the account: ${why || error}`);
   if (!code || !state) throw bad('Stripe did not send the link back. Please try again.');
@@ -287,14 +285,9 @@ export async function finishLink(env, sess, { code, state, error, error_descript
                                    AND breeder_id = ? AND email = ?`).bind(t, hash, t, sess.breeder.id, sess.email).run();
   if (r.meta.changes !== 1) throw bad('That link has expired or belongs to another sign-in. Start again from Take deposits online on your Account page.');
   const p = ready(env);
-  const { account, livemode } = await p.exchange(env, code).catch((e) => {
-    // A code from one of the breeder's Stripe sandboxes cannot be redeemed with the live key, and
-    // Stripe says only "Unable to authenticate the request" (Amber, 2026-12-10).
-    if (e instanceof HttpError && /authenticate/i.test(e.message)) throw bad(SANDBOX_PICKED);
-    throw e;
-  });
+  const { account, livemode } = await p.exchange(env, code);
   const [type, actor] = sess.breeder.actor || ['breeder', sess.email];
-  if (livemode !== p.livemode(env)) throw bad(SANDBOX_PICKED);
+  if (livemode !== p.livemode(env)) throw bad('Stripe linked a test account to the live site, or the other way round. Nothing was saved.');
   const st = await p.retrieveAccount(env, account);
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO breeder_stripe_accounts (breeder_id, account_id, how, livemode, charges_enabled, payouts_enabled, details_submitted, connected_by, connected_at, updated_at)

@@ -1487,8 +1487,10 @@ async function listCampaigns(req, env) {
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.subject, c.body, c.status, c.audience, c.created_by, c.created_at, c.updated_at, c.send_started_at, c.sent_at, c.total, c.sent_count, c.failed_count, c.list_id,
             (SELECT l.name FROM mailing_lists l WHERE l.id = COALESCE(c.list_id, 'family')) AS list_name,
-            k.breeder_id, k.kennel
-       FROM campaigns c LEFT JOIN campaign_kennel k ON k.campaign_id = c.id
+            k.breeder_id, k.kennel,
+            -- What happened after sending (migrations/0111). No row means the email went before results were kept.
+            r.campaign_id IS NOT NULL AS has_results, r.delivered, r.bounced, r.complained, r.opened, r.clicked, r.unsubscribed
+       FROM campaigns c LEFT JOIN campaign_kennel k ON k.campaign_id = c.id LEFT JOIN campaign_results r ON r.campaign_id = c.id
       ORDER BY c.created_at DESC LIMIT 50`,
   ).all();
   // The count for each audience on each list, shown on the send button before anything is sent (launch workplan C5,

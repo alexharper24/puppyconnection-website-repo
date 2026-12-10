@@ -176,7 +176,9 @@ export function unknownFields(...texts) {
  */
 export function renderCampaign(c, { token, portalOrigin, address, status = 'subscribed', logoUrl, name = '', kind = 'list', kennel = '' }) {
   const breeder = kind === 'breeder';
-  const unsub = breeder ? breederStopUrl(portalOrigin, token) : unsubscribeUrl(portalOrigin, token);
+  // The link names the email it came in, so an unsubscribe counts against that email (lib/email-results.js).
+  const link = breeder ? breederStopUrl(portalOrigin, token) : unsubscribeUrl(portalOrigin, token);
+  const unsub = c.id && token !== 'test-copy' ? `${link}&c=${encodeURIComponent(c.id)}` : link;
   const body = personalize(String(c.body).replace(/\r\n/g, '\n').trim(), name, breeder ? kennel : '');
   const subject = personalize(c.subject, name, breeder ? kennel : '');
   const why = breeder
@@ -214,6 +216,8 @@ export async function startCampaign(env, id, audience = 'subscribers', listId = 
       .bind(a, listId === FAMILY_LIST ? null : listId, t, t, id),
   ]);
   if (r[1].meta.changes !== 1) throw new Error('That email has already been sent or is sending.');
+  // Its results start at zero, so the history shows figures for it (migrations/0111).
+  await env.DB.prepare('INSERT OR IGNORE INTO campaign_results (campaign_id) VALUES (?)').bind(id).run();
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM campaign_sends WHERE campaign_id = ?').bind(id).first();
   await env.DB.prepare('UPDATE campaigns SET total = ? WHERE id = ?').bind(n, id).run();
   return n;
@@ -239,6 +243,7 @@ export async function startBreederCampaign(env, id) {
   ]));
   const r = await env.DB.prepare("UPDATE campaigns SET status = 'sending', send_started_at = ?, updated_at = ? WHERE id = ? AND status = 'draft'").bind(t, t, id).run();
   if (r.meta.changes !== 1) throw new Error('That email has already been sent or is sending.');
+  await env.DB.prepare('INSERT OR IGNORE INTO campaign_results (campaign_id) VALUES (?)').bind(id).run();
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM breeder_campaign_sends WHERE campaign_id = ?').bind(id).first();
   await env.DB.prepare('UPDATE campaigns SET total = ? WHERE id = ?').bind(n, id).run();
   return n;

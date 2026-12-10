@@ -246,6 +246,13 @@ table.list tr.clickable:focus-visible { outline: 3px solid var(--bronze); outlin
 /* Plan P2.1, where a puppy stands, and P2.4, the quick actions under each puppy */
 .standing { font-size: .84rem; color: var(--ink-soft); margin-top: .3rem; line-height: 1.4; }
 .standing-ok { color: var(--ok); } .standing-warn { color: var(--warn); } .standing-alert { color: var(--alert); } .standing-gold { color: var(--olive); }
+/* Amber, 2026-12-09. A ready draft is not on the site, so its card and its litter show it and pay from there. */
+.standing-pay, .litter-pay { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .9rem;
+  background: #fbefc8; border: 1px solid #e6c264; border-left: 4px solid var(--bronze); border-radius: var(--radius); padding: .6rem .75rem; color: var(--ink); }
+.standing-pay p, .litter-pay p { margin: 0; flex: 1 1 12rem; font-size: .86rem; line-height: 1.4; }
+.standing-pay .btn, .litter-pay .btn { flex: none; }
+.litter-pay { margin: 0 0 1rem; }
+.litter-pay p { font-size: .92rem; }
 .puppy-row .row-actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .2rem .3rem; margin: -.2rem 0 0 -.6rem; }
 .puppy-row .row-actions:empty { display: none; }
 .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 0 1rem; }

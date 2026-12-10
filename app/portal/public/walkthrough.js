@@ -315,7 +315,7 @@
     function puppyCard(p, k) {
       var img = p.img ? '<img class="thumb" src="' + p.img + '" alt="">' : '<div class="thumb-empty">No photo</div>';
       var meta = '$2,200, ' + p.sex + (p.color ? ', ' + p.color : '') + '. ' + p.photos + (p.photos === 1 ? ' photo' : ' photos') + (p.state === 'listed' ? '. 0 views, 0 clicks in 30 days' : '');
-      var chip = p.state === 'listed' ? '<span class="pill pill-ok" data-listed>Listed</span>' : p.state === 'ready' ? '<span class="pill pill-gold">Draft, ready to pay for</span>' : '<span class="pill">Draft</span>';
+      var chip = p.state === 'listed' ? '<span class="pill pill-ok" data-listed>Listed</span>' : p.state === 'ready' ? '<span class="pill pill-gold">Not listed yet</span>' : '<span class="pill">Draft</span>';
       var standing = p.state === 'listed' ? '' : p.state === 'ready' ? '<div class="standing standing-gold">Ready to list for $14.99. <a>Pay to list</a></div>' : '<div class="standing">Before it can be paid for, it needs a photo.</div>';
       return '<div class="puppy-card"><div class="pc-top">' + img + '<div class="meta"><b>' + p.name + '</b><span class="muted small">' + meta + '</span><div class="chips">' + chip + '</div></div>' +
         '<button class="btn btn-sm" type="button" data-edit="' + k + '">Edit</button></div>' + standing + '<div class="row-actions"><button class="btn btn-sm btn-quiet" type="button">Duplicate</button></div></div>';

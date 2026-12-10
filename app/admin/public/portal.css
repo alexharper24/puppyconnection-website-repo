@@ -252,6 +252,8 @@ table.list tr.clickable:focus-visible { outline: 3px solid var(--bronze); outlin
 .standing-pay p, .litter-pay p { margin: 0; flex: 1 1 12rem; font-size: .86rem; line-height: 1.4; }
 .standing-pay .btn, .litter-pay .btn { flex: none; }
 .litter-pay { margin: 0 0 1rem; }
+.overview-pay { margin: 0 0 1.2rem; padding: .8rem 1rem; }
+.overview-pay p { font-size: .98rem; }
 .litter-pay p { font-size: .92rem; }
 .puppy-row .row-actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .2rem .3rem; margin: -.2rem 0 0 -.6rem; }
 .puppy-row .row-actions:empty { display: none; }

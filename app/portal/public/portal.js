@@ -775,7 +775,15 @@
       var ready = all.filter(function (x) { return !x.pay_block; }).length;
       var soon = all.filter(function (x) { return x.is_public && x.expires_at && new Date(x.expires_at) - Date.now() < 7 * 86400000; }).length;
       var placed = all.filter(function (x) { return x.availability === 'placed'; }).length;
-      shell(html + firstSteps(L, all, live) + '<div class="stats">' +
+      // Amber, 2026-12-09. Drafts that are ready are not on the site, so the Overview says so first and pays from here.
+      var due = all.filter(function (x) { return x.publication_state === 'draft' && !x.pay_block; });
+      var dueNote = due.length && me.status === 'approved' ? '<div class="litter-pay overview-pay"><p><b>' +
+        (due.length === 1 ? esc(due[0].name) + ' is not on the site yet.' : due.length + ' puppies are not on the site yet.') +
+        '</b> Families cannot see ' + (due.length === 1 ? 'it' : 'them') + ' until ' + (due.length === 1 ? 'it is' : 'they are') + ' listed.' +
+        (due.length > 1 ? ' <a href="#/pay">Choose which to list</a>' : '') + '</p>' +
+        '<button type="button" class="btn btn-gold" data-checkout="' + esc(due.map(function (x) { return x.id; }).join(',')) + '">Pay ' + esc(money(due.length * L.fee_cents)) + ' to list ' +
+        (due.length === 1 ? esc(due[0].name) : due.length === 2 ? 'both' : 'all ' + due.length) + '</button></div>' : '';
+      shell(html + dueNote + firstSteps(L, all, live) + '<div class="stats">' +
         '<a class="stat" href="#/litters"><b>' + live + '</b><span>Live on the site</span></a>' +
         '<a class="stat" href="#/litters"><b>' + drafts + '</b><span>Drafts</span></a>' +
         '<a class="stat" href="#/pay"><b>' + ready + '</b><span>Ready to pay for</span></a>' +

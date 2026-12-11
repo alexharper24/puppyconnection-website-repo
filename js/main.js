@@ -619,7 +619,7 @@
       var showBtn = fsheet.querySelector('.f-show');
       if (showBtn) showBtn.textContent = current.length ? 'Show ' + label : 'No matches';
       var h = document.querySelector('#browseTitle');
-      if (h) h.textContent = state.breed ? state.breed + ' puppies' : 'All available puppies';
+      if (h) h.textContent = state.breed ? state.breed + ' puppies for sale' : 'Puppies for sale';
       renderTags();
     };
     var setF = function (k, v) { state[k] = v; apply(); };

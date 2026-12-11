@@ -1072,6 +1072,23 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
     if (ftr.includes(breedsItem)) ftr = ftr.replace(breedsItem, breedsItem + hubItem);
   }
 
+  // ---- state helpers, used by the puppy, breeder, state and concept pages
+  const stateSlug = (s) => s.toLowerCase().replace(/[^a-z]+/g, '-');
+  pageFor.statePuppies = (s) => `puppies-for-sale-in-${stateSlug(s)}.html`;
+  pageFor.stateBreeders = (s) => `dog-breeders-in-${stateSlug(s)}.html`;
+  const stateOf = (b) => (realBreeder(b) ? stateName(b.state) : null);
+  const statesListed = [...new Set(D.puppies.map((p) => stateOf(p.br)).filter(Boolean))].sort();
+  // Search review 2026-12-10: before this, no page linked to a "puppies for sale in <state>" page
+  // except its own breeders page, and Google never showed the Indiana page for Indiana searches.
+  // The home page, the puppies page, and every breeder and puppy page in a listed state now link
+  // to it with the state's name in the link. States follow Alex's order (2026-11-22), then A to Z.
+  const STATE_ORDER = ['Indiana', 'Illinois', 'Ohio', 'Michigan', 'California', 'Florida'];
+  const stateRank = (s) => { const i = STATE_ORDER.indexOf(s); return i < 0 ? STATE_ORDER.length : i; };
+  const statesInOrder = [...statesListed].sort((a, c) => stateRank(a) - stateRank(c) || a.localeCompare(c));
+  const listedStateOf = (b) => { const S = stateOf(b); return S && statesListed.includes(S) ? S : null; };
+  const stateLinksLine = (lead) => (statesInOrder.length
+    ? `${lead} ${andList(statesInOrder.map((S) => `<a href="${pageFor.statePuppies(S)}">${esc(S)}</a>`))}.` : '');
+
   // ---- puppies
   const breedersShown = D.breeders.filter(realBreeder);
   // Alex, 2026-10-31. A breeder with no puppy on offer leaves the breeder lists, the state pages and the other
@@ -1145,6 +1162,7 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
         <p class="breeder-note seller-statement">Puppy Connection does not sell puppies. This puppy is sold by its breeder, and the sale is agreed between you and the breeder.</p>
         ${contact ? `<ul class="contact-list">${contact}</ul>` : '<p class="disclaimer">Contact details for this breeder are being confirmed.</p>'}
         ${b ? `<p style="margin:.9rem 0 0"><a href="${pageFor.breeder(b.slug)}">See all puppies from ${esc(b.name)}</a></p>` : ''}
+        ${b && listedStateOf(b) ? `<p style="margin:.4rem 0 0"><a href="${pageFor.statePuppies(listedStateOf(b))}">More puppies for sale in ${esc(listedStateOf(b))}</a></p>` : ''}
         ${b ? `<p class="small" style="margin:.6rem 0 0"><a href="${esc(`${portal}/report?puppy=${encodeURIComponent(p.slug)}`)}" rel="nofollow">Report this listing</a></p>` : ''}
       </div>
       ${p.placed ? '' : DELIVERY_BAND}
@@ -1170,7 +1188,7 @@ ${mates.length ? `<section class="band band-warm">
       // "for Sale" stays unless the title would run past 70 characters (six Cavalier titles did, Ahrefs 2026-11-07).
       title: puppyTitle(p),
       desc: withTail(`${p.name} is a ${p.sex ? `${p.sex} ` : ''}${p.b.name} puppy${who}. ${when}`, 'Connect with the breeder or their designated representative.', 155),
-      body, trail: [['Available puppies', `${base}puppies.html`], [p.name, `${base}${pageFor.puppy(p.slug)}`]], image: absolute(lead && (isWix(lead.src) ? wix(lead.src, 1200, 630) : shareSrc(lead.src))),
+      body, trail: [['Available puppies', `${base}puppies.html`], ...(b && listedStateOf(b) ? [[`Puppies in ${listedStateOf(b)}`, `${base}${pageFor.statePuppies(listedStateOf(b))}`]] : []), [p.name, `${base}${pageFor.puppy(p.slug)}`]], image: absolute(lead && (isWix(lead.src) ? wix(lead.src, 1200, 630) : shareSrc(lead.src))),
       // Product snippet markup (Alex, 2026-10-11). Puppy Connection is not the seller, so this
       // is not merchant listing markup: the Offer names the breeder as seller, and a puppy with
       // no price carries none, since Google requires an offer price.
@@ -1495,7 +1513,7 @@ ${withGuides.map((b) => {
 ${top}
 <section class="band band-warm" id="their">
   <div class="wrap">
-    <div class="sec-head"><div><p class="eyebrow">Currently listed</p><h2>${theirs.length} ${theirs.length === 1 ? 'puppy' : 'puppies'} from this breeder</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
+    <div class="sec-head"><div><p class="eyebrow">Currently listed</p><h2>${theirs.length} ${theirs.length === 1 ? 'puppy' : 'puppies'} from this breeder</h2></div>${listedStateOf(b) ? `<a class="link-more" href="${pageFor.statePuppies(listedStateOf(b))}">More puppies for sale in ${esc(listedStateOf(b))}</a>` : '<a class="link-more" href="puppies.html">All puppies</a>'}</div>
     ${grid(theirs, 'No puppies are listed by this breeder right now.')}
   </div>
 </section>
@@ -1517,12 +1535,8 @@ ${others.length ? `<section class="band">
   // ---- state pages (keyword research 2026-10-08). Every "puppies for sale <state>" search we read
   // is led by a marketplace page listing every puppy in that state, and "dog breeders in <state>"
   // is easy to win in all six states read. A state gets its two pages once a breeder with that
-  // state on record has a puppy listed, so no page goes up empty.
-  const stateSlug = (s) => s.toLowerCase().replace(/[^a-z]+/g, '-');
-  pageFor.statePuppies = (s) => `puppies-for-sale-in-${stateSlug(s)}.html`;
-  pageFor.stateBreeders = (s) => `dog-breeders-in-${stateSlug(s)}.html`;
-  const stateOf = (b) => (realBreeder(b) ? stateName(b.state) : null);
-  const statesListed = [...new Set(D.puppies.map((p) => stateOf(p.br)).filter(Boolean))].sort();
+  // state on record has a puppy listed, so no page goes up empty. The state helpers are defined
+  // above the puppy pages, which link to them.
   // A state whose puppies are all in fully adopted litters keeps its two pages, noindex and unlinked, so the addresses still answer.
   const statePages = [...new Set(D.allPuppies.map((p) => stateOf(p.br)).filter(Boolean))].sort();
   // What the listings in a state say about deposits and what comes home with a puppy, the same
@@ -1702,6 +1716,19 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
       let i = 0;
       s = s.slice(0, a) + s.slice(a, z).replace(/<div class="card-name">&nbsp;<\/div>/g,
         () => `<div class="card-name">${pcBreeds[i] ? esc(pcBreeds[i++].name) : '&nbsp;'}</div>`) + s.slice(z);
+    }
+    // Search review 2026-12-10: the home page and the puppies page link every listed state's
+    // puppies page, and the puppies page writes its first 40 cards into the HTML in the order
+    // js/main.js draws them (newest listing, then price), so the page carries its listings before
+    // the script runs. The script replaces them when it paints, so nothing shows twice.
+    const linksLine = stateLinksLine(f === 'index.html' ? 'See puppies for sale in' : 'Puppies for sale by state:');
+    s = s.replace('<!--STATE-LINKS-->', !linksLine ? '' : f === 'index.html'
+      ? `<p style="margin:-.8rem 0 1.6rem">${linksLine}</p>` : `<p style="margin-top:.8rem">${linksLine}</p>`);
+    if (f === 'puppies.html') {
+      const firstCards = D.puppies.filter((p) => !p.placed)
+        .sort((a, c) => String(c.published_at || '').localeCompare(String(a.published_at || '')) || (a.price || 0) - (c.price || 0)).slice(0, 40);
+      cardN = 0;
+      s = s.replace('<!--FIRST-CARDS-->', firstCards.map(card).join(''));
     }
     s = s.replace(/<meta name="robots"[^>]*>\n/, robots);
     // The concept pages name the staging portal, so the build swaps in the real one (launch, 2026-10-31).

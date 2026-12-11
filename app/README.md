@@ -315,6 +315,17 @@ settings, terms and operators are not touched. The audit log and email log are k
 
 ## Deliberate choices, so nobody "fixes" them back
 
+- **A drawer opened from inside another goes back to it** (Hope, 2026-12-11). Save, Cancel, Close,
+  Escape and Remove return one level, to the drawer underneath at the same scroll place with fresh
+  data, or to the page when the drawer was opened from the page. A saved puppy or mom or dad closes
+  rather than reopening itself, while a new one stays open as the saved record so its photos can go
+  on next. The portal's litter drawer lists its puppies for this reason. `openDrawer(..., { from })`
+  and `drawerBack()` in `portal.js` and `admin.js`.
+- **After a batch of new photos, Tap the face steps through each one** (Hope, 2026-12-11), with
+  Photo 2 of 5, Skip and Done for now, saving each face as it goes. It walks every new photo the
+  check did not send back, including one the check already gave a point, because that point is the
+  detector's guess rather than a face somebody set. One new photo, or Set the face on an existing
+  photo, is the single picker as before (`step` in `facepick.js`).
 - The portal sends `frame-ancestors 'none'`, which also blocks framing from its own origin.
   Phone-width checks use a resized tab instead of the usual iframe (CLAUDE.md section 5).
 - `lib/images.js` strips EXIF, XMP and IPTC from every upload, because phone photos carry

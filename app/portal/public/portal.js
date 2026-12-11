@@ -175,14 +175,25 @@
   /* Alex, 2026-12-06. opts.head replaces the plain title bar (the puppy editor's dark header with
      its status), opts.foot adds a bar pinned to the bottom with Save in it, and opts.cls is a class
      for the drawer. Every other drawer opens as before. */
+  /* Alex, 2026-12-11, from Hope. A drawer opened from inside another (a puppy from its litter) is
+     given opts.from, a function that opens the drawer under it again with fresh data. Save, Cancel,
+     Close, Escape and removing the record then go back one level with drawerBack(), to the drawer
+     under it at the place it was scrolled to, or to the page when it was opened from the page. A
+     drawer that redraws itself (a photo added, the puppy saved as new) stays on the same level. */
+  var drawerStack = [], drawerReturn = null;
   function openDrawer(title, bodyHtml, onReady, opts) {
     opts = opts || {};
     // Alex, 2026-10-31. A panel that redraws itself after a change (a photo moved, a note added)
     // keeps its scroll place, skips the slide-in and leaves the focus alone, so nothing jumps.
     var old = $('#drawer'), again = !!old && old.getAttribute('aria-label') === title;
     var keepTop = again ? $('.drawer-body', old).scrollTop : 0, keepFocus = lastFocus;
+    var back = drawerReturn && Date.now() - drawerReturn.at < 20000 ? drawerReturn : null;
+    drawerReturn = null;
+    if (back) { again = true; keepTop = back.top; keepFocus = back.focus; }
+    else if (opts.from && old && !again) drawerStack.push({ reopen: opts.from, top: $('.drawer-body', old).scrollTop, focus: lastFocus });
+    else if (!old) drawerStack = [];
     if (again) lastFocus = null;
-    closeDrawer();
+    removeDrawer();
     lastFocus = again ? keepFocus : document.activeElement;
     var scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.id = 'scrim';
     var d = document.createElement('aside'); d.className = 'drawer' + (opts.cls ? ' ' + opts.cls : ''); d.id = 'drawer';
@@ -192,17 +203,26 @@
       '<div class="drawer-body">' + bodyHtml + '</div>' + (opts.foot ? '<div class="drawer-foot">' + opts.foot + '</div>' : '');
     if (bodyHtml.indexOf(SPLIT) >= 0) { d.classList.add('wide'); splitColumns($('.drawer-body', d)); }
     document.body.appendChild(scrim); document.body.appendChild(d);
-    scrim.addEventListener('click', closeDrawer);
-    $$('[data-close]', d).forEach(function (c) { c.addEventListener('click', closeDrawer); });
+    scrim.addEventListener('click', function () { drawerBack(); });
+    $$('[data-close]', d).forEach(function (c) { c.addEventListener('click', function () { drawerBack(); }); });
     if (again) { d.classList.add('no-anim'); $('.drawer-body', d).scrollTop = keepTop; }
     else { var first = $('input, select, textarea, button:not([data-close])', d); if (first) first.focus(); }
     if (onReady) onReady(d);
     if (again) $('.drawer-body', d).scrollTop = keepTop;
   }
-  function closeDrawer() {
+  function removeDrawer() {
     var d = $('#drawer'), s = $('#scrim');
     if (d) d.remove(); if (s) s.remove();
-    if (lastFocus && lastFocus.focus) lastFocus.focus();
+    if (lastFocus && lastFocus.focus && document.body.contains(lastFocus)) lastFocus.focus();
+  }
+  /* Closes every drawer, as moving to another screen does. */
+  function closeDrawer() { drawerStack = []; drawerReturn = null; removeDrawer(); }
+  /* One level back: the drawer underneath, opened again with fresh data, or the page. */
+  function drawerBack() {
+    var e = drawerStack.pop();
+    if (!e) return closeDrawer();
+    drawerReturn = { at: Date.now(), top: e.top, focus: e.focus };
+    try { Promise.resolve(e.reopen()).catch(function () { closeDrawer(); }); } catch (err) { closeDrawer(); }
   }
 
   /* Alex, 2026-12-06, from the puppy editor Amber approved on December 3, 2026. Each part of a
@@ -271,7 +291,8 @@
     closeMenus(null);
     if (b) b.focus();
   }, true);
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (tour) closeTour(); else closeDrawer(); } });
+  // A dialog over the drawer (Tap the face, a confirmation) takes its own Escape.
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('dialog[open]')) { if (tour) closeTour(); else if ($('#drawer')) drawerBack(); } });
 
   /* Alex, 2026-11-01. The breeder walkthrough (walkthrough.js) in a panel over the portal. It opens by
      itself the first time a person is in an approved kennel, as its main contact or anyone managing
@@ -1401,7 +1422,7 @@
           e.preventDefault();
           var body = formData(form);
           api('POST', '/api/litters/' + l.id + '/puppies', body)
-            .then(function (r) { closeDrawer(); toast(plural(r.ids.length, 'puppy', 'puppies') + ' added. Add photos to each one next.'); litters(); })
+            .then(function (r) { drawerBack(); toast(plural(r.ids.length, 'puppy', 'puppies') + ' added. Add photos to each one next.'); litters(); })
             .catch(function (err) { showError(form, err); });
         });
       });
@@ -1440,7 +1461,7 @@
       parentPickers(l) +
       '<div class="field"><label for="l-desc">About this litter</label><textarea id="l-desc" name="description">' + esc(l ? l.description : '') + '</textarea></div>' +
       '<div class="btn-row"><button class="btn btn-primary" type="submit">' + (l ? 'Save litter' : 'Add litter') + '</button></div></form>' +
-      (l ? dangerZone('archive-litter', 'Remove litter') : ''),
+      (l ? litterPups(l, drafting(state.me)) + dangerZone('archive-litter', 'Remove litter') : ''),
       function (d) {
         var form = $('#litter', d);
         breedSearch($('#l-breed', d));
@@ -1448,15 +1469,28 @@
           e.preventDefault();
           var body = formData(form);
           (l ? api('PUT', '/api/litters/' + l.id, body) : api('POST', '/api/litters', body))
-            .then(function () { closeDrawer(); toast(l ? 'Litter saved' : 'Litter added'); litters(); })
+            .then(function () { drawerBack(); toast(l ? 'Litter saved' : 'Litter added'); litters(); })
             .catch(function (err) { showError(form, err); });
         });
         var ar = $('#archive-litter', d);
         if (ar) ar.addEventListener('click', function () {
           if (!pcConfirm(ar, 'Remove this litter and every puppy in it from your listings? Placed puppies leave the site with it.', { yes: 'Remove litter', danger: true })) return;
-          api('POST', '/api/litters/' + l.id + '/archive', {}).then(function () { closeDrawer(); toast('Litter removed'); litters(); }).catch(function (err) { showError(form, err); });
+          api('POST', '/api/litters/' + l.id + '/archive', {}).then(function () { drawerBack(); toast('Litter removed'); litters(); }).catch(function (err) { showError(form, err); });
         });
+        if (!l) return;
+        // Alex, 2026-12-11, from Hope. A puppy opened from here comes back here after Save or Cancel.
+        var here = function () { return loadListings().then(function () { var l2 = findLitter(l.id); if (l2 && !l2.archived_at) litterDrawer(l2); else closeDrawer(); }); };
+        $$('[data-lp-edit]', d).forEach(function (b) { b.addEventListener('click', function () { puppyDrawer(findPuppy(b.dataset.lpEdit), null, here); }); });
+        var add = $('[data-lp-add]', d); if (add) add.addEventListener('click', function () { puppyDrawer(null, l.id, here); });
       });
+  }
+  function litterPups(l, canEdit) {
+    var pups = (l.puppies || []).filter(function (x) { return x.publication_state !== 'archived' && !x.archived_at; });
+    return pn('Puppies in this litter',
+      pups.length ? '<ul class="lit-pups">' + pups.map(function (x) {
+        return '<li><b>' + esc(x.name) + '</b><span class="chips">' + puppyChips(x) + '</span><button type="button" class="btn btn-sm" data-lp-edit="' + esc(x.id) + '">' + (canEdit ? 'Edit' : 'View') + '</button></li>';
+      }).join('') + '</ul>' : '<p class="hint" style="margin:0">No puppies in this litter yet.</p>',
+      (pups.length ? pnCount(pups.length) : '') + PN_SP + (canEdit ? '<button type="button" class="btn btn-sm" data-lp-add>Add a puppy</button>' : ''));
   }
 
   // The breed's suggested colors and coat types (migrations/0009), offered in the editor. A breeder
@@ -1586,7 +1620,7 @@
   }
   var INCLUDE_SHORT = { 'Available for on-site pickup': 'On-site pickup', 'Available for local delivery': 'Local delivery', 'Available for shipping': 'Shipping' };
 
-  function puppyDrawer(x, litterId) {
+  function puppyDrawer(x, litterId, from) {
     var canEdit = drafting(state.me);
     var dis = canEdit ? '' : ' disabled';
     var br = breedOfLitter(x ? x.litter_id : litterId);
@@ -1666,7 +1700,10 @@
               form.dataset.saved = '1';
               return attachHeld(form, '/api/puppies/' + (x ? x.id : r.id) + '/documents').then(function (n) {
                 toast((x ? 'Puppy saved' : pendingUpload || n ? 'Puppy added' : 'Puppy added. Now add photos.') + (n ? ', with the document kept as private' : ''));
-                return loadListings().then(function () { puppyDrawer(findPuppy(x ? x.id : r.id)); litters(); });
+                // Alex, 2026-12-11, from Hope. A saved puppy goes back to where it was opened from. A new
+                // one stays open as the saved puppy, so its photos can go on next.
+                if (x) { litters(); return drawerBack(); }
+                return loadListings().then(function () { puppyDrawer(findPuppy(r.id)); litters(); });
               });
             })
             .catch(function (err) { pendingUpload = null; showError(form, err); });
@@ -1676,7 +1713,7 @@
         var ar = $('#archive-puppy', d);
         if (ar) ar.addEventListener('click', function () {
           if (!pcConfirm(ar, 'Remove ' + x.name + ' from your listings?', { yes: 'Remove', danger: true })) return;
-          api('POST', '/api/puppies/' + x.id + '/archive', {}).then(function () { closeDrawer(); toast('Puppy removed'); litters(); }).catch(function (err) { showError(form, err); });
+          api('POST', '/api/puppies/' + x.id + '/archive', {}).then(function () { drawerBack(); toast('Puppy removed'); litters(); }).catch(function (err) { showError(form, err); });
         });
         if (x) {
           wireSigning(d, x, canEdit); wirePhotos(d, x, canEdit); wireVideos(d, x, canEdit);
@@ -1707,7 +1744,7 @@
           if (qpill) qpill.hidden = !!qualityGaps(x, lit, form).length;
         }
         if (qbox) { form.addEventListener('input', requality); requality(); }
-      }, { head: head, foot: foot, cls: 'rec pe' });
+      }, { head: head, foot: foot, cls: 'rec pe', from: from });
   }
   function gapsBox(x, litter, form) { return qualityGaps(x, litter, form).length ? qualityBox(x, litter, form) : ''; }
 
@@ -1957,11 +1994,12 @@
         var ok = results.filter(function (c) { return c.quality !== 'sent_back' && c.quality !== 'review'; }).length;
         if (ok) toast(ok === 1 ? 'Photo added' : ok + ' photos added');
         var msg = problems.concat(checkSummary(results) ? [checkSummary(results)] : []).join('\n');
-        // Tap the face (Alex, 2026-11-04). New photos go first, so the last one up is the new cover.
-        var cover = results.filter(function (c) { return c.quality !== 'sent_back' && c.quality !== 'review'; }).pop();
+        // Tap the face (Alex, 2026-11-04). New photos go first, in the order chosen, so the batch is
+        // read back to front. Alex, 2026-12-11, from Hope: the face is set on each new photo in turn.
+        var fresh = results.filter(function (c) { return c.quality !== 'sent_back'; }).map(function (c) { return c.id; }).reverse();
         return reopen().then(function () {
           if (msg) { var box = $('#ph-error'); if (box) { box.hidden = false; box.style.whiteSpace = 'pre-line'; box.textContent = msg; } }
-          if (cover) pickFace(cover.id, true);
+          if (fresh.length) faceRun(fresh);
         });
       }).catch(function (err) { errBox.hidden = false; errBox.textContent = err.message; reopen(); });
     });
@@ -2020,6 +2058,27 @@
         if (!r) return;
         return api('PUT', '/api/photos/' + id + '/focus', r).then(function () { toast(asCover ? 'Cover framed' : 'Face saved'); return reopen(); });
       }).catch(function (err) { var box = $('#ph-error'); if (box) { box.hidden = false; box.textContent = err.message; } });
+    }
+    /* Alex, 2026-12-11, from Hope. After a batch of new photos, Tap the face opens on each one in turn,
+       saving each face as it goes. One new photo is the single picker as before. */
+    function faceRun(ids) {
+      if (ids.length === 1) return pickFace(ids[0], findPuppy(x.id).photos[0] && findPuppy(x.id).photos[0].id === ids[0]);
+      var set = 0;
+      function finish() {
+        toast(set === ids.length ? 'Faces set on all ' + ids.length + ' new photos' : 'Faces set on ' + set + ' of ' + ids.length + ' new photos. Set the rest from each photo\'s menu.');
+        return reopen().then(function () { var sec = $('#photo-step'); if (sec) sec.scrollIntoView({ block: 'start' }); });
+      }
+      function step(i) {
+        if (i >= ids.length) return finish();
+        var ph = findPuppy(x.id).photos.filter(function (p) { return p.id === ids[i]; })[0];
+        if (!ph || !window.pcFacePick) return step(i + 1);
+        return pcFacePick({ src: cardUrl(ph.url), name: x.name, fx: ph.focus_x, fy: ph.focus_y, step: { n: i + 1, of: ids.length } }).then(function (r) {
+          if (!r || r.stop) return finish();
+          if (r.skip) return step(i + 1);
+          return api('PUT', '/api/photos/' + ids[i] + '/focus', r).then(function () { set += 1; return step(i + 1); });
+        });
+      }
+      return step(0).catch(function (err) { reopen().then(function () { var box = $('#ph-error'); if (box) { box.hidden = false; box.textContent = err.message; } }); });
     }
     $$('[data-face]', d).forEach(function (b) {
       b.addEventListener('click', function () { var id = b.closest('.photo').dataset.id; pickFace(id, x.photos[0] && x.photos[0].id === id); });
@@ -2170,7 +2229,8 @@
               form.dataset.saved = '1';
               return attachHeld(form, '/api/parents/' + (p ? p.id : r.id) + '/documents').then(function (n) {
                 toast((p ? 'Saved' : pendingUpload || n ? 'Added' : 'Added. Add a photo next.') + (n ? ', with the document kept as private' : ''));
-                return loadParents().then(function () { parentsView(); parentDrawer(findParent(p ? p.id : r.id)); });
+                if (p) { parentsView(); return drawerBack(); }
+                return loadParents().then(function () { parentsView(); parentDrawer(findParent(r.id)); });
               });
             })
             .catch(function (err) { pendingUpload = null; showError(form, err); });
@@ -2179,7 +2239,7 @@
         if (canEdit) wirePrefill(d, form, 'parent', { sex: sex });
         var ar = $('#archive-parent', d);
         if (ar) ar.addEventListener('click', function () {
-          api('POST', '/api/parents/' + p.id + '/archive', { archived: !p.archived_at }).then(function () { closeDrawer(); toast(p.archived_at ? 'Back on the litter picker' : 'Removed from the litter picker'); parentsView(); })
+          api('POST', '/api/parents/' + p.id + '/archive', { archived: !p.archived_at }).then(function () { drawerBack(); toast(p.archived_at ? 'Back on the litter picker' : 'Removed from the litter picker'); parentsView(); })
             .catch(function (err) { showError(form, err); });
         });
         if (p) { wireParentPhoto(d, p, canEdit); wireDocs(d, canEdit, '/api/parents/' + p.id + '/documents', function () { return loadParents().then(function () { parentsView(); parentDrawer(findParent(p.id)); }); }); carryUpload(d); }

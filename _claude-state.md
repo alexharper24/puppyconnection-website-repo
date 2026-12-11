@@ -2,7 +2,7 @@
 name: puppyconnection-website-repo
 description: Project state for Puppy Connection, read first every session
 kind: other                 # listing directory, not a breeder. See pc-strategy-row
-updated: 2026-12-10
+updated: 2026-12-11
 gate: G1                    # concept is built and in review, but discovery was skipped and every later gate depends on it
 review_url: "https://alexharper24.github.io/puppyconnection-website-repo/"
 live_url: "https://www.puppy-connection.com/"
@@ -108,6 +108,7 @@ open:
   - {id: pc-guides-position, gate: G5, blocked_on: alex, item: "Six price and size guides drew 2,000 to 2,800 impressions each in November at positions 9 to 11 with 3 to 7 clicks each (Search Console). Proposed: title and description tests and links from the breed pages"}
   - {id: pc-seo-review-cadence, gate: G5, blocked_on: alex, item: "Proposed monthly strategy review on the second Wednesday, first on 2027-01-13. Alex decides whether to schedule it"}
 closed:
+  - {id: pc-drawer-return-faces, closed: 2026-12-11, evidence: "Hope asked that saving a drawer return her to the drawer she came from, and that new photos step through setting each face. PR 251 merged (e2a6959): Save, Cancel, Close, Escape and Remove go back one level at the same scroll place, the portal litter drawer lists its puppies, and Tap the face runs through a batch of new photos with Photo n of N, Skip and Done for now. Tested locally at 1280 and 390 in both apps with each saved focus read back. Portal c08b7fb1 and admin dfb21d5d deployed from main e2a6959, live portal.js?v=72 and facepick.js?v=4 confirmed"}
   - {id: pc-g2-head-search, closed: 2026-12-10, evidence: "Alex released it. PR 248 merged (0aa4e93) and synced to the site repo (1907e0f). Live with a Googlebot user agent: puppies.html title 'Puppies for Sale from Family Breeders | Puppy Connection', 40 cards in the HTML and a line linking every listed state's puppies page. Ranking effect checked under pc-g2-recheck"}
   - {id: pc-g2-indiana, closed: 2026-12-10, evidence: "Alex released the revised form. PR 248: the home page, puppies page and every breeder and puppy page in a listed state link that state's puppies page with the state name in the link (267 pages link the Indiana page in the local build from live data, none before), and puppy page breadcrumbs name the state. Home page title unchanged. Live checks passed on the home page, a puppy page and the Textilepoms breeder page"}
   - {id: pc-state-fix-0112, closed: 2026-12-10, evidence: "Migration 0112: Textilepoms St. Louis, MO and Snow Meadow Goldens Ma to MA. Backup production-2026-12-11-pre0112.sql Downloaded, rehearsal PASS twice with foreign keys on, applied 5 statements in 1 batch, read back versions 3 and 4 with 2 audit rows. The live Missouri page lists 6 puppies"}

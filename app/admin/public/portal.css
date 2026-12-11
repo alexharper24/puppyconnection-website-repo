@@ -808,6 +808,14 @@ body.plain .plain-site, body.plain .plain-foot a { color: #5b574e; }
 .face-dialog { width: min(720px, calc(100% - 1.5rem)); }
 .face-dialog .face-title { margin: 0 0 .3rem; font-family: var(--serif); font-size: 1.25rem; font-weight: 500; }
 .face-dialog .face-hint { margin: 0 0 .9rem; font-size: .95rem; color: var(--ink-soft); }
+/* Alex, 2026-12-11, from Hope. The run through new photos says which photo of how many. */
+.face-dialog .face-step { margin: 0 0 .2rem; font-size: .85rem; font-weight: 600; color: var(--muted); }
+/* The puppies in a litter, listed in the litter drawer, each opening over it. */
+.lit-pups { list-style: none; margin: 0; padding: 0; }
+.lit-pups li { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; padding: .5rem 0; border-top: 1px solid var(--line); }
+.lit-pups li:first-child { border-top: 0; padding-top: 0; }
+.lit-pups .chips { display: inline-flex; flex-wrap: wrap; gap: .3rem; }
+.lit-pups li > .btn { margin-left: auto; }
 .face-stage { position: relative; display: block; width: fit-content; max-width: 100%; margin: 0 auto 1rem; cursor: crosshair; line-height: 0; outline-offset: 3px; }
 .face-stage img { display: block; max-width: 100%; max-height: min(52vh, 420px); border-radius: var(--radius); user-select: none; -webkit-user-select: none; }
 .face-stage:focus-visible { outline: 2px solid var(--olive); }

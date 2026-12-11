@@ -9,7 +9,12 @@
    ratio as width over height and whole, the shape below which the card shows the photo whole; it
    defaults to the puppy cards. A mom or dad photo passes the one 4:3 parent card (Alex, 2026-11-10). The previews place the crop with
    the rule in app/build/generate.mjs objectPosition(), so what the dialog shows is what the site
-   shows. A photo narrower than 1.2:1 sits whole on the desktop card, as js/main.js draws it. */
+   shows. A photo narrower than 1.2:1 sits whole on the desktop card, as js/main.js draws it.
+
+   Alex, 2026-12-11, from Hope. step { n, of } puts the picker in a run through new photos: it says
+   "Photo n of of", and offers Done for now, Skip and Save and next (Save on the last). It then
+   resolves the point as before, { skip: true } for Skip, or { stop: true } for Done for now or
+   Escape. Without step, or with one photo, it is the single-photo picker it always was. */
 (function () {
   'use strict';
 
@@ -25,11 +30,13 @@
       var fx = o.fx == null ? 0.5 : o.fx, fy = o.fy == null ? 0.4 : o.fy, w = 0, h = 0;
       var what = o.what || 'puppy';
       var shapes = o.cards || [{ label: 'Phone', ratio: 0.8 }, { label: 'Computer', ratio: 1.5, whole: 1.2 }];
+      var run = o.step && o.step.of > 1 ? o.step : null;
       var dlg = el('dialog', 'pc-dialog face-dialog');
       dlg.setAttribute('aria-labelledby', 'face-title');
       var form = el('form'); form.method = 'dialog';
       var title = el('h2', 'face-title', 'Tap ' + (o.name ? o.name + '’s' : 'the ' + what + '’s') + ' face');
       title.id = 'face-title';
+      var step = run ? el('p', 'face-step', 'Photo ' + run.n + ' of ' + run.of) : null;
       var hint = el('p', 'face-hint', shapes.length > 1 ? 'The cards on the site are cut around this point. Check that the face shows on both before you save.'
         : 'The card on the site is cut around this point. Check that the face shows before you save.');
       var stage = el('div', 'face-stage');
@@ -48,9 +55,11 @@
       }
       var drawn = shapes.map(card);
       var row = el('div', 'pc-dialog-actions');
-      var no = el('button', 'btn', 'Cancel'); no.type = 'button';
-      var yes = el('button', 'btn btn-primary', 'Save'); yes.type = 'button'; yes.disabled = true;
-      row.appendChild(no); row.appendChild(yes);
+      var no = el('button', 'btn', run ? 'Done for now' : 'Cancel'); no.type = 'button';
+      var skip = run ? el('button', 'btn', 'Skip') : null;
+      var yes = el('button', 'btn btn-primary', run && run.n < run.of ? 'Save and next' : 'Save'); yes.type = 'button'; yes.disabled = true;
+      row.appendChild(no); if (skip) { skip.type = 'button'; row.appendChild(skip); } row.appendChild(yes);
+      if (step) form.appendChild(step);
       form.appendChild(title); form.appendChild(hint); form.appendChild(stage); form.appendChild(cards); form.appendChild(row);
       dlg.appendChild(form);
 
@@ -82,9 +91,11 @@
 
       var done = false;
       function finish(v) { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(v); }
-      no.addEventListener('click', function () { finish(null); });
+      var stop = run ? { stop: true } : null;
+      no.addEventListener('click', function () { finish(stop); });
+      if (skip) skip.addEventListener('click', function () { finish({ skip: true }); });
       yes.addEventListener('click', function () { finish({ fx: fx, fy: fy, w: w, h: h }); });
-      dlg.addEventListener('cancel', function (e) { e.preventDefault(); finish(null); });
+      dlg.addEventListener('cancel', function (e) { e.preventDefault(); finish(stop); });
       document.body.appendChild(dlg);
       dlg.showModal();
       draw();

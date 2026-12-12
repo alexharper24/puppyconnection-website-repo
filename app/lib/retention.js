@@ -237,6 +237,8 @@ async function removeAccount(env, acct, budget) {
     ['videos', 'DELETE FROM puppy_videos WHERE breeder_id = ?'],
     ['documents', 'DELETE FROM documents WHERE breeder_id = ?'],
     ['guarantee', 'DELETE FROM breeder_guarantees WHERE breeder_id = ?'],
+    // migrations/0113. The addresses a puppy had before a rename.
+    ['old_addresses', `DELETE FROM puppy_old_slugs WHERE puppy_id IN (${inPuppies})`],
     ['puppies', 'DELETE FROM puppies WHERE breeder_id = ?'],
     ['litters', 'DELETE FROM litters WHERE breeder_id = ?'],
     ['parents', 'DELETE FROM parent_dogs WHERE breeder_id = ?'],

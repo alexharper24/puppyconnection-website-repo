@@ -15,7 +15,7 @@ import {
   owned, loadBreeder, requireApproved, requireDrafting, settings, auditStmt, dirtyStmt, checkVersion,
   littersWithPuppies, photoUrl, profileFields, profileStmt, profileBefore, noticeContactChange,
   BRAND, extrasFields, profileMissing, breederBreeds, brandUrl, serveBrand, litterFields, puppyFields, currentTerms, termsNeedAccept,
-  PUPPY_EDIT_COLS, puppySet, puppyValues, referenceFields, referenceStmt, loadReference, REFERENCE_ROLES,
+  PUPPY_EDIT_COLS, puppySet, puppyValues, referenceFields, referenceStmt, loadReference, REFERENCE_ROLES, puppySlug, puppySlugStmts,
 } from '../lib/store.js';
 import { sendMail, noticeTo, noticeOps, alertOps, alertOnce, failTest } from '../lib/mail.js';
 import { siteBreederSlug } from '../lib/export.js';
@@ -1443,7 +1443,7 @@ async function createPuppy(request, env) {
   const f = puppyFields(body, (await settings(env)).registries);
   const breed = await env.DB.prepare('SELECT name FROM breeds WHERE id = ?').bind(litter.breed_id).first();
   const id = ulid();
-  const slug = `${slugify(`${f.name} ${breed.name}`)}-${id.slice(-6).toLowerCase()}`;
+  const slug = puppySlug(f.name, breed.name, id);
   const t = now();
   await env.DB.batch([
     env.DB.prepare(
@@ -1458,9 +1458,7 @@ async function createPuppy(request, env) {
 // Plan P2.4. Faster entry for a whole litter.
 const MAX_AT_ONCE = 15;
 
-function newPuppySlug(name, breedName, id) {
-  return `${slugify(`${name} ${breedName}`)}-${id.slice(-6).toLowerCase()}`;
-}
+const newPuppySlug = puppySlug;
 
 /**
  * Add a litter's puppies in one step. The body gives how many girls, boys and puppies whose
@@ -1571,6 +1569,7 @@ async function updatePuppy(request, env, ctx, id) {
        WHERE id = ? AND breeder_id = ? AND version = ?`,
     ).bind(...puppyValues(f), now(), id, breeder.id, Number(body.version)),
     auditStmt(env, ...who(breeder), 'puppy.update', 'puppy', id, before, f),
+    ...(await puppySlugStmts(env, before, f.name)),
   ];
   if (await hasPublic(env, 'id = ?', id)) stmts.push(dirtyStmt(env));
   checkVersion((await env.DB.batch(stmts))[0], 'puppy');

@@ -465,6 +465,15 @@ BEGIN
 END;
 
 
+-- migrations/0113. Each address a puppy had on the site before a rename, forwarded by the build
+-- to her current page with a 301. Her address follows her name (lib/store.js puppySlugStmts).
+CREATE TABLE IF NOT EXISTS puppy_old_slugs (
+  slug       TEXT PRIMARY KEY,
+  puppy_id   TEXT NOT NULL REFERENCES puppies(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS puppy_old_slugs_puppy ON puppy_old_slugs (puppy_id);
+
 -- A photo is either uploaded (r2_key) or an imported Wix link kept until the photos are
 -- localized (external_url). Never both missing.
 CREATE TABLE IF NOT EXISTS photos (

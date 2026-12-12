@@ -374,7 +374,8 @@ export async function reserveTarget(env, slug) {
        FROM puppies p JOIN breeders b ON b.id = p.breeder_id LEFT JOIN breeder_profiles bp ON bp.breeder_id = p.breeder_id
        LEFT JOIN breeder_stripe_accounts a ON a.breeder_id = p.breeder_id
        LEFT JOIN kennel_pay_settings ks ON ks.breeder_id = p.breeder_id
-      WHERE p.slug = ?`,
+      WHERE p.slug = ?1 OR p.id = (SELECT puppy_id FROM puppy_old_slugs WHERE slug = ?1)
+      ORDER BY p.slug = ?1 DESC LIMIT 1`,
   ).bind(String(slug || '')).first();
 }
 

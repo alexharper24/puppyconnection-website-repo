@@ -181,7 +181,7 @@ const p0 = (g) => g.rows.reduce((a, b) => (b.anchor < a.anchor ? b : a));
 // its breed page rather than a missing page (Alex, 2026-10-25).
 export async function gonePuppies(env) {
   return (await env.DB.prepare(
-    `SELECT p.slug, p.legacy_slug, br.slug AS breed FROM puppies p JOIN litters l ON l.id = p.litter_id JOIN breeds br ON br.id = l.breed_id
+    `SELECT p.id, p.slug, p.legacy_slug, br.slug AS breed FROM puppies p JOIN litters l ON l.id = p.litter_id JOIN breeds br ON br.id = l.breed_id
       WHERE (p.inactive_stage IN ('offline','removed') AND p.publication_state = 'expired') OR p.publication_state = 'archived' ORDER BY p.slug`,
   ).all()).results;
 }

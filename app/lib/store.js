@@ -1,6 +1,6 @@
 // Reads and writes shared by both Workers, the ownership rule, and the audit trail.
 
-import { now, notFound, forbidden, bad, clean, cents, HttpError } from './util.js';
+import { now, notFound, forbidden, bad, clean, cents, HttpError, slugify } from './util.js';
 import { sendMail } from './mail.js';
 import { BRAND, serveBrand } from './media.js';
 
@@ -107,6 +107,49 @@ export function dirtyStmt(env) {
     `UPDATE site_state SET dirty = 1, dirty_since = COALESCE(dirty_since, ?), generation = generation + 1
       WHERE id = 1`,
   ).bind(now());
+}
+
+/**
+ * A puppy's page address follows her name (Amber, 2026-12-11). The slug is her name and breed and
+ * then the end of her id, so two puppies of one name never share an address. It was set once, when
+ * the puppy was made, so a copy made with Duplicate ("Aurora copy") and renamed Ainsley kept
+ * puppy-aurora-copy-....html, and a link that read Aurora opened Ainsley.
+ */
+export function puppySlug(name, breedName, id) {
+  return `${slugify(`${name} ${breedName}`)}-${id.slice(-6).toLowerCase()}`;
+}
+
+/** True when a slug starts with the puppy's own name. Imported Wix slugs pass as they are. */
+export function slugNamesPuppy(slug, name) {
+  const n = slugify(name);
+  return !!n && (slug === n || String(slug).startsWith(`${n}-`));
+}
+
+/**
+ * The statements that move a puppy to an address naming her, to run in the same batch after the
+ * UPDATE that saves her name. Each is guarded on the name and the old slug, so when that UPDATE
+ * lands nothing (a version conflict) these change nothing either. Once she has been on the site,
+ * the old address goes into puppy_old_slugs and the build forwards it to the new one with a 301
+ * (migrations/0113). Empty when her address already names her.
+ */
+export async function puppySlugStmts(env, puppy, name) {
+  if (slugNamesPuppy(puppy.slug, name)) return [];
+  const breed = await env.DB.prepare('SELECT br.name FROM litters l JOIN breeds br ON br.id = l.breed_id WHERE l.id = ?').bind(puppy.litter_id).first();
+  const base = puppySlug(name, breed ? breed.name : '', puppy.id);
+  let slug = base;
+  for (let n = 2; await env.DB.prepare(
+    'SELECT 1 FROM puppies WHERE slug = ? AND id != ? UNION ALL SELECT 1 FROM puppy_old_slugs WHERE slug = ? AND puppy_id != ?',
+  ).bind(slug, puppy.id, slug, puppy.id).first(); n += 1) slug = `${base}-${n}`;
+  const t = now();
+  return [
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO puppy_old_slugs (slug, puppy_id, created_at)
+        SELECT slug, id, ? FROM puppies WHERE id = ? AND slug = ? AND name = ? AND published_at IS NOT NULL`,
+    ).bind(t, puppy.id, puppy.slug, name),
+    env.DB.prepare('UPDATE puppies SET slug = ? WHERE id = ? AND slug = ? AND name = ?').bind(slug, puppy.id, puppy.slug, name),
+    env.DB.prepare('DELETE FROM puppy_old_slugs WHERE slug = ? AND puppy_id = ? AND EXISTS (SELECT 1 FROM puppies WHERE id = ? AND slug = ?)')
+      .bind(slug, puppy.id, puppy.id, slug),
+  ];
 }
 
 /**

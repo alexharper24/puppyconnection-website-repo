@@ -168,6 +168,7 @@ export function wipeStatements(env) {
     `DELETE FROM puppy_videos WHERE breeder_id ${NOT_SEED}`,
     // migrations/0050. Documents before their puppies and parents, and parents after the litters naming them.
     `DELETE FROM documents WHERE breeder_id ${NOT_SEED}`,
+    `DELETE FROM puppy_old_slugs WHERE puppy_id IN (SELECT id FROM puppies WHERE breeder_id ${NOT_SEED})`,
     `DELETE FROM puppies WHERE breeder_id ${NOT_SEED}`,
     `DELETE FROM litters WHERE breeder_id ${NOT_SEED}`,
     `DELETE FROM parent_dogs WHERE breeder_id ${NOT_SEED}`,

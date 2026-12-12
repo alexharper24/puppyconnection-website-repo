@@ -83,6 +83,12 @@ fi
 "$PY" --version
 PYTHONIOENCODING=utf-8 "$PY" "$CHECKER" "$OUT"
 
+# Every link to a puppy page names the puppy it opens, every puppy's address names her, and each
+# address she had before a rename forwards to her page (Amber, 2026-12-11). Source:
+# app/dev/puppy-link-check.mjs in the app repository.
+echo "=== puppy links"
+node build/puppy-link-check.mjs --dir "$OUT" --data "$DATA_DIR"
+
 echo "=== dist"
 rm -rf dist
 mkdir -p dist

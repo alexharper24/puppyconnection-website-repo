@@ -161,5 +161,42 @@ check('someone not on the sign-ins list is refused', r.status === 403 || r.statu
 r = await call('owner@puppyconnection.test', '/reports/breeders/rep-a?month=2026-11');
 check('the page carries no family detail', !/Pat Familyname|pat\.family/.test(r.text));
 
+console.log('\n-- which link a click was, kept for later (Alex, 2026-12-12)');
+{
+  const fs = await import('node:fs');
+  const { recordBeacon, CLICK_KINDS } = await import('../lib/stats.js');
+  await db.prepare("UPDATE breeders SET status = 'approved' WHERE id = 'rep-a'").run();
+  const pub = await db.prepare("SELECT id, slug FROM public_puppies WHERE breeder_id = 'rep-a' LIMIT 1").first();
+  const env = { DB: db, ASSETS: { fetch: async () => new Response(null, { status: 200 }) } };
+  const send = (body) => recordBeacon(new Request('https://site.test/api/beacon', { method: 'POST',
+    headers: { origin: 'https://site.test', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0' }, body: JSON.stringify(body) }), env);
+  const kinds = async (page) => Object.fromEntries((await db.prepare('SELECT kind, SUM(clicks) AS n FROM click_kinds WHERE page = ? GROUP BY kind').bind(page).all()).results.map((r) => [r.kind, r.n]));
+  const day = new Date().toISOString().slice(0, 10);
+  const clicksOn = async (id) => (await db.prepare('SELECT COALESCE(SUM(clicks), 0) AS n FROM puppy_stats WHERE puppy_id = ? AND day = ?').bind(id, day).first()).n;
+  const before = await clicksOn(pub.id);
+  for (const t of ['phone', 'email', 'phone', 'reserve', 'made-up']) await send({ k: 'click', s: pub.slug, t });
+  await send({ k: 'click', s: pub.slug });
+  await send({ k: 'view', s: pub.slug, t: 'phone' });
+  const k = await kinds(`puppy:${pub.id}`);
+  check('a puppy page click is counted once and its link kept by kind, an unknown or missing kind as unknown', await clicksOn(pub.id) === before + 6
+    && k.phone === 2 && k.email === 1 && k.reserve === 1 && k.unknown === 2 && Object.keys(k).length === 4, JSON.stringify(k));
+  await send({ k: 'pclick', s: 'breeder-alder-creek-puppies', t: 'website' });
+  await send({ k: 'page', s: 'breeder-alder-creek-puppies', t: 'website' });
+  check('a kennel page click keeps its link, and a view keeps none', JSON.stringify(await kinds('breeder-alder-creek-puppies')) === '{"website":1}');
+  const r = await breederReports({ DB: db }, ['rep-a'], new Date().toISOString().slice(0, 7), new Date().toISOString().slice(0, 10));
+  check('the report still shows clicks as one number', typeof r[0].total.clicks === 'number' && !reportHtml(r[0], {}).match(/Facebook clicks|phone clicks/i));
+  await db.exec('DROP TABLE click_kinds');
+  const b2 = await clicksOn(pub.id);
+  const res = await send({ k: 'click', s: pub.slug, t: 'email' });
+  check('without the table, as before the migration runs, the click itself is still counted', res.why === 'counted' && await clicksOn(pub.id) === b2 + 1);
+  const gen = fs.readFileSync(new URL('../build/generate.mjs', import.meta.url), 'utf8');
+  const links = gen.match(/<a [^>]*(?:href="(?:tel|mailto):|puppy-out|target="_blank" rel="noopener"><b>|Visit their website)[^`]*/g) || [];
+  const counted = links.filter((l) => !/data-k="/.test(l) && !/#their/.test(l));
+  check('every counted link the generator writes says its kind', !counted.length && CLICK_KINDS.filter((x) => x !== 'unknown').every((x) => gen.includes(`data-k="${x}"`)), counted.join('\n'));
+  const mig = fs.readFileSync(new URL('../migrations/0116_click_kinds.sql', import.meta.url), 'utf8');
+  check('migration 0116 makes the table and is safe to run twice', (await db.exec(mig), await db.exec(mig), true) && !!(await db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'click_kinds'").first()));
+  check('the nightly backup carries click_kinds', /'click_kinds'/.test(fs.readFileSync(new URL('../lib/jobs.js', import.meta.url), 'utf8').match(/BACKUP_TABLES = \[([\s\S]*?)\];/)[1]));
+}
+
 console.log(`\n${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

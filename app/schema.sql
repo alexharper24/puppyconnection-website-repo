@@ -126,6 +126,16 @@ CREATE TABLE IF NOT EXISTS page_source_stats (
   PRIMARY KEY (page, day, source)
 );
 CREATE INDEX IF NOT EXISTS page_source_stats_day ON page_source_stats(day, source);
+-- migrations/0116 (Alex, 2026-12-12). Which link each click was, per page per day: website, phone,
+-- email, facebook, breeder_page, reserve, deposit or unknown. page is 'puppy:<id>' for a puppy page,
+-- as in page_source_stats, and the file name for any other page. Shown nowhere yet.
+CREATE TABLE IF NOT EXISTS click_kinds (
+  page     TEXT NOT NULL,
+  day      TEXT NOT NULL,
+  kind     TEXT NOT NULL,
+  clicks   INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (page, day, kind)
+);
 
 -- Plan P2.7. A breeder asking Puppy Connection to close their account. An operator sees the
 -- request and marks it closed (resolved_at). Thirty days later the daily retention job removes the

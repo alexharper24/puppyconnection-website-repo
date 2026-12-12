@@ -320,9 +320,9 @@ const PAGE_COUNT_JS = `
   if (/(?:^|; )pc_staff=1(?:;|$)/.test(document.cookie)) return; // Puppy Connection's own browsers are not counted (Alex, 2026-11-01)
   var page = location.pathname.replace(/^\\//, '').replace(/\\.html$/, '') || 'index';
   if (!/^[a-z0-9-]{1,120}$/.test(page)) return;
-  function send(k) {
+  function send(k, t) {
     try {
-      var body = JSON.stringify({ k: k, s: page, c: window.pcSource ? window.pcSource() : undefined });
+      var body = JSON.stringify({ k: k, s: page, c: window.pcSource ? window.pcSource() : undefined, t: t });
       if (navigator.sendBeacon) navigator.sendBeacon('/api/beacon', new Blob([body], { type: 'text/plain' }));
       else fetch('/api/beacon', { method: 'POST', body: body, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(function () {});
     } catch (e) { /* counting never gets in the way of the page */ }
@@ -331,7 +331,7 @@ const PAGE_COUNT_JS = `
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('.contact-list a[href], .profile-actions a[href]');
     if (!a) return;
-    if (/^(tel|mailto|sms):/i.test(a.getAttribute('href')) || (/^https?:$/.test(a.protocol) && a.host !== location.host)) send('pclick');
+    if (/^(tel|mailto|sms):/i.test(a.getAttribute('href')) || (/^https?:$/.test(a.protocol) && a.host !== location.host)) send('pclick', a.getAttribute('data-k') || undefined);
   }, true);
 })();
 `;
@@ -339,11 +339,11 @@ const PAGE_COUNT_JS = `
 const PAGES_JS = `/* Puppy Connection generated pages. Written by app/build/generate.mjs. */
 (function () {
   'use strict';
-  function beacon(k, s) {
+  function beacon(k, s, t) {
     // A browser marked by the admin or by ?internal=1 is Puppy Connection's own and is not counted (Alex, 2026-11-01).
     if (/(?:^|; )pc_staff=1(?:;|$)/.test(document.cookie)) return;
     try {
-      var body = JSON.stringify({ k: k, s: s, c: window.pcSource ? window.pcSource() : undefined });
+      var body = JSON.stringify({ k: k, s: s, c: window.pcSource ? window.pcSource() : undefined, t: t });
       if (navigator.sendBeacon) navigator.sendBeacon('/api/beacon', new Blob([body], { type: 'text/plain' }));
       else fetch('/api/beacon', { method: 'POST', body: body, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(function () {});
     } catch (e) { /* counting never gets in the way of the page */ }
@@ -353,7 +353,8 @@ const PAGES_JS = `/* Puppy Connection generated pages. Written by app/build/gene
     var slug = page.getAttribute('data-puppy');
     beacon('view', slug);
     var box = document.querySelector('#detail');
-    if (box) box.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.contact-list a, .puppy-out')) beacon('click', slug); });
+    // Which link it was, kept for later (Alex, 2026-12-12). The breeder report still shows one number.
+    if (box) box.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('.contact-list a, .puppy-out'); if (a) beacon('click', slug, a.getAttribute('data-k') || undefined); });
   }
   var gal = document.querySelector('#dGallery');
   var frame = document.querySelector('#dMain');
@@ -1117,17 +1118,17 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
     // The buttons under the price (Alex, 2026-10-11): the puppy's own page on the breeder's site
     // when there is one, otherwise their listings page, and a jump to the contact details.
     const outLabel = ownPage(p) ? `See ${p.name} on the breeder's website` : "See the breeder's available puppies";
-    const outBtn = (p.breeder_url && !p.placed ? `<a class="btn btn-primary puppy-out" href="${esc(p.breeder_url)}" target="_blank" rel="noopener">${esc(outLabel)}</a>` : '')
+    const outBtn = (p.breeder_url && !p.placed ? `<a class="btn btn-primary puppy-out" data-k="breeder_page" href="${esc(p.breeder_url)}" target="_blank" rel="noopener">${esc(outLabel)}</a>` : '')
       // Stripe Connect (lib/connect.js). A breeder who takes payments online gets the Reserve button,
       // which replaces their own deposit link so the family sees one way to pay. No amount on the
       // button, which Stripe's own page shows with any card fee and tax (Alex, 2026-11-28).
-      + (p.reserve && !p.placed ? `<a class="btn btn-gold puppy-out puppy-reserve" href="${esc(p.reserve)}">Reserve ${esc(p.name)}</a>`
-        : p.deposit_url && !p.placed ? `<a class="btn btn-ghost puppy-out" href="${esc(p.deposit_url)}" target="_blank" rel="noopener">Place a deposit with the breeder</a>` : '');
+      + (p.reserve && !p.placed ? `<a class="btn btn-gold puppy-out puppy-reserve" data-k="reserve" href="${esc(p.reserve)}">Reserve ${esc(p.name)}</a>`
+        : p.deposit_url && !p.placed ? `<a class="btn btn-ghost puppy-out" data-k="deposit" href="${esc(p.deposit_url)}" target="_blank" rel="noopener">Place a deposit with the breeder</a>` : '');
     const contact = [
-      b && b.website ? `<li><a href="${esc(b.website)}" target="_blank" rel="noopener"><b>Website</b> ${esc(host(b.website))}</a></li>` : '',
-      b && b.phone ? `<li><a href="tel:${esc(tel(b.phone))}"><b>Call</b> ${esc(b.phone)}</a></li>` : '',
-      b && b.email ? `<li><a href="mailto:${esc(b.email)}"><b>Email</b> ${mailBreak(b.email)}</a></li>` : '',
-      b && b.facebook ? `<li><a href="${esc(b.facebook)}" target="_blank" rel="noopener"><b>Facebook</b> ${esc(b.name)}</a></li>` : '',
+      b && b.website ? `<li><a data-k="website" href="${esc(b.website)}" target="_blank" rel="noopener"><b>Website</b> ${esc(host(b.website))}</a></li>` : '',
+      b && b.phone ? `<li><a data-k="phone" href="tel:${esc(tel(b.phone))}"><b>Call</b> ${esc(b.phone)}</a></li>` : '',
+      b && b.email ? `<li><a data-k="email" href="mailto:${esc(b.email)}"><b>Email</b> ${mailBreak(b.email)}</a></li>` : '',
+      b && b.facebook ? `<li><a data-k="facebook" href="${esc(b.facebook)}" target="_blank" rel="noopener"><b>Facebook</b> ${esc(b.name)}</a></li>` : '',
     ].join('');
     const lead = p.photos[0];
     const body = `<main id="detail" data-puppy="${esc(p.slug)}">\n<span id="content" tabindex="-1"></span>
@@ -1453,10 +1454,10 @@ ${withGuides.map((b) => {
     const theirs = D.puppies.filter((p) => p.br === b).sort(byStanding);
     const raised = b.breeds.map((s) => D.breedBy[s]).filter(Boolean);
     const contact = [
-      b.website ? `<li><a href="${esc(b.website)}" target="_blank" rel="noopener"><b>Website</b> ${esc(host(b.website))}</a></li>` : '',
-      b.phone ? `<li><a href="tel:${esc(tel(b.phone))}"><b>Call</b> ${esc(b.phone)}</a></li>` : '',
-      b.email ? `<li><a href="mailto:${esc(b.email)}"><b>Email</b> ${mailBreak(b.email)}</a></li>` : '',
-      b.facebook ? `<li><a href="${esc(b.facebook)}" target="_blank" rel="noopener"><b>Facebook</b> ${esc(b.name)}</a></li>` : '',
+      b.website ? `<li><a data-k="website" href="${esc(b.website)}" target="_blank" rel="noopener"><b>Website</b> ${esc(host(b.website))}</a></li>` : '',
+      b.phone ? `<li><a data-k="phone" href="tel:${esc(tel(b.phone))}"><b>Call</b> ${esc(b.phone)}</a></li>` : '',
+      b.email ? `<li><a data-k="email" href="mailto:${esc(b.email)}"><b>Email</b> ${mailBreak(b.email)}</a></li>` : '',
+      b.facebook ? `<li><a data-k="facebook" href="${esc(b.facebook)}" target="_blank" rel="noopener"><b>Facebook</b> ${esc(b.name)}</a></li>` : '',
     ].join('');
     const others = breedersListing.filter((x) => x !== b).slice(0, 6);
     // SEO plan P13: the breeds this breeder lists, from their own listings, linked from a sentence.
@@ -1466,7 +1467,7 @@ ${withGuides.map((b) => {
       : '';
     const crumb = `<p class="eyebrow"><a href="breeders.html" style="color:inherit">Breeders</a></p>`;
     const head = `<div class="profile-head"><h1>${esc(b.name)}</h1>${place(b) ? `<p class="meta">${esc(place(b))}</p>` : ''}</div>
-    ${b.phone || b.email || b.website ? `<div class="btn-row profile-actions">${b.phone ? `<a class="btn btn-primary" href="tel:${esc(tel(b.phone))}">Call ${esc(b.phone)}</a>` : ''}${b.email ? `<a class="btn btn-ghost" href="mailto:${esc(b.email)}">Email</a>` : ''}${b.website ? `<a class="btn btn-ghost" href="${esc(b.website)}" target="_blank" rel="noopener">Visit their website</a>` : ''}<a class="btn btn-ghost" href="#their">See their puppies</a></div>` : ''}`;
+    ${b.phone || b.email || b.website ? `<div class="btn-row profile-actions">${b.phone ? `<a class="btn btn-primary" data-k="phone" href="tel:${esc(tel(b.phone))}">Call ${esc(b.phone)}</a>` : ''}${b.email ? `<a class="btn btn-ghost" data-k="email" href="mailto:${esc(b.email)}">Email</a>` : ''}${b.website ? `<a class="btn btn-ghost" data-k="website" href="${esc(b.website)}" target="_blank" rel="noopener">Visit their website</a>` : ''}<a class="btn btn-ghost" href="#their">See their puppies</a></div>` : ''}`;
     const kennelPhoto = breederPhoto(b.slug) || b.kennel_photo;
     const story = `<div class="prose">${paras(b.about)}${listedLine}</div>
       ${kennelPhoto ? `<figure class="breed-photo"><img src="${esc(kennelPhoto.local ? kennelPhoto.src : kennelPhoto.src)}"${kennelPhoto.local && objectPosition(kennelPhoto, 900, 600) ? ` style="object-position:${objectPosition(kennelPhoto, 900, 600)}"` : ''} alt="${esc(b.name)}" loading="lazy" decoding="async"></figure>` : ''}

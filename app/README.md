@@ -396,10 +396,11 @@ settings, terms and operators are not touched. The audit log and email log are k
 - The monthly breeder report (Amber via Alex, 2026-12-12, `lib/breeder-report.js`) is on Breeder
   reports in the admin and behind Monthly report on each breeder, for owners and staff. It prints
   one Letter page, two at most, and Print all prints every approved breeder with a page break
-  between them. Clicks are shown as one number because the beacon stores one click count per page
-  per day: a click is any tap on the breeder's website, phone, email or Facebook link, their Call,
+  between them. Clicks are shown as one number (Alex, 2026-12-12). The
+  beacon also keeps which link each click was in `click_kinds` (migrations/0116, from each link's
+  `data-k`), so the split can be shown later: a click is any tap on the breeder's website, phone, email or Facebook link, their Call,
   Email or Visit their website button, or a puppy's button to their page, Reserve or deposit.
-  Splitting them by kind needs a new column and a site change, and counts only from that release.
+  The split counts from the site build after 2026-12-12, and earlier clicks have no kind.
   Breeder profiles hold a town and state but no street address, so the window-envelope address
   block shows the contact, kennel and town. The whole report, for one breeder or all, is five D1
   queries, because the free plan allows 50 a request.

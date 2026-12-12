@@ -38,7 +38,8 @@
     });
   }
   function money(n) {
-    return n == null ? '' : '$' + Number(n).toLocaleString('en-US');
+    // Cents only when there are some, always two digits, as build/generate.mjs writes them.
+    return n == null ? '' : '$' + Number(n).toLocaleString('en-US', Number(n) % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {});
   }
   function qs(k) {
     return new URLSearchParams(location.search).get(k);

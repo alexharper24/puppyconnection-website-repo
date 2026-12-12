@@ -52,6 +52,8 @@ await db.batch([
     .bind(`ph-${i}`, kennelOf[l], `p-${i}`, `https://static.wixstatic.com/media/adopted${i}.jpg`, t)),
 ]);
 
+// A price with cents (Alex, 2026-12-12: 258750 cents read $2,587.5).
+await db.prepare("UPDATE puppies SET price_cents = 258750 WHERE slug = 'bo'").run();
 const { files } = await exportSite(env);
 const dataDir = path.join(TMP, 'data'), out = path.join(TMP, 'out'), none = path.join(TMP, 'none');
 for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dataDir, f)), { recursive: true }); fs.writeFileSync(path.join(dataDir, f), text); }
@@ -78,6 +80,7 @@ check('a breed with nothing listed falls back to the breeder\'s state', eve && e
 check('an adopted page shows Adopted in place of the price', /id="dPrice">Adopted</.test(page('ada')) && /id="dPrice">\$1,500</.test(page('abe')));
 const mates = page('dot').split('gone home</h2>')[1] || '';
 check('adopted littermates follow under their own heading, with no ready label', page('dot').includes('Littermate who has gone home') && mates.includes('puppy-dan.html') && !/card-ready"[^>]*>Ready/.test(mates));
+check('a price with cents shows two digits of them, and a whole price none', /id="dPrice">\$2,587\.50</.test(page('bo')) && page('ada').includes('$2,587.50<') && /id="dPrice">\$1,500</.test(page('abe')));
 check('an available puppy\'s page is unchanged', !row(page('abe')) && page('abe').includes('1 littermate'));
 
 fs.rmSync(TMP, { recursive: true, force: true });

@@ -56,7 +56,8 @@ function arg(name, dflt) {
 }
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = (n) => (n == null ? '' : `$${Number(n).toLocaleString('en-US')}`);
+// Whole dollars as $1,500, and cents only when there are some, always two digits, so 258750 cents reads $2,587.50 (Alex, 2026-12-12).
+const money = (n) => (n == null ? '' : `$${Number(n).toLocaleString('en-US', Number(n) % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {})}`);
 const hash = (s) => createHash('sha1').update(s).digest('hex').slice(0, 8);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const longDate = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? `${MONTHS[+m[2] - 1]} ${+m[3]}, ${m[1]}` : null; };

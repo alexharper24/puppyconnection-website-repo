@@ -2,7 +2,7 @@
 batch: 2026-12-12-draft-reminders
 asked_by: Amber via Alex, 2026-12-12
 branch: claude/draft-reminders
-switch: off            # draft_reminder_on stays 0 until Alex says yes to the dry-run count and sample
+switch: on             # turned on 2026-12-12 at Alex's yes, migration 0117
 tasks:
   - id: D1
     item: Migration 0115, the draft_reminders and draft_reminder_stops tables and the three settings, shipped off
@@ -37,9 +37,13 @@ tasks:
     status: done
     evidence: production-2026-12-12-pre0115.sql plus 0115 in SQLite, job run with dryRun on; 1 kennel, 1 puppy (ready), 1 email, 0 skipped; it is the only draft on production. Sample HTML and text sent through SendUserFile
   - id: D9
-    item: Turn draft_reminder_on to 1 in the admin
+    item: Turn draft_reminder_on to 1
+    status: done
+    evidence: Alex said yes on 2026-12-12. Migration 0117, backup production-2026-12-12-pre0117.sql Downloaded, rehearsed twice (PASS, run 2 no change), applied, read back draft_reminder_on 1 and one settings.update audit row
+  - id: D10
+    item: Check the first run on 2026-12-13 at 13:00 UTC sends one email to one kennel
     status: open
-    blocked_on: alex
+    blocked_on: claude
 excluded:
   - The monthly breeder reports in the admin, which another session is building
 ---

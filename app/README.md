@@ -225,6 +225,7 @@ node app/dev/publish-test.mjs   # plan P4.3 and P4.4: the publish against a stan
 node app/dev/puppy-address-test.mjs   # a puppy's address follows her name, old addresses forward with a 301 (Amber, 2026-12-11), no server
 node app/dev/draft-reminder-test.mjs [--http]   # draft reminder emails (migrations/0115, Amber 2026-12-12): first after 2 days, none within 7, weekly after, stops once listed or removed, the opt-out, never to suspended, pending or closed kennels
 node app/dev/breeder-report-test.mjs  # the monthly breeder report (Amber, 2026-12-12): the month's views and clicks, the month before, listed puppies, Could do more, the printed page, Print all in five queries, owners and staff only, no family details, no server
+node app/dev/adopted-more-test.mjs    # an adopted puppy's page leads on to puppies still available (Alex, 2026-12-12): littermates, the breeder's own, the same breed by state, then a state fallback, no server
 node app/dev/puppy-link-check.mjs --site https://www.puppy-connection.com --data https://portal.puppy-connection.com/data/export.json   # every puppy link names the puppy it opens; the site build runs it on the built pages
 node app/dev/wix-import-test.mjs        # plan P4.7: the Wix import into a copy, with a made-up pairing and a stand-in Wix on 8797
 node app/dev/restore-test.mjs   # plan P4.8: the nightly backup restored into a fresh local database, table by table

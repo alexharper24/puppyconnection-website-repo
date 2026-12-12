@@ -1031,7 +1031,7 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
       + (label ? `<span class="tag ${p.placed ? 'tag-sold' : 'tag-pending'}">${label}</span>` : '')
       + (p.mates > 1 ? `<span class="tag tag-litter">Litter of ${p.mates}</span>` : '')
       + `</div><div class="card-body"><div class="card-name">${esc(p.name)}</div><div class="card-breed">${esc(p.b.name)}</div>`
-      + `<div class="card-foot"><span class="price">${money(p.price)}</span><span class="card-ready"${p.l.ready_on ? ` data-ready="${esc(String(p.l.ready_on).slice(0, 10))}">${esc(readyLabel(p.l.ready_on, buildNow))}` : '>'}</span></div></div></a>`;
+      + `<div class="card-foot"><span class="price">${money(p.price)}</span><span class="card-ready"${p.l.ready_on && !p.placed ? ` data-ready="${esc(String(p.l.ready_on).slice(0, 10))}">${esc(readyLabel(p.l.ready_on, buildNow))}` : '>'}</span></div></div></a>`;
   }
   // One photo in the puppy page's frame. A square or portrait photo stays whole over a blurred fill of
   // itself, as the cards do (Alex, 2026-11-01), and the fill of a later photo loads with that photo.
@@ -1098,9 +1098,43 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
   // A breeder's hypoallergenic tag stays in the breeder's own words, and links to the low-shedding guide, which
   // explains what the word means for a puppy (Alex, 2026-11-11: let breeders say it the way families understand it).
   const hypoGuide = loadTopics(topics).some((t) => t.published && t.slug === 'low-shedding-puppies');
+  const MORE_CARDS = 8;
+  const adoptedMore = (p, b, mates) => {
+    const live = (x) => !x.placed && x.availability === 'available' && x.photos.length;
+    const seen = new Set();
+    const take = (xs) => xs.filter((x) => live(x) && !seen.has(x.slug)).map((x) => (seen.add(x.slug), x));
+    const own = [...take(mates),
+      ...take(b ? D.puppies.filter((x) => x.br === b && x.b.slug === p.b.slug).sort(byStanding) : []),
+      ...take(b ? D.puppies.filter((x) => x.br === b).sort(byStanding) : [])].slice(0, MORE_CARDS);
+    const home = b ? stateOf(b) : null;
+    const others = take(D.puppies.filter((x) => x.br !== b && x.b.slug === p.b.slug)
+      .sort((x, y) => (home ? (stateOf(y.br) === home) - (stateOf(x.br) === home) : 0) || byStanding(x, y)))
+      .slice(0, MORE_CARDS - own.length);
+    // No puppy of this breed is listed anywhere: the newest puppies in the breeder's state, or anywhere.
+    if (!own.length && !others.length) {
+      const inState = home ? take(D.puppies.filter((x) => stateOf(x.br) === home).sort(byStanding)).slice(0, MORE_CARDS) : [];
+      const near = inState.length ? inState : take(D.puppies.slice().sort(byStanding)).slice(0, MORE_CARDS);
+      const S = inState.length ? listedStateOf(b) : null;
+      return { list: near, eyebrow: `${p.name} has gone home`, title: S ? `Puppies available in ${S}` : 'Puppies available now',
+        link: S ? pageFor.statePuppies(S) : 'puppies.html', linkText: S ? `All puppies in ${S}` : 'All puppies' };
+    }
+    const name = b ? b.name : 'this breeder';
+    const title = !others.length ? `More puppies from ${name}`
+      : !own.length ? `Available ${p.b.name} puppies`
+      : `More from ${name} and other ${p.b.name} breeders`;
+    const toBreed = listedBreeds.includes(p.b) || !b;
+    return { list: [...own, ...others], eyebrow: `${p.name} has gone home`, title,
+      link: toBreed ? pageFor.breed(p.b.slug) : pageFor.breeder(b.slug), linkText: toBreed ? `All ${p.b.name} puppies` : `All puppies from ${b.name}` };
+  };
   for (const p of D.allPuppies) {
     const b = realBreeder(p.br) ? p.br : null;
     const mates = D.allPuppies.filter((x) => x.litter === p.litter && x.slug !== p.slug).sort(byStanding);
+    // An adopted puppy's page leads on to puppies a family can still ask about (Alex, 2026-12-12): its
+    // available littermates, then the breeder's other puppies, then the same breed from other breeders in
+    // the breeder's state and then elsewhere, up to MORE_CARDS. The breeder's own fill the row first.
+    // Its adopted littermates follow in their own section.
+    const more = p.placed ? adoptedMore(p, b, mates) : { list: [] };
+    const shownMates = p.placed ? mates.filter((x) => x.placed) : mates;
     const facts = [['Breed', p.b.name], ['Sex', p.sex ? p.sex[0].toUpperCase() + p.sex.slice(1) : null], ['Color', p.color], ['Coat type', p.coat],
       ['Born', longDate(p.l.born_on)], ['Ready to go home', longDate(p.l.ready_on)], ['Deposit', p.deposit ? money(p.deposit) : null],
       ['Mother', parentFact(p.l.mom, p.l.mom_weight_lb)], ['Father', parentFact(p.l.dad, p.l.dad_weight_lb)],
@@ -1136,7 +1170,7 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
   <div class="wrap detail-grid">
     <div class="d-title">
       <p class="eyebrow" id="dBreed">${breedName(p.b)}</p>
-      <div class="name-row"><h1 id="dName">${esc(p.name)}</h1><span class="price" id="dPrice">${money(p.price)}</span></div>
+      <div class="name-row"><h1 id="dName">${esc(p.name)}</h1><span class="price${p.placed ? ' is-adopted' : ''}" id="dPrice">${p.placed ? 'Adopted' : money(p.price)}</span></div>
       ${outBtn || (b && !p.placed) ? `<div class="btn-row d-actions">${outBtn}${b && !p.placed ? `<a class="btn btn-ghost" href="#dBreeder">Contact the breeder</a>` : ''}</div>` : ''}
       ${p.placed ? '<p class="meta">Adopted. This puppy has gone home and stays here so its litter can be seen.</p>' : p.availability === 'pending' ? '<p class="meta">Pending. Ask the breeder whether this puppy is still open.</p>' : ''}
     </div>
@@ -1162,7 +1196,7 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
         <h2 class="breeder-name">${esc(b ? b.name : 'Breeder to be confirmed')}</h2>
         <p class="breeder-note seller-statement">Puppy Connection does not sell puppies. This puppy is sold by its breeder, and the sale is agreed between you and the breeder.</p>
         ${contact ? `<ul class="contact-list">${contact}</ul>` : '<p class="disclaimer">Contact details for this breeder are being confirmed.</p>'}
-        ${b ? `<p style="margin:.9rem 0 0"><a href="${pageFor.breeder(b.slug)}">See all puppies from ${esc(b.name)}</a></p>` : ''}
+        ${b && (!p.placed || D.puppies.some((x) => x.br === b && !x.placed)) ? `<p style="margin:.9rem 0 0"><a href="${pageFor.breeder(b.slug)}">See all puppies from ${esc(b.name)}</a></p>` : ''}
         ${b && listedStateOf(b) ? `<p style="margin:.4rem 0 0"><a href="${pageFor.statePuppies(listedStateOf(b))}">More puppies for sale in ${esc(listedStateOf(b))}</a></p>` : ''}
         ${b ? `<p class="small" style="margin:.6rem 0 0"><a href="${esc(`${portal}/report?puppy=${encodeURIComponent(p.slug)}`)}" rel="nofollow">Report this listing</a></p>` : ''}
       </div>
@@ -1174,10 +1208,16 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
     </div>` : ''}
   </div>
 </section>
-${mates.length ? `<section class="band band-warm">
+${p.placed && more.list.length ? `<section class="band adopted-more">
   <div class="wrap">
-    <div class="sec-head"><div><p class="eyebrow">Same litter</p><h2>${mates.length} ${mates.length === 1 ? 'littermate' : 'littermates'}</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
-    ${grid(mates, '', undefined, false)}
+    <div class="sec-head"><div><p class="eyebrow">${esc(more.eyebrow)}</p><h2>${esc(more.title)}</h2></div><a class="link-more" href="${more.link}">${esc(more.linkText)}</a></div>
+    ${grid(more.list, '', undefined, false)}
+  </div>
+</section>` : ''}
+${shownMates.length ? `<section class="band band-warm">
+  <div class="wrap">
+    <div class="sec-head"><div><p class="eyebrow">Same litter</p><h2>${p.placed ? `${shownMates.length === 1 ? 'Littermate' : 'Littermates'} who ${shownMates.length === 1 ? 'has' : 'have'} gone home` : `${shownMates.length} ${shownMates.length === 1 ? 'littermate' : 'littermates'}`}</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
+    ${grid(shownMates, '', undefined, false)}
   </div>
 </section>` : ''}
 </main>`;

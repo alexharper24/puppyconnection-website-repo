@@ -687,6 +687,10 @@ const EDITABLE = {
   inactivity_days: (v) => /^\d{1,3},\d{1,3},\d{1,3},\d{1,3}$/.test(v) && v.split(',').map(Number).every((n, i, a) => n >= 1 && (i === 0 || n > a[i - 1])),
   // migrations/0107. Puppy Connection's share of each family deposit, in whole percent, 0 to 50.
   family_fee_percent: (v) => /^\d{1,2}$/.test(v) && Number(v) <= 50,
+  // migrations/0115. The draft reminder emails: on or off, days before the first, and days between the rest.
+  draft_reminder_on: (v) => v === '0' || v === '1',
+  draft_reminder_first_days: (v) => /^\d{1,2}$/.test(v) && Number(v) >= 1,
+  draft_reminder_repeat_days: (v) => /^\d{1,2}$/.test(v) && Number(v) >= 1,
   // terms_version is no longer typed in here. Publishing on the Terms screen sets it (plan P3.4).
 };
 

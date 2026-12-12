@@ -95,7 +95,7 @@ async function failureAlerts() {
   check('a failed daily job emails the owners', a.length === 3 && to(a) === WANT);
   a = await alerts(env, '%nightly backup job failed%');
   check('a failed nightly backup emails the owners with the cause', a.length === 3 && /R2 refused the write/.test(a[0].body), a[0]?.body);
-  check('the other daily jobs still ran', out.filter((r) => r.ok).map((r) => r.job).join(',') === 'inactivity,housekeeping,retention,links', JSON.stringify(out.map((r) => [r.job, r.ok])));
+  check('the other daily jobs still ran', out.filter((r) => r.ok).map((r) => r.job).join(',') === 'inactivity,drafts,housekeeping,retention,links', JSON.stringify(out.map((r) => [r.job, r.ok])));
 
   // A failed publish: the deploy hook cannot be reached.
   env = await freshEnv({ PUBLISH_MODE: 'hook', PUBLISH_HOOK_URL: 'http://localhost:9/hook' });

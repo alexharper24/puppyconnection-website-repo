@@ -35,6 +35,7 @@ import { cleanImage } from '../lib/images.js';
 import { reportTarget, reportForm, saveReport } from '../lib/reports.js';
 import { photoCheckMode, checkPhoto, reasonText } from '../lib/photocheck.js';
 import { photoPassedStmts, scheduleFor, inactivitySettings } from '../lib/inactivity.js';
+import { draftRemindersOn, setDraftReminders } from '../lib/drafts.js';
 import {
   streamMode, createUpload, refreshVideo, hostOf, removeVideo, videoUrls, simUpload, simServe, MAX_UPLOAD_BYTES,
 } from '../lib/stream.js';
@@ -1156,6 +1157,8 @@ async function account(request, env) {
     max_members: MAX_MEMBERS, close_request: await openRequest(env, breeder.id),
     is_main: !s.operator && email.toLowerCase() === String(breeder.email).toLowerCase(),
     operator: s.operator, security,
+    // migrations/0115. Whether the person signed in gets the draft reminder emails. An operator session sees none.
+    draft_reminders: s.operator ? null : { on: await draftRemindersOn(env, email) },
     // Workplan A24. Whether Puppy Connection may open the portal as this kennel.
     access: { on: !!breeder.manage_access, by: breeder.manage_access_by, at: breeder.manage_access_at, how: breeder.manage_access_how } });
 }
@@ -2869,6 +2872,54 @@ async function breederStop(request, env) {
   return breederStopDone(row.email, t, !on);
 }
 
+// ------------------------------------------------------------------ draft reminders (migrations/0115)
+// Every draft reminder carries the person's own link here, made from their breeder_mail_prefs token. It turns the
+// draft reminders off for that address, and only those. The Account page in the portal has the same switch.
+
+const DRAFT_STILL_LINE = 'Emails about your account, payments and live listings still come.';
+
+/** GET changes nothing, because mail scanners open links first. The button posts. */
+async function draftStopPage(request, env) {
+  const t = new URL(request.url).searchParams.get('t') || '';
+  const row = await env.DB.prepare('SELECT email FROM breeder_mail_prefs WHERE token = ?').bind(t).first();
+  if (!row) return html(page('Link not recognized', '<h1>That link was not recognized</h1><p>If you still get draft reminders, reply to one and we will stop them.</p>'), 400);
+  if (!(await draftRemindersOn(env, row.email))) return draftStopDone(row.email, t, true);
+  return html(page('Stop draft reminders', `<h1>Stop draft reminders</h1>
+<p>Press the button and we will stop the reminders about puppies saved as drafts to ${esc(row.email)}. ${esc(DRAFT_STILL_LINE)}</p>
+<form method="post" action="/draft-reminders/stop"><input type="hidden" name="t" value="${esc(t)}">
+<button class="btn btn-primary" type="submit">Stop draft reminders</button></form>`));
+}
+
+function draftStopDone(email, t, off) {
+  return html(page(off ? 'Draft reminders stopped' : 'Draft reminders back on', off
+    ? `<h1>Draft reminders are off</h1><p>${esc(email)} will not get reminders about puppies saved as drafts any more. ${esc(DRAFT_STILL_LINE)} You can turn them back on here or on the Account page in the breeder portal.</p>
+<form method="post" action="/draft-reminders/stop"><input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="on" value="1">
+<button class="btn" type="submit">Turn them back on</button></form>`
+    : `<h1>Draft reminders are on</h1><p>${esc(email)} will get reminders about puppies saved as drafts again.</p>`));
+}
+
+/** The button, the Turn them back on button, and the one-click POST mail providers send for List-Unsubscribe-Post (RFC 8058). */
+async function draftStop(request, env) {
+  let t = new URL(request.url).searchParams.get('t') || '', on = false;
+  const form = await request.formData().catch(() => null);
+  if (!t) t = String(form?.get('t') || '');
+  if (form && String(form.get('on') || '') === '1') on = true;
+  const row = await env.DB.prepare('SELECT email FROM breeder_mail_prefs WHERE token = ?').bind(t).first();
+  if (!row) return html(page('Link not recognized', '<h1>That link was not recognized</h1><p>If you still get draft reminders, reply to one and we will stop them.</p>'), 400);
+  await setDraftReminders(env, row.email, on, { type: 'breeder', email: row.email });
+  return draftStopDone(row.email, t, !on);
+}
+
+/** The switch on the Account page, for the person signed in. */
+async function setDraftRemindersRoute(request, env) {
+  requireSameOrigin(request);
+  const s = await needOwnSession(request, env);
+  const body = await readJson(request);
+  if (typeof body.on !== 'boolean') throw bad('Say on or off.');
+  await setDraftReminders(env, s.email, body.on, { type: 'breeder', email: s.email });
+  return json({ on: await draftRemindersOn(env, s.email) });
+}
+
 // ------------------------------------------------------------------ email results (migrations/0111)
 // Resend reports deliveries, bounces, spam reports, opens and clicks on list and breeder emails here
 // (lib/email-results.js). RESEND_WEBHOOK_SECRET is the endpoint's signing secret from Resend's Webhooks page.
@@ -3152,6 +3203,8 @@ const ROUTES = [
   ['POST', /^\/unsubscribe$/, unsubscribe],
   ['GET', /^\/breeder-emails\/stop$/, (r, e) => breederStopPage(r, e)],
   ['POST', /^\/breeder-emails\/stop$/, breederStop],
+  ['GET', /^\/draft-reminders\/stop$/, (r, e) => draftStopPage(r, e)],
+  ['POST', /^\/draft-reminders\/stop$/, draftStop],
   ['POST', /^\/resend\/webhook$/, resendWebhook],
   ['GET', /^\/privacy$/, (r, e) => html(page('Privacy policy', privacyPage(e), { wide: true }))],
   ['GET', /^\/terms$/, async (r, e) => html(page('Listing terms', termsPage(await currentTerms(e)), { wide: true }))],
@@ -3173,6 +3226,7 @@ const ROUTES = [
   ['POST', /^\/api\/account\/close\/withdraw$/, withdrawClose],
   ['POST', /^\/api\/account\/members\/([\w-]+)\/main$/, makeMain],
   ['PUT', /^\/api\/account\/access$/, setAccess],
+  ['PUT', /^\/api\/account\/draft-reminders$/, setDraftRemindersRoute],
   ['PUT', /^\/api\/account\/password$/, changePassword],
   ['POST', /^\/api\/account\/authenticator$/, authenticatorStart],
   ['POST', /^\/api\/account\/authenticator\/confirm$/, authenticatorConfirm],

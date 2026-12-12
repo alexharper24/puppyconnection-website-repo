@@ -71,6 +71,7 @@ export const TEMPLATE_HTML = {
   photo_reminder: { opener: 'Hi, families love seeing how your puppies look today.', button: 'Open the breeder portal' },
   listing_offline: { opener: 'Hi, here is an update on your listings and how to bring them back.', button: 'Open the breeder portal' },
   listing_removed: { opener: 'Hi, here is an update on your listings and how to list them again.', button: 'Open the breeder portal' },
+  draft_reminder: { opener: 'Hi, a quick note about the puppies waiting in your portal.', button: 'Open your Overview' },
   photo_hold: { opener: 'Hi, we need a little help with your puppy photos.', button: 'Add a photo' },
   photo_sent_back: { opener: 'Hi, we need a little help with one of your photos.', button: 'Open the breeder portal' },
   listing_report: { staff: true, button: 'Open the report' },

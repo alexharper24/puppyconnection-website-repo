@@ -158,7 +158,9 @@ const BACKUP_TABLES = ['breeders', 'breeder_profiles', 'breeder_references', 'pe
   // Added 2026-12-09 (migrations/0109). The named mailing lists. Subscribers carry the list's id, with no foreign key.
   'mailing_lists',
   // Added 2026-12-12 (migrations/0115). When each kennel was last sent a draft reminder, and who turned them off.
-  'draft_reminders', 'draft_reminder_stops'];
+  'draft_reminders', 'draft_reminder_stops',
+  // Added 2026-12-12 (migrations/0116). Which link each click was, kept for the breeder report.
+  'click_kinds'];
 async function backup(env) {
   const dump = { taken_at: now(), tables: {} };
   let rows = 0;

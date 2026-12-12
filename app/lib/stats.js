@@ -47,6 +47,22 @@ async function countSource(env, day, kind, page, source, col) {
     return true;
   } catch { return false; }
 }
+// Which link a click was (Alex, 2026-12-12), sent as data-k on each counted link by build/generate.mjs
+// and kept in click_kinds (migrations/0116). The admin and the breeder report still show one click
+// number; this keeps the split so it can be shown later. A page still holding the older script sends
+// none and counts as 'unknown'.
+export const CLICK_KINDS = ['website', 'phone', 'email', 'facebook', 'breeder_page', 'reserve', 'deposit', 'unknown'];
+
+// Written after the main count and apart from it, so a failure here never loses the click itself.
+async function countKind(env, day, page, kind) {
+  try {
+    await env.DB.prepare(
+      `INSERT INTO click_kinds (page, day, kind, clicks) VALUES (?, ?, ?, 1)
+       ON CONFLICT (page, day, kind) DO UPDATE SET clicks = clicks + 1`,
+    ).bind(page, day, kind).run();
+    return true;
+  } catch { return false; }
+}
 const SLUG_RX = /^[a-z0-9-]{1,120}$/;
 
 // The kind of page a file name is, for the day's totals in traffic_daily and the admin's chart.
@@ -88,6 +104,7 @@ export async function recordBeacon(request, env) {
   const slug = String((body && body.s) || '');
   if (!col || !SLUG_RX.test(slug)) return done('shape');
   const source = SOURCES.includes(body.c) ? body.c : 'unknown';
+  const linkKind = CLICK_KINDS.includes(body.t) ? body.t : 'unknown';
   if (isPage && pageKind(slug) === 'puppy') return done('shape');
 
   const ip = request.headers.get('cf-connecting-ip') || 'local';
@@ -127,6 +144,7 @@ export async function recordBeacon(request, env) {
       dailyStmt(env, day, pageKind(slug), col),
     ]);
     await countSource(env, day, pageKind(slug), slug, source, col);
+    if (col === 'clicks') await countKind(env, day, slug, linkKind);
     return done('counted');
   }
   const pup = await env.DB.prepare('SELECT id FROM public_puppies WHERE slug = ?').bind(slug).first();
@@ -139,6 +157,7 @@ export async function recordBeacon(request, env) {
     dailyStmt(env, day, 'puppy', col),
   ]);
   await countSource(env, day, 'puppy', `puppy:${pup.id}`, source, col);
+  if (col === 'clicks') await countKind(env, day, `puppy:${pup.id}`, linkKind);
   return done('counted');
 }
 

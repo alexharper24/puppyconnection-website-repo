@@ -44,6 +44,7 @@ import {
 } from '../lib/checklist.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
+import { breederReports, pickMonth, reportMonths, reportPage, monthName } from '../lib/breeder-report.js';
 
 /** The scheduled jobs, their last run, and a way to run one now (lib/jobs.js). */
 async function listJobs(req, env) {
@@ -1074,6 +1075,43 @@ async function trafficTop(req, env) {
   }
   out.sort((a, b) => b.views - a.views || b.clicks - a.clicks);
   return json({ from, to, kind, source, site: env.SITE_ORIGIN || null, pages: out.slice(0, LIMIT) });
+}
+
+// ------------------------------------------------------------------ monthly breeder reports
+
+// Amber via Alex, 2026-12-12. Each breeder's month, read without signing in as them, printed and
+// mailed (lib/breeder-report.js). Owners and staff. Nothing here names a family or a payment.
+
+/** Every approved breeder's month in one table, for the overview Amber sorts. */
+async function breederReportList(req, env) {
+  const today = now().slice(0, 10);
+  const month = pickMonth(new URL(req.url).searchParams.get('month'), today);
+  const all = await breederReports(env, null, month, today);
+  return json({ month, months: reportMonths(today), prev_counted: all.length ? all[0].prev_counted : false,
+    breeders: all.map((r) => ({ id: r.id, business_name: r.business_name, city: r.city, state: r.state,
+      views: r.total.views, clicks: r.total.clicks, prev_views: r.total.prev_views, prev_clicks: r.total.prev_clicks,
+      kennel_views: r.kennel.views, puppy_views: r.puppies.views, listed: r.listed.length, drafts: r.drafts, more: r.more.length })) });
+}
+
+/** The printable report for one breeder, or for every approved breeder with a page break between them. */
+async function breederReportPage(req, env, ctx, id) {
+  const today = now().slice(0, 10);
+  const month = pickMonth(new URL(req.url).searchParams.get('month'), today);
+  let list;
+  if (id) {
+    if (!(await env.DB.prepare('SELECT 1 FROM breeder_profiles WHERE breeder_id = ?').bind(id).first())) throw notFound();
+    list = await breederReports(env, [id], month, today);
+  } else {
+    list = await breederReports(env, null, month, today);
+  }
+  const html = reportPage(list, {
+    month, months: reportMonths(today), portal: env.PORTAL_ORIGIN || '',
+    title: id ? `${list[0].business_name}, ${monthName(month)} report` : `Breeder reports, ${monthName(month)}`,
+    action: id ? `/reports/breeders/${encodeURIComponent(id)}` : '/reports/breeders',
+    allHref: id ? `/reports/breeders?month=${month}` : null,
+    back: `/#/breeder-reports?month=${month}`,
+  });
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store' } });
 }
 
 // Names for the pages that are not a breed, breeder or puppy. Any other page, such as a guide or a
@@ -2204,6 +2242,9 @@ const STAFF_ALLOWED = [
   // Alex, 2026-12-07. Staff write breeder emails on the Mailing list screen, moving a draft between all breeders and one
   // kennel. The handler keeps list emails and the subscriber list with the owners.
   ['PUT', /^\/api\/campaigns\/[\w-]+\/audience$/],
+  // Amber via Alex, 2026-12-12. Owners and staff read and print each breeder's monthly report.
+  ['GET', /^\/api\/breeder-reports$/],
+  ['GET', /^\/reports\/breeders(\/[\w-]+)?$/],
 ];
 // The admin's pages may show pictures from the portal and the email logo from the public site,
 // because the list email preview loads both from the same public addresses the email uses (Alex,
@@ -2324,6 +2365,9 @@ const ROUTES = [
   ['GET', /^\/api\/email-log$/, emailLog],
   ['GET', /^\/api\/reports$/, reports],
   ['GET', /^\/api\/reports\/traffic$/, traffic],
+  ['GET', /^\/api\/breeder-reports$/, breederReportList],
+  ['GET', /^\/reports\/breeders$/, (r, e, c) => breederReportPage(r, e, c, null)],
+  ['GET', /^\/reports\/breeders\/([\w-]+)$/, breederReportPage],
   ['GET', /^\/api\/reports\/traffic\/top$/, trafficTop],
   ['GET', /^\/api\/reports\/(months|breeds|summary|views|searches|new_breeders|sales)\.csv$/, reportCsv],
   ['POST', /^\/api\/checkouts\/([\w-]+)\/refund$/, refundCheckout],

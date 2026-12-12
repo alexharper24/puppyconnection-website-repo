@@ -222,6 +222,8 @@ node app/dev/add-breeder-test.mjs       # Add a breeder from the admin (2026-11-
 node app/dev/breeder-email-test.mjs [--http]  # Named mailing lists (migrations/0109, parts 3 and 4): a send to one list never reaches another, the move, the import choice, the unsubscribe. Breeder emails (migrations/0108): who they reach (approved kennels only, one copy per address, nobody who turned announcements off), the kennel-name greeting, the stop link, staff kept to breeder emails, moving a Mailing list draft between the list, every breeder and one kennel, Activity and history
 node app/dev/email-results-test.mjs [--http]  # Email results (migrations/0111): Resend's signed notices, each kind counted once per message, a permanent bounce or spam report taking the address off, an unsubscribe counted against the email it came in. --http needs the portal started with RESEND_WEBHOOK_SECRET set to the same test value
 node app/dev/publish-test.mjs   # plan P4.3 and P4.4: the publish against a stand-in GitHub on 8798, the generator, the binding, the cron, CPU, and the generated site's Worker on 8795
+node app/dev/puppy-address-test.mjs   # a puppy's address follows her name, old addresses forward with a 301 (Amber, 2026-12-11), no server
+node app/dev/puppy-link-check.mjs --site https://www.puppy-connection.com --data https://portal.puppy-connection.com/data/export.json   # every puppy link names the puppy it opens; the site build runs it on the built pages
 node app/dev/wix-import-test.mjs        # plan P4.7: the Wix import into a copy, with a made-up pairing and a stand-in Wix on 8797
 node app/dev/restore-test.mjs   # plan P4.8: the nightly backup restored into a fresh local database, table by table
 node app/dev/demo-test.mjs      # plan P5.1: the demo breeders and Reset demo data, refused outside staging, seed untouched
@@ -436,6 +438,13 @@ settings, terms and operators are not touched. The audit log and email log are k
   published version is its own row, and `settings.terms_version` names the current one, so the
   Settings screen no longer edits it. A breeder on an older version sees a banner and an accept
   button on every screen, and nothing is blocked while they have not accepted.
+- A puppy's page address follows her name (Amber, 2026-12-11). Duplicate names a copy "<name>
+  copy" and Add puppies names them "Girl 1", and the address used to stay as first saved, so a link
+  reading Aurora opened Ainsley. Any save whose name the address does not start with moves her to
+  `<name>-<breed>-<end of id>` (`puppySlugStmts` in `lib/store.js`), and once she has been on the
+  site the old address goes into `puppy_old_slugs` (migrations/0113), which the build forwards to her
+  page with a 301 and Reserve and Report still accept. Imported Wix addresses that start with the
+  name stay as they are. The site build runs `build/puppy-link-check.mjs` and stops on a mismatch.
 - Publish now (plan P3.5) calls `publishNow()` in `lib/publish.js`. `PUBLISH_MODE` unset (mark)
   only records the site as published, because staging reads the database live. P4.4 fills the
   `portal` publisher, which calls the portal through a `PORTAL` service binding.

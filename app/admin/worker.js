@@ -9,7 +9,7 @@ import {
 import {
   loadBreeder, settings, auditStmt, dirtyStmt, checkVersion, littersWithPuppies, photoUrl,
   profileFields, profileStmt, profileBefore, noticeContactChange, profileMissing, extrasFields, breederBreeds, brandUrl, serveBrand,
-  litterFields, puppyFields, litterInput, puppyInput, currentTerms, contactChanges, puppySet, puppyValues, loadReference,
+  litterFields, puppyFields, litterInput, puppyInput, currentTerms, contactChanges, puppySet, puppyValues, loadReference, puppySlugStmts,
 } from '../lib/store.js';
 import { sendMail } from '../lib/mail.js';
 import { videoUrls, removeVideo, streamMode, createUpload, refreshVideo, hostOf, MAX_UPLOAD_BYTES } from '../lib/stream.js';
@@ -589,6 +589,7 @@ async function editPuppy(req, env, ctx, id, who) {
        WHERE id = ? AND version = ?`,
     ).bind(...puppyValues(f), now(), id, Number(body.version)),
     auditStmt(env, 'operator', who.email, 'puppy.update', 'puppy', id, { ...puppyInput(p), breeder_id: p.breeder_id }, { ...f, breeder_id: p.breeder_id }),
+    ...(await puppySlugStmts(env, p, f.name)),
     dirtyStmt(env),
   ]);
   checkVersion(res[0], 'puppy');

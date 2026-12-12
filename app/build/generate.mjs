@@ -1771,6 +1771,12 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
   fs.writeFileSync(path.join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.map(urlEntry).join('\n')}\n</urlset>\n`);
   fs.writeFileSync(path.join(out, 'robots.txt'), indexable ? `User-agent: *\nAllow: /\n\nSitemap: ${base}sitemap.xml\n` : 'User-agent: *\nDisallow: /\n');
   const redirects = D.allPuppies.filter((p) => p.legacy_slug).map((p) => `/product-page/${p.legacy_slug} /${pageFor.puppy(p.slug)} 301`).sort();
+  // migrations/0113 (Amber, 2026-12-11). A puppy's address follows her name, so each address she had
+  // before a rename forwards to her page, and an old address of one taken off the site goes where
+  // her current one does. An old address that is some puppy's page now is never forwarded.
+  const current = new Set(D.allPuppies.map((p) => p.slug));
+  const renamed = D.allPuppies.filter((p) => fs.existsSync(path.join(out, pageFor.puppy(p.slug))))
+    .flatMap((p) => (p.old_slugs || []).filter((o) => !current.has(o)).map((o) => `/${pageFor.puppy(o)} /${pageFor.puppy(p.slug)} 301`));
   // The old Wix pages other than puppies (build/legacy-pages.tsv), after the per-puppy lines so a
   // specific puppy wins over the /product-page/* fallback. A breed page is only built while the
   // breed has listings, so a target this build did not write falls back to the breeds index rather
@@ -1784,7 +1790,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
   // Workplan A2. A puppy the inactivity schedule took off the site forwards to its breed page, or to
   // the breeds index while that breed has no page, and so does its old Wix address.
   const gone = D.breeds.flatMap((b) => (b.gone || []).map((g) => ({ ...g, to: fs.existsSync(path.join(out, pageFor.breed(b.slug))) ? `/${pageFor.breed(b.slug)}` : '/breeds.html' })))
-    .flatMap((g) => [`/${pageFor.puppy(g.slug)} ${g.to} 301`, ...(g.legacy_slug ? [`/product-page/${g.legacy_slug} ${g.to} 301`] : [])]).sort();
+    .flatMap((g) => [`/${pageFor.puppy(g.slug)} ${g.to} 301`, ...(g.old_slugs || []).filter((o) => !current.has(o)).map((o) => `/${pageFor.puppy(o)} ${g.to} 301`), ...(g.legacy_slug ? [`/product-page/${g.legacy_slug} ${g.to} 301`] : [])]).sort();
   // Old Wix puppy addresses Google still holds for puppies Wix took down before the import
   // (build/legacy-products.txt, from Search Console 2026-11-14). Each goes to the breed named at the
   // end of its address, so a buyer who searched for a Great Dane lands on Great Danes rather than on
@@ -1807,9 +1813,9 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
     const from = l.split(' ')[0];
     return /\*|:|\/$|\.html$/.test(from) ? [l] : [l, `${from}/${l.slice(from.length)}`];
   });
-  const allRedirects = [...withSlash([...redirects, ...gone, ...retired]), ...withSlash(legacy)];
+  const allRedirects = [...withSlash([...redirects, ...renamed.sort(), ...gone, ...retired]), ...withSlash(legacy)];
   if (allRedirects.filter((l) => !/[*:]/.test(l.split(' ')[0])).length > 2000) console.warn('WARNING: _redirects holds more than the 2,000 static rules Cloudflare allows, so the rules past it are ignored.');
-  fs.writeFileSync(path.join(out, '_redirects'), `# Written by build/generate.mjs. Old Wix product pages go to the puppy's page, puppies taken off the site go to their breed page, old Wix puppies never imported go to their breed (build/legacy-products.txt), then the old Wix pages (build/legacy-pages.tsv). Each old address also answers with a trailing slash.\n${allRedirects.join('\n')}\n`);
+  fs.writeFileSync(path.join(out, '_redirects'), `# Written by build/generate.mjs. Old Wix product pages and a renamed puppy's old addresses go to the puppy's page, puppies taken off the site go to their breed page, old Wix puppies never imported go to their breed (build/legacy-products.txt), then the old Wix pages (build/legacy-pages.tsv). Each old address also answers with a trailing slash.\n${allRedirects.join('\n')}\n`);
   // Stylesheets, scripts and the listing data are linked with ?v= and the number changes with the
   // file, so they keep for a year. The concept's images keep their names when replaced, so a week.
   // Photos from R2 get their headers from the site Worker.

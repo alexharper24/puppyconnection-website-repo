@@ -45,6 +45,7 @@ export function fileList() {
     ['build/legacy-products.txt', 'app/build/legacy-products.txt'],
     ['build/ci-build.sh', 'app/build/ci-build.sh'],
     ['build/fetch-data.mjs', 'app/build/fetch-data.mjs'],
+    ['build/puppy-link-check.mjs', 'app/dev/puppy-link-check.mjs'],
     ['templates/index.html', 'index.html'],
     ['templates/puppies.html', 'puppies.html'],
     ['templates/list-with-us.html', 'list-with-us.html'],

@@ -26,7 +26,8 @@ export async function reportTarget(env, { puppy, breeder }) {
   if (puppy) {
     const p = await env.DB.prepare(
       `SELECT pp.id AS puppy_id, pp.name AS puppy_name, pp.slug AS puppy_slug, pb.breeder_id, pb.business_name, pb.slug AS breeder_slug
-         FROM public_puppies pp JOIN public_breeders pb ON pb.breeder_id = pp.breeder_id WHERE pp.slug = ?`,
+         FROM public_puppies pp JOIN public_breeders pb ON pb.breeder_id = pp.breeder_id
+        WHERE pp.slug = ?1 OR pp.id = (SELECT puppy_id FROM puppy_old_slugs WHERE slug = ?1) ORDER BY pp.slug = ?1 DESC LIMIT 1`,
     ).bind(String(puppy)).first();
     if (p) return p;
   }

@@ -50,7 +50,12 @@ export async function exportSite(env) {
   // Workplan A2. Puppies the inactivity schedule took off the site. Their old addresses forward to
   // the breed page, so each breed carries the slugs (all of which were public before).
   const gone = {};
-  for (const g of await gonePuppies(env)) (gone[g.breed] ||= []).push(g.legacy_slug ? { slug: g.slug, legacy_slug: g.legacy_slug } : { slug: g.slug });
+  // migrations/0113. The addresses each puppy had before a rename, forwarded to her page.
+  const oldSlugs = {};
+  for (const o of (await db.prepare('SELECT puppy_id, slug FROM puppy_old_slugs ORDER BY slug').all()).results) (oldSlugs[o.puppy_id] ||= []).push(o.slug);
+  for (const g of await gonePuppies(env)) {
+    (gone[g.breed] ||= []).push({ slug: g.slug, ...(g.legacy_slug ? { legacy_slug: g.legacy_slug } : {}), ...(oldSlugs[g.id] ? { old_slugs: oldSlugs[g.id] } : {}) });
+  }
   const breeders = (await db.prepare('SELECT * FROM public_breeders ORDER BY slug').all()).results;
   const breederSlug = Object.fromEntries(breeders.map((b) => [b.breeder_id, b.slug]));
   const raised = {};
@@ -136,7 +141,7 @@ export async function exportSite(env) {
       slug: p.slug, name: p.name, breeder: breederSlug[p.breeder_id], litter: p.litter_id, sex: p.sex, color: p.color, coat: p.coat || null,
       price: p.price_cents == null ? null : p.price_cents / 100, deposit: p.deposit_cents == null ? null : p.deposit_cents / 100,
       availability: p.availability, hypoallergenic: !!p.hypoallergenic, includes: JSON.parse(p.includes_json || '[]'),
-      about: paras(p.description), breeder_url: p.breeder_url, legacy_slug: p.legacy_slug || null, published_at: p.published_at,
+      about: paras(p.description), breeder_url: p.breeder_url, legacy_slug: p.legacy_slug || null, ...(oldSlugs[p.id] ? { old_slugs: oldSlugs[p.id] } : {}), published_at: p.published_at,
       registry: p.registry || null, markings: p.markings || null, health: paras(p.health_notes), vaccinations: paras(p.vaccinations),
       deworming: paras(p.deworming), disclosures: paras(p.disclosures), deposit_url: p.deposit_url || null, ...(reserve(p) ? { reserve: reserve(p) } : {}), videos: videos[p.id] || [],
       socialization: paras(p.socialization),

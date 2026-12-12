@@ -203,14 +203,14 @@
     var route = state.route.split('?')[0].split('/')[0];
     var groups = [
       ['Today', [['', 'Overview'], ['checklist', 'Launch checklist', state.checklistMine || null], ['approvals', 'Approvals', s.queue], ['reported', 'Reported listings', s.open_reports || null], ['photo-review', 'Photo review', s.photo_review || null]]],
-      ['Directory', [['breeders', 'Breeders', s.approved], ['listings', 'Listings', s.public_puppies], ['breeds', 'Breeds']]],
+      ['Directory', [['breeders', 'Breeders', s.approved], ['breeder-reports', 'Breeder reports'], ['listings', 'Listings', s.public_puppies], ['breeds', 'Breeds']]],
       ['Money', [['payments', 'Payments', s.needs_review || null], ['reports', 'Reports']]],
       ['People', [['list', 'Mailing list'], ['people', 'Sign-ins']]],
       ['Site', [['publish', 'Publish', s.unpublished_changes || null], ['terms', 'Terms'], ['email', 'Email log'], ['settings', 'Settings'], ['activity', 'Activity']]],
     ];
     // Staff see only what they can use (admin/worker.js STAFF_ALLOWED). The server enforces it.
     if (state.who.role !== 'owner') {
-      var STAFF = { '': 1, reported: 1, 'photo-review': 1, breeders: 1, listings: 1, list: 1, publish: 1, activity: 1 };
+      var STAFF = { '': 1, reported: 1, 'photo-review': 1, breeders: 1, 'breeder-reports': 1, listings: 1, list: 1, publish: 1, activity: 1 };
       groups = groups.map(function (g) { return [g[0], g[1].filter(function (n) { return STAFF[n[0]]; })]; }).filter(function (g) { return g[1].length; });
     }
     var waiting = s.unpublished_changes || 0;
@@ -692,6 +692,8 @@
         '<span class="dh-pills">' + breederPill(b) + (a.on ? '<span class="pill pill-ok">Access on</span>' : '<span class="pill">Access off</span>') +
           (b.seller_confirmed_at ? '<span class="pill pill-gold">Confirmed seller</span>' : '') + '</span>' + PN_SP +
         '<button class="btn" type="button" id="edit-profile">Edit profile</button>' +
+        // Amber via Alex, 2026-12-12. The breeder's month, to read or print and mail (lib/breeder-report.js).
+        '<a class="btn" href="/reports/breeders/' + encodeURIComponent(b.id) + '" target="_blank" rel="noopener">Monthly report</a>' +
         (a.on ? '<button class="btn btn-primary" type="button" id="manage-as">Manage as this breeder</button>' : '') +
         dotsMenu('More actions for ' + name, '<button type="button" role="menuitem" id="email-breeder">Email this breeder</button>' +
           '<button type="button" role="menuitem" data-show-email>Change sign-in email</button>' +
@@ -2606,6 +2608,47 @@
     });
   }
 
+  // ------------------------------------------------------------ breeder reports
+  /* Amber via Alex, 2026-12-12. Every approved breeder's month at a glance, sortable, with each
+     breeder's printable report and Print all for the monthly mailing (lib/breeder-report.js). */
+  function breederReportsScreen() {
+    var asked = params().month || '';
+    Promise.all([refreshStats(), api('GET', '/api/breeder-reports' + (asked ? '?month=' + encodeURIComponent(asked) : ''))]).then(function (r) {
+      var d = r[1];
+      function monthName(m) { return new Date(m + '-15T12:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+      var prevName = new Date(d.month + '-01T12:00:00Z'); prevName.setUTCMonth(prevName.getUTCMonth() - 1);
+      prevName = prevName.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+      var pick = '<label class="sr" for="rep-month">Month</label><select id="rep-month">' + d.months.map(function (m) {
+        return '<option value="' + m + '"' + (m === d.month ? ' selected' : '') + '>' + esc(monthName(m)) + '</option>'; }).join('') + '</select>';
+      shell(head('Breeder reports', 'Page views and clicks to reach each approved breeder in ' + esc(monthName(d.month)) + '. Open a breeder to read or print their report.',
+        pick + '<a class="btn btn-primary" href="/reports/breeders?month=' + d.month + '" target="_blank" rel="noopener">Print all breeders</a>') +
+        listPanel({ id: 'rep', find: 'Breeder or town' }) +
+        '<p class="hint">A view is one opening of the breeder\'s kennel page or a puppy page. A click is a tap on their website, phone, email or Facebook link, or a puppy\'s button to their own page, to reserve or to place a deposit, counted together. Counting began November 1, 2026.</p>');
+      $('#rep-month').addEventListener('change', function () { location.hash = '#/breeder-reports?month=' + this.value; });
+      function change(now, was) {
+        if (!d.prev_counted) return '';
+        if (!was) return now ? '<span class="sub">none in ' + esc(prevName) + '</span>' : '';
+        var pct = Math.round((now - was) / was * 100);
+        return '<span class="sub">' + (pct > 0 ? '+' : '') + pct + '% on ' + esc(prevName) + '</span>';
+      }
+      list($('#rep'), { rows: d.breeders, text: function (b) { return [b.business_name, b.city, b.state].join(' '); },
+        head: sh('name', 'Breeder') + sh('views', 'Views', 'num') + sh('clicks', 'Clicks', 'num') + sh('listed', 'Listed now', 'num') + sh('drafts', 'Drafts', 'num hide-sm') + sh('more', 'To do', 'num hide-sm') + '<th><span class="sr">Report</span></th>',
+        sorts: { name: function (b) { return norm(b.business_name); }, views: function (b) { return b.views; }, clicks: function (b) { return b.clicks; },
+          listed: function (b) { return b.listed; }, drafts: function (b) { return b.drafts; }, more: function (b) { return b.more; } },
+        sortFirst: { views: -1, clicks: -1, listed: -1, drafts: -1, more: -1 }, sort: ['views', -1],
+        row: function (b) {
+          return '<tr><td><b>' + esc(b.business_name) + '</b><span class="sub">' + esc([b.city, b.state].filter(Boolean).join(', ')) + '</span></td>' +
+            '<td class="num">' + b.views + change(b.views, b.prev_views) + '</td><td class="num">' + b.clicks + change(b.clicks, b.prev_clicks) + '</td>' +
+            '<td class="num">' + (b.listed ? b.listed : '<span class="pill pill-gold">None</span>') + '</td><td class="num hide-sm">' + b.drafts + '</td><td class="num hide-sm">' + b.more + '</td>' +
+            '<td class="num"><a class="btn btn-sm" href="/reports/breeders/' + encodeURIComponent(b.id) + '?month=' + d.month + '" target="_blank" rel="noopener">Report</a></td></tr>';
+        },
+        mrow: function (b) {
+          return mrow({ name: esc(b.business_name), side: b.listed + ' listed', sub: esc(b.views + ' views, ' + b.clicks + ' clicks'), acts: '<a class="btn btn-sm" href="/reports/breeders/' + encodeURIComponent(b.id) + '?month=' + d.month + '" target="_blank" rel="noopener">Report</a>' });
+        },
+        emptyTitle: 'No approved breeders', emptyText: 'Approved breeders show here with their month.' });
+    }).catch(function (err) { shell(head('Breeder reports') + '<p class="error" role="alert">' + esc(err.message) + '</p>'); });
+  }
+
   // ------------------------------------------------------------ activity
   function activity() {
     Promise.all([refreshStats(), api('GET', '/api/audit')]).then(function (r) {
@@ -2632,7 +2675,7 @@
     state.route = (location.hash || '#/').replace(/^#\/?/, '');
     var r = state.route.split('?')[0].split('/')[0];
     ({ '': overview, approvals: approvals, breeders: breeders, listings: listings, payments: payments, settings: settings, activity: activity, search: search,
-      breeds: breedsScreen, terms: termsScreen, publish: publishScreen, email: emailScreen, reports: reportsScreen, reported: reportedScreen, 'photo-review': photoReviewScreen, list: listScreen, 'breeder-emails': breederEmailsLink, people: peopleScreen,
+      breeds: breedsScreen, terms: termsScreen, publish: publishScreen, email: emailScreen, reports: reportsScreen, 'breeder-reports': breederReportsScreen, reported: reportedScreen, 'photo-review': photoReviewScreen, list: listScreen, 'breeder-emails': breederEmailsLink, people: peopleScreen,
       checklist: function () { window.pcChecklist.screen(); } }[r] || overview)();
     window.scrollTo(0, 0);
   }

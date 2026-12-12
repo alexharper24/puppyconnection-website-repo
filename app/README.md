@@ -223,6 +223,7 @@ node app/dev/breeder-email-test.mjs [--http]  # Named mailing lists (migrations/
 node app/dev/email-results-test.mjs [--http]  # Email results (migrations/0111): Resend's signed notices, each kind counted once per message, a permanent bounce or spam report taking the address off, an unsubscribe counted against the email it came in. --http needs the portal started with RESEND_WEBHOOK_SECRET set to the same test value
 node app/dev/publish-test.mjs   # plan P4.3 and P4.4: the publish against a stand-in GitHub on 8798, the generator, the binding, the cron, CPU, and the generated site's Worker on 8795
 node app/dev/puppy-address-test.mjs   # a puppy's address follows her name, old addresses forward with a 301 (Amber, 2026-12-11), no server
+node app/dev/breeder-report-test.mjs  # the monthly breeder report (Amber, 2026-12-12): the month's views and clicks, the month before, listed puppies, Could do more, the printed page, Print all in five queries, owners and staff only, no family details, no server
 node app/dev/puppy-link-check.mjs --site https://www.puppy-connection.com --data https://portal.puppy-connection.com/data/export.json   # every puppy link names the puppy it opens; the site build runs it on the built pages
 node app/dev/wix-import-test.mjs        # plan P4.7: the Wix import into a copy, with a made-up pairing and a stand-in Wix on 8797
 node app/dev/restore-test.mjs   # plan P4.8: the nightly backup restored into a fresh local database, table by table
@@ -391,6 +392,16 @@ settings, terms and operators are not touched. The audit log and email log are k
   the concept groups breeders by website domain and assumes every photo is on Wix.
 - The admin and the portal share `portal/public/portal.css`. `setup.mjs` copies it into the
   admin, so edit the portal's copy.
+- The monthly breeder report (Amber via Alex, 2026-12-12, `lib/breeder-report.js`) is on Breeder
+  reports in the admin and behind Monthly report on each breeder, for owners and staff. It prints
+  one Letter page, two at most, and Print all prints every approved breeder with a page break
+  between them. Clicks are shown as one number because the beacon stores one click count per page
+  per day: a click is any tap on the breeder's website, phone, email or Facebook link, their Call,
+  Email or Visit their website button, or a puppy's button to their page, Reserve or deposit.
+  Splitting them by kind needs a new column and a site change, and counts only from that release.
+  Breeder profiles hold a town and state but no street address, so the window-envelope address
+  block shows the contact, kennel and town. The whole report, for one breeder or all, is five D1
+  queries, because the free plan allows 50 a request.
 - Views and clicks (plan P2.5) are counted by a beacon on the public site Worker
   (`POST /api/beacon`, `lib/stats.js`). It stores one row per puppy per UTC day with two
   numbers, and nothing about the visitor. It sets no cookie, drops visitors that announce

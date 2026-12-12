@@ -1,0 +1,88 @@
+/* The printed monthly breeder report (lib/breeder-report.js). One US Letter page where it fits and
+   two at most, in the site's colors and type. On screen each report shows as a sheet of paper. */
+@font-face { font-family: 'Barlow'; font-weight: 400; font-display: swap; src: url(/fonts/barlow-400.woff2?v=1) format('woff2'); }
+@font-face { font-family: 'Barlow'; font-weight: 600; font-display: swap; src: url(/fonts/barlow-600.woff2?v=1) format('woff2'); }
+@font-face { font-family: 'Playfair Display'; font-weight: 500 600; font-display: swap; src: url(/fonts/playfair-display-500.woff2?v=1) format('woff2'); }
+
+:root {
+  color-scheme: light only;
+  --ink: #262626; --soft: #414141; --muted: #6b665c; --gold: #f7d57f; --bronze: #bc9b5d; --olive: #7c6b40;
+  --sage: #4a5a4b; --cream: #e7e2d2; --line: #ddd5c3; --paper: #fff; --ground: #ece6d8;
+}
+@media (prefers-color-scheme: dark) { :root { --ink: #262626; --paper: #fff; --ground: #ece6d8; } html, body { background: #ece6d8; color: #262626; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ground); color: var(--ink); }
+body { font: 11pt/1.4 'Barlow', system-ui, 'Segoe UI', sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+h2 { font: 600 13pt/1.2 'Playfair Display', Georgia, serif; margin: 0 0 .1in; color: var(--ink); }
+p { margin: 0 0 .08in; }
+
+/* The bar on screen: back, month, print. */
+.bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; padding: .7rem 1rem;
+  background: #262626; color: #f3efe4; font-size: 15px; }
+.bar label { font-weight: 600; }
+.bar select { font: inherit; font-size: 16px; min-height: 40px; padding: .3rem .5rem; border-radius: 4px; border: 1px solid #cfc8b7; }
+.btn { display: inline-flex; align-items: center; min-height: 40px; padding: .4rem 1rem; border-radius: 4px; border: 1px solid #cfc8b7;
+  background: #fff; color: #262626; font: 600 15px/1.2 'Barlow', system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+.btn-primary { background: var(--gold); border-color: var(--gold); }
+.btn-quiet { background: transparent; color: #f3efe4; border-color: rgba(255,255,255,.3); }
+.bar .muted { color: #b9b2a2; }
+.note { max-width: 8.5in; margin: .8rem auto 0; padding: .5rem .8rem; background: #fbf0d3; color: #7d5f12; border-radius: 4px; font-size: 14px; }
+main { padding: 1rem 0 3rem; }
+
+/* One sheet. */
+.report { width: 8.5in; min-height: 11in; margin: 1rem auto; padding: .5in .55in; background: var(--paper); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.letterhead { display: flex; justify-content: space-between; align-items: flex-start; height: 1.4in; border-bottom: 2px solid var(--sage); }
+.from .logo { display: block; width: 1.9in; height: auto; }
+.from p { font-size: 8.5pt; color: var(--muted); margin: .04in 0 0; }
+.dated { text-align: right; padding-top: .1in; }
+.dated b { display: block; font: 600 14pt/1.2 'Playfair Display', Georgia, serif; }
+.dated span { color: var(--olive); font-weight: 600; }
+/* Where a #10 window envelope shows the address on a letter folded in three: about 2 inches from the
+   top of the page and 7/8 inch from its left edge. */
+.to { font-style: normal; height: 1in; width: 3.4in; margin: .1in 0 .1in .33in; padding-top: .05in; font-size: 11pt; line-height: 1.3; }
+.lead p:first-child { font-weight: 600; }
+
+.figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: .15in; margin: .1in 0 .14in; break-inside: avoid; }
+.fig { border: 1px solid var(--line); border-top: 4px solid var(--gold); border-radius: 4px; padding: .1in .14in; }
+.fig b { display: block; font: 600 22pt/1.05 'Playfair Display', Georgia, serif; }
+.fig span { display: block; }
+.fig .was { color: var(--muted); font-size: 9pt; }
+
+table { width: 100%; border-collapse: collapse; margin: 0 0 .06in; }
+th, td { text-align: left; padding: .04in .06in; border-bottom: 1px solid var(--line); font-size: 10pt; }
+thead th { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+td, thead th:not(:first-child) { text-align: right; }
+td.prev, th.prev { color: var(--muted); }
+section { margin: 0 0 .13in; }
+.small { font-size: 9pt; color: var(--soft); }
+
+.pup-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: .08in .1in; }
+.pup { break-inside: avoid; font-size: 8.5pt; line-height: 1.2; }
+.pup img, .pup .nophoto { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 3px; background: var(--cream); margin-bottom: .03in; }
+.pup .nophoto { display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.pup b, .pup span { display: block; }
+.pup b { font-size: 9.5pt; }
+.pup-sub { color: var(--muted); }
+.pup-num { font-weight: 600; color: var(--sage); }
+
+.todo { margin: 0 0 .06in; padding-left: .2in; }
+.todo li { margin: 0 0 .05in; break-inside: avoid; }
+.how { font-size: 8pt; color: var(--muted); border-top: 1px solid var(--line); padding-top: .06in; break-inside: avoid; }
+
+/* Keep a heading with what follows it, and keep short blocks whole. */
+h2 { break-after: avoid; page-break-after: avoid; }
+.keep { break-inside: avoid; page-break-inside: avoid; }
+
+@page { size: letter; margin: .5in .55in; }
+@media print {
+  html, body, main { background: #fff; padding: 0; }
+  .no-print { display: none !important; }
+  .report { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+  .report + .report { break-before: page; page-break-before: always; }
+}
+@media screen and (max-width: 8.8in) {
+  .report { width: auto; margin: .5rem; padding: 1rem; min-height: 0; }
+  .pup-grid { grid-template-columns: repeat(3, 1fr); }
+  .to { width: auto; height: auto; margin-left: 0; }
+  .letterhead { height: auto; padding-bottom: .5rem; }
+}

@@ -1689,6 +1689,7 @@
     campaigns: ['Mailing list', 'Every 15 minutes. Sends the next batch of any email to the mailing list.'],
     alerts: ['Held alerts', 'Every 15 minutes. Sends alerts that were held back once their hour is up.', 'auto'],
     inactivity: ['Photo reminders', 'Every morning. Emails breeders whose listings need a new photo, and takes listings off the site on the photo schedule.'],
+    drafts: ['Draft reminders', 'Every morning, while the setting is on. Emails breeders whose puppies are still drafts, first after a few days and then once a week.'],
     links: ['Breeder link check', 'Every morning. Checks each puppy\'s link and each breeder\'s website, and lists the ones that fail.'],
     retention: ['Retention', 'Every morning. Removes a closed account 30 days after it is marked closed, deletes activity older than 2 years and payment records older than 7 years, and keeps only the address of anyone who unsubscribed.'],
   };
@@ -1698,6 +1699,7 @@
   function jobSummary(job, r) {
     if (!r) return '';
     if (job === 'expiry') return r.off ? 'Off, because listings do not expire' : plural(r.warned || 0, 'warning') + ' sent, ' + plural(r.expired || 0, 'listing') + ' expired';
+    if (job === 'drafts') return r.off ? 'Off. ' + plural(r.would_remind || 0, 'kennel') + ' would be reminded' : plural(r.reminded || 0, 'kennel') + ' reminded, ' + plural(r.emails || 0, 'email') + ' sent';
     if (job === 'housekeeping') return (r.tokens || 0) + ' links, ' + (r.sessions || 0) + ' sessions and ' + (r.holds || 0) + ' holds cleared';
     if (job === 'retention') return plural(r.accounts_removed || 0, 'closed account') + ' removed, ' + plural(r.activity_deleted || 0, 'old activity row') + ' and ' + plural(r.checkouts_deleted || 0, 'old payment') + ' deleted';
     if (job === 'backup') return r.rows ? r.rows.toLocaleString('en-US') + ' rows, ' + Math.round((r.bytes || 0) / 1024) + ' KB' : '';
@@ -1765,6 +1767,9 @@
     inactivity_days: ['Days with no new photo before the first email, the last email, taking a listing offline, and removing it, separated by commas. A new photo brings an offline listing back free until it is removed', 'text'],
     adopted_index_days: ['Days after a puppy is marked adopted that its page leaves Google (the page stays on the site)', 'number'],
     family_fee_percent: ['Puppy Connection\'s share of each payment a family makes to a breeder online, in whole percent (0 takes no share)', 'number'],
+    draft_reminder_on: ['Email breeders whose puppies are still saved as drafts (1 on, 0 off)', 'number'],
+    draft_reminder_first_days: ['Days a puppy waits as a draft before its kennel gets the first draft reminder', 'number'],
+    draft_reminder_repeat_days: ['Days between draft reminders while any draft is left. A kennel never gets two in this time', 'number'],
     photo_check_route: ['Where a photo that fails the photo check goes: breeder (they are told what is wrong and upload another) or review (it waits for you in Photo review)', 'text'],
   };
   function settings() {
@@ -1823,7 +1828,7 @@
   var TEMPLATE_NAMES = {
     signin_link: 'Sign-in code and link (retired)', signup_verify: 'New account confirmation', password_reset: 'Password link', invitation: 'Invitation', member_added: 'Added to a kennel', contact_changed: 'Contact details changed', profile_submitted: 'New breeder to approve', approved: 'Approved',
     declined: 'Not approved', suspended: 'Paused', reinstated: 'Active again', listings_live: 'Listings live', expiring_soon: 'Listings ending soon',
-    expired: 'Listings ended', listing_refunded: 'Payment refunded', ops_alert: 'Alert to operators',
+    expired: 'Listings ended', draft_reminder: 'Draft reminder', listing_refunded: 'Payment refunded', ops_alert: 'Alert to operators',
   };
   function emailStatus(s) {
     if (s === 'sent') return '<span class="pill pill-ok">Sent</span>';

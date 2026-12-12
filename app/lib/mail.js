@@ -234,6 +234,27 @@ export const TEMPLATES = {
       'Adding a new photo first gives families the best picture of the puppy today.' + (portalUrl ? `\n\n${portalUrl}` : '') + signOff(),
     link: portalUrl || undefined,
   }),
+  // Draft reminders (lib/drafts.js, migrations/0115, Amber via Alex 2026-12-12). Pre-written and automatic, like the
+  // photo reminders. ready are drafts that can be paid for now, waiting are the others with what each still needs,
+  // in the portal's own words. Each copy carries the person's own stop link, and the one-click unsubscribe headers.
+  draft_reminder: ({ ready = [], waiting = [], feeCents, portalUrl, stopUrl }) => {
+    const all = [...ready, ...waiting], one = all.length === 1;
+    const fee = feeCents ? ` for $${(feeCents / 100).toFixed(2)}${ready.length > 1 ? ' each' : ''}` : '';
+    return {
+      subject: one ? `${all[0].name} is not on Puppy Connection yet` : `${all.length} of your puppies are not on Puppy Connection yet`,
+      text: `Families cannot see a puppy saved as a draft, so ${one ? 'this puppy is' : 'these puppies are'} not on the site until ${one ? 'it is' : 'they are'} paid for and listed.\n\n` +
+        (ready.length ? `Ready to list now${fee}:\n\n${ready.map((p) => `  ${p.name}`).join('\n')}\n\n` : '') +
+        (waiting.length ? `Not ready to list yet:\n\n${waiting.map((p) => `  ${p.name}\n    ${p.needs}`).join('\n')}\n\n` : '') +
+        (ready.length
+          ? `Open your Overview in the breeder portal and press Pay to list, and ${ready.length === 1 ? 'it goes' : 'they go'} on the site within a few minutes.`
+          : `Open your Overview in the breeder portal to finish ${one ? 'it' : 'them'}, and then ${one ? 'it' : 'they'} can be paid for and listed.`) +
+        `\n\n${portalUrl}\n\n` +
+        'If a puppy has gone home, mark it placed, and if you do not plan to list a puppy, remove it. Either way it comes off these reminders.\n\n' +
+        `You can turn these reminders off on the Account page in the breeder portal, or with this link: ${stopUrl}` + signOff(),
+      link: portalUrl,
+      headers: stopUrl ? { 'List-Unsubscribe': `<${stopUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined,
+    };
+  },
   // Workplan A14. To the breeder, when an operator takes a listing offline until new photos arrive.
   photo_hold: ({ puppy, reason, link }) => ({
     subject: `${puppy} is off Puppy Connection until new photos are added`,
@@ -317,7 +338,8 @@ export async function sendMail(env, to, template, data) {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject: msg.subject, text: msg.text, html, ...(env.EMAIL_REPLY_TO ? { reply_to: env.EMAIL_REPLY_TO } : {}) }),
+      body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject: msg.subject, text: msg.text, html, ...(env.EMAIL_REPLY_TO ? { reply_to: env.EMAIL_REPLY_TO } : {}),
+        ...(msg.headers ? { headers: msg.headers } : {}) }),
     });
     const body = await res.json().catch(() => ({}));
     await logSend(env, to, template, body.id || null, res.ok ? 'sent' : `failed-${res.status}`);

@@ -890,7 +890,11 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   -- migrations/0084. The photo clock stops at the first warning until Alex lifts it (2026-11-01).
   ('photo_clock_stop', '1'),
   -- migrations/0107. Puppy Connection's share of each family deposit, in percent, 0 until Amber decides.
-  ('family_fee_percent', '0');
+  ('family_fee_percent', '0'),
+  -- migrations/0115. The draft reminder email, off until Alex turns it on, and its first and repeat days.
+  ('draft_reminder_on', '0'),
+  ('draft_reminder_first_days', '2'),
+  ('draft_reminder_repeat_days', '7');
 
 -- Plan P3.4. The terms start as Amber's placeholder, marked, both as the version on file and
 -- as the first draft. The admin's Terms screen replaces the draft and publishes new versions.
@@ -1073,6 +1077,21 @@ CREATE TABLE IF NOT EXISTS breeder_mail_prefs (
   token                TEXT NOT NULL UNIQUE,
   created_at           TEXT NOT NULL,
   announcements_off_at TEXT
+);
+
+-- migrations/0115. Draft reminder emails (Amber via Alex, 2026-12-12). One row per kennel, claimed before a reminder
+-- goes, and each address that turned the reminders off. No foreign key to breeders, so retention can remove an account.
+CREATE TABLE IF NOT EXISTS draft_reminders (
+  breeder_id    TEXT PRIMARY KEY,
+  first_sent_at TEXT NOT NULL,
+  last_sent_at  TEXT NOT NULL,
+  sends         INTEGER NOT NULL DEFAULT 1,
+  last_puppies  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS draft_reminder_stops (
+  email      TEXT PRIMARY KEY COLLATE NOCASE,
+  stopped_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS campaign_kennel (

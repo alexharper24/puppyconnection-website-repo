@@ -3010,6 +3010,10 @@
           '<p>Turn this on to let the Puppy Connection team open your portal and manage your profile, litters, puppies and photos for you. Every change they make is recorded under their own name, and they cannot see or change your password or authenticator. Turn it off at any time and any Puppy Connection session on your account ends straight away.</p>' +
           '<label class="check access-toggle"><input type="checkbox" id="access-on"' + (acc.on ? ' checked' : '') + '> Let Puppy Connection manage my account</label>' +
           (acc.at ? '<p class="small muted">' + (acc.on ? 'On' : 'Off') + ' since ' + esc(day(acc.at)) + ', ' + howAccess + '.</p>' : '') + '</section>') +
+        // Amber via Alex, 2026-12-12 (migrations/0115). This person's own switch for the draft reminder emails.
+        (A.draft_reminders ? '<section class="card" id="drafts-card"><h2>Draft reminder emails</h2>' +
+          '<p>A puppy saved as a draft is not on the site until it is paid for. When one has waited a few days we email a reminder, then once a week while any draft is left. Each person on the kennel chooses for themselves.</p>' +
+          '<label class="check access-toggle"><input type="checkbox" id="drafts-on"' + (A.draft_reminders.on ? ' checked' : '') + '> Email me about puppies still saved as drafts</label></section>' : '') +
         '<section class="card" id="members-card"><h2>People who can sign in</h2>' +
         '<p>Add the people who help run your kennel. Each one signs in with their own email address and password, and can do everything you can here.</p>' +
         '<ul class="member-list"><li><div><b>' + esc(A.email) + '</b><div class="small muted">Main contact</div></div></li>' +
@@ -3067,6 +3071,12 @@
         if (!on && !pcConfirm(ao, 'Turn off Puppy Connection access? Any Puppy Connection session on your account ends straight away.', { yes: 'Turn access off', danger: true })) { ao.checked = true; return; }
         api('PUT', '/api/account/access', { on: on }).then(function () { toast(on ? 'Puppy Connection access is on' : 'Puppy Connection access is off'); accountScreen(); })
           .catch(function (err) { ao.checked = !on; showError($('#access-card'), err); });
+      });
+      var dr = $('#drafts-on');
+      if (dr) dr.addEventListener('change', function () {
+        var on = dr.checked;
+        api('PUT', '/api/account/draft-reminders', { on: on }).then(function () { toast(on ? 'Draft reminders are on' : 'Draft reminders are off'); })
+          .catch(function (err) { dr.checked = !on; showError($('#drafts-card'), err); });
       });
       var mf = $('#member-form');
       if (mf) mf.addEventListener('submit', function (e) {

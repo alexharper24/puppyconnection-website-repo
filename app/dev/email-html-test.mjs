@@ -55,6 +55,8 @@ const DATA = {
   photo_reminder: { items: [{ name: EVIL, link: `${P}/#/puppies/p1/photos` }, { name: 'Clover', link: `${P}/#/puppies/p2/photos` }], first: true, offlineOn: '2026-11-16', portalUrl: `${P}/` },
   listing_offline: { items: [{ name: EVIL, link: `${P}/#/puppies/p1/photos` }], freeUntil: '2026-12-01', portalUrl: `${P}/` },
   listing_removed: { names: [EVIL], feeCents: 2500, portalUrl: `${P}/` },
+  draft_reminder: { ready: [{ name: EVIL }, { name: 'Clover' }], waiting: [{ name: 'Rosie', needs: 'Before it can be paid for, it needs a photo.' }], feeCents: 1499,
+    portalUrl: `${P}/#/`, stopUrl: `${P}/draft-reminders/stop?t=sample-token` },
   photo_hold: { puppy: EVIL, reason: '<b>Blurry</b>', link: `${P}/#/puppies/p1/photos` },
   photo_sent_back: { puppy: EVIL, messages: ['<script>x</script> The puppy is hard to see.'], portalUrl: `${P}/` },
   listing_report: { business: EVIL, puppy: 'Clover', reason: 'Other', details: '<script>alert("details")</script>\n\nSecond paragraph https://example.com/x.', reporter: 'someone@example.com', adminUrl: 'https://admin.puppyconnection.workers.dev/#/reports/r1' },

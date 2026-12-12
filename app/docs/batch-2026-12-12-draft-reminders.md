@@ -30,10 +30,16 @@ tasks:
     evidence: backup production-2026-12-12-pre0115.sql Downloaded (12.7 MB), rehearsed twice (PASS, run 2 no change, 0 key violations), applied with d1-apply, read back 20 settings with draft_reminder_on 0, first 2, repeat 7, both tables present and empty
   - id: D7
     item: PR merged, portal and admin deployed from main with the switch off
-    status: pending
+    status: done
+    evidence: PR 254 merged as b9ffd65 after merging main (the monthly report release) in and bumping admin.js to v=83, tests rerun 34 of 34; portal and admin deployed from a clean checkout of b9ffd65 with wrangler.production.jsonc; live portal serves portal.js?v=73, /draft-reminders/stop answers 400 to an unknown token and the Account switch 401 without a session
   - id: D8
     item: Dry run on a copy of production, the count and a rendered sample sent to Alex
-    status: pending
+    status: done
+    evidence: production-2026-12-12-pre0115.sql plus 0115 in SQLite, job run with dryRun on; 1 kennel, 1 puppy (ready), 1 email, 0 skipped; it is the only draft on production. Sample HTML and text sent through SendUserFile
+  - id: D9
+    item: Turn draft_reminder_on to 1 in the admin
+    status: open
+    blocked_on: alex
 excluded:
   - The monthly breeder reports in the admin, which another session is building
 ---

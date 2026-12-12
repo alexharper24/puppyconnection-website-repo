@@ -6,22 +6,28 @@ switch: off            # draft_reminder_on stays 0 until Alex says yes to the dr
 tasks:
   - id: D1
     item: Migration 0115, the draft_reminders and draft_reminder_stops tables and the three settings, shipped off
-    status: pending
+    status: done
+    evidence: built, file app/migrations/0115_draft_reminders.sql
   - id: D2
     item: The daily draftReminders job, one email per kennel person, 2 days then every 7, recorded before each send
-    status: pending
+    status: done
+    evidence: built, app/lib/drafts.js
   - id: D3
     item: The draft_reminder email, its stop link and one-click unsubscribe header
-    status: pending
+    status: done
+    evidence: built, draft_reminder in app/lib/mail.js
   - id: D4
     item: The portal Account toggle and the admin Settings and Jobs entries
-    status: pending
+    status: done
+    evidence: built
   - id: D5
     item: app/dev/draft-reminder-test.mjs on Node and over HTTP
-    status: pending
+    status: done
+    evidence: 34 passed, 0 failed (21 on Node, 13 over HTTP on 8817 and 8818)
   - id: D6
     item: Backup, two rehearsals, apply and read back on production
-    status: pending
+    status: done
+    evidence: backup production-2026-12-12-pre0115.sql Downloaded (12.7 MB), rehearsed twice (PASS, run 2 no change, 0 key violations), applied with d1-apply, read back 20 settings with draft_reminder_on 0, first 2, repeat 7, both tables present and empty
   - id: D7
     item: PR merged, portal and admin deployed from main with the switch off
     status: pending

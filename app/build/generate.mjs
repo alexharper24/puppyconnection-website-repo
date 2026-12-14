@@ -1758,6 +1758,25 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
       let i = 0;
       s = s.slice(0, a) + s.slice(a, z).replace(/<div class="card-name">&nbsp;<\/div>/g,
         () => `<div class="card-name">${pcBreeds[i] ? esc(pcBreeds[i++].name) : '&nbsp;'}</div>`) + s.slice(z);
+      // Audit review 2026-12-14: the featured puppies were placeholders until js/main.js drew them, so AI
+      // assistants, which read the page without running its script, saw no puppies on the home page. The build
+      // now writes the same picks js/main.js makes (the first available puppy with a photo of each breed, in
+      // data.js order, twelve as on a computer) in place of the placeholders, and the script still replaces
+      // them when it paints. They stay lazy, as the home grids sit below the hero photo (2026-11-01).
+      const fa = s.indexOf('id="homeFeatured">');
+      const fz = s.indexOf('data-reveal-more="homeFeatured"', fa);
+      const skel = '<div class="card is-skel" aria-hidden="true"><div class="card-media"></div><div class="card-body"><div class="card-name">&nbsp;</div><div class="card-breed">&nbsp;</div><div class="card-foot"><span class="price">&nbsp;</span><span class="card-ready">&nbsp;</span></div></div></div>';
+      const fseg = fa < 0 || fz < 0 ? '' : s.slice(fa, fz);
+      const nSkel = fseg.split(skel).length - 1;
+      if (!nSkel) throw new Error('generate.mjs: the home page no longer has the featured puppy placeholders');
+      const seenBreed = new Set();
+      const picks = D.puppies.filter((p) => {
+        if (p.placed || !p.photos[0] || !p.b.name || seenBreed.has(p.b.name)) return false;
+        seenBreed.add(p.b.name);
+        return true;
+      }).slice(0, nSkel);
+      cardN = 2;
+      s = s.slice(0, fa) + fseg.replace(skel.repeat(nSkel), picks.map(card).join('')) + s.slice(fz);
     }
     // Search review 2026-12-10: the home page and the puppies page link every listed state's
     // puppies page, and the puppies page writes its first 40 cards into the HTML in the order

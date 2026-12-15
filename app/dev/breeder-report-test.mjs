@@ -190,7 +190,7 @@ console.log('\n-- which link a click was, kept for later (Alex, 2026-12-12)');
   const res = await send({ k: 'click', s: pub.slug, t: 'email' });
   check('without the table, as before the migration runs, the click itself is still counted', res.why === 'counted' && await clicksOn(pub.id) === b2 + 1);
   const gen = fs.readFileSync(new URL('../build/generate.mjs', import.meta.url), 'utf8');
-  const links = gen.match(/<a [^>]*(?:href="(?:tel|mailto):|puppy-out|target="_blank" rel="noopener"><b>|Visit their website)[^`]*/g) || [];
+  const links = gen.match(/<a [^>]*(?:href="(?:tel|mailto):|puppy-out|target="_blank" rel="(?:sponsored )?noopener"><b>|Visit their website)[^`]*/g) || [];
   const counted = links.filter((l) => !/data-k="/.test(l) && !/#their/.test(l));
   check('every counted link the generator writes says its kind', !counted.length && CLICK_KINDS.filter((x) => x !== 'unknown').every((x) => gen.includes(`data-k="${x}"`)), counted.join('\n'));
   const mig = fs.readFileSync(new URL('../migrations/0116_click_kinds.sql', import.meta.url), 'utf8');

@@ -1,8 +1,8 @@
 ---
 breed: pembroke-welsh-corgi
-intro: The Pembroke Welsh Corgi is a short-legged herding dog from the AKC Herding Group with a thick double coat.
+intro: The Pembroke Welsh Corgi is a short-legged herding dog with a thick double coat.
 ---
-Compact. | Corgis stand 10 to 12 inches, and AKC caps males at 30 pounds and females at 28.
-Sheds a lot. | AKC scores the short double coat 4 of 5 for shedding, so expect regular brushing.
-Busy herder. | AKC gives the Corgi 4 of 5 for energy, for trainability and for barking.
-Health checks. | Expect 12 to 13 years, and ask for the parents' hip and eye results, as the breed club advises.
+Compact. | Corgis stand 10 to 12 inches, and males weigh up to 30 pounds and females up to 28.
+Sheds a lot. | The short double coat sheds a lot, so expect regular brushing.
+Busy herder. | Corgis have plenty of energy, learn quickly and like to bark.
+Health checks. | Corgis live 12 to 13 years, so ask whether the parents had hip and eye exams.

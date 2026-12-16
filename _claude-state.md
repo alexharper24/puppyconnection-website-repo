@@ -2,7 +2,7 @@
 name: puppyconnection-website-repo
 description: Project state for Puppy Connection, read first every session
 kind: other                 # listing directory, not a breeder. See pc-strategy-row
-updated: 2026-12-12
+updated: 2026-12-16
 gate: G1                    # concept is built and in review, but discovery was skipped and every later gate depends on it
 review_url: "https://alexharper24.github.io/puppyconnection-website-repo/"
 live_url: "https://www.puppy-connection.com/"
@@ -36,6 +36,7 @@ context:                    # g1-context, written 2026-10-10 by the seo-run data
     - {fact: "Listings a month today", value: "73 from November 1 to 22, 2026, about 100 a month at that pace (estimate)", source: measured, date: 2026-11-22, note: "73 new listings published November 1 to 22, 2026 from 10 breeders (61 paid, 12 free, Wix imports excluded, the first on November 8), read from the production D1 on 2026-11-22. About 100 a month at that pace (estimate from 22 days, not a full month). Replaces Alex's earlier estimate of about 67"}
     - {fact: "Which breeds list and go home fastest", source: unknown}
 open:
+  - {id: pc-basenji-page, gate: G2, blocked_on: claude, item: "Basenji breed page before a breeder's first Basenji litter on 2026-12-16 (Alex, 2026-12-15). Built in PR claude/basenji-breed-page: highlights, price and size guides, the photos Alex chose (black and white on the tile, brindle and white on the page, through the new CHOSEN_BREED_TILE), migration 0118 for the breed's about text and colors. Close once the live breeds page, the Basenji page and the portal's breed picker are checked"}
   - {id: pc-draft-reminders-first-send, gate: G2, blocked_on: claude, item: "Check the first draft reminder run on December 13, 2026 at 13:00 UTC: the admin Jobs row for Draft reminders should read 1 kennel reminded, 1 email sent, and email_log should hold one draft_reminder sent through Resend. The switch went on 2026-12-12 at Alex's yes (migration 0117, backup production-2026-12-12-pre0117.sql Downloaded, rehearsed twice PASS, applied, read back draft_reminder_on 1 with its audit row). Built in PR 254, batch record app/docs/batch-2026-12-12-draft-reminders.md"}
   # G1 Discovery
   - {id: g1-inputs, gate: G1, blocked_on: alex, item: "Business name, owner, services, phone, email, service area, logo and photos gathered. Anything missing becomes a visible REPLACE THIS placeholder"}

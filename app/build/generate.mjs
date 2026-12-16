@@ -685,7 +685,7 @@ const BREED_NICKNAMES = {
   'miniature-poodle': 'mini poodle poodle', 'toy-poodle': 'poodle', 'boston-terrier': 'boston', 'cocker-spaniel': 'cocker',
   'pomeranian': 'pom', 'basset-hound': 'basset', 'f1b-mini-goldendoodle': 'goldendoodle doodle f1b', 'mini-aussiedoodle': 'aussiedoodle doodle',
   'mini-bernedoodle': 'bernedoodle doodle', 'munchkin-bernedoodle': 'bernedoodle doodle', 'shih-poo': 'shihpoo shipoo', 'teddy-bear-shihchon': 'shichon zuchon teddy bear',
-  'cavapoo': 'cavoodle cavapoo',
+  'cavapoo': 'cavoodle cavapoo', 'basenji': 'barkless',
 };
 const place = (b) => (b.city ? [b.city, b.state].filter(Boolean).join(', ') : (STATE_NAMES[b.state] || b.state || ''));
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
@@ -811,6 +811,19 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
     'labrador-retriever': { w: 587, h: 881, fx: 0.5, fy: 0.25 },
     'f1b-mini-goldendoodle': { w: 1600, h: 1200, fx: 0.5, fy: 0.5 },
     'havanese': { w: 1600, h: 1067, fx: 0.53, fy: 0.55 },
+    'basenji': { w: 768, h: 1024, fx: 0.44, fy: 0.4 },
+  };
+  // A breed's tile photo, where Alex chose a different one for the tile from the one on its page (2026-12-15, the
+  // Basenji). The tile is the breed's card on the breeds page, the home page and the Other breeds row, kept in
+  // img/breeds/<slug>-tile-*.webp by ops/breed_photos.py (TILES). A breed not named here shows its page photo on its tile.
+  const CHOSEN_BREED_TILE = {
+    'basenji': { w: 1024, h: 768, fx: 0.32, fy: 0.45 },
+  };
+  const breedTile = (slug) => {
+    const t = CHOSEN_BREED_TILE[slug];
+    if (!t) return null;
+    const v = (w) => `img/breeds/${slug}-tile-${w}.webp?v=${hash(fs.readFileSync(path.join(T, `img/breeds/${slug}-tile-${w}.webp`)))}`;
+    return { src: v(1600), card: v(800), small: v(400), w: t.w, h: t.h, aspect: t.w / t.h, fx: t.fx, fy: t.fy, local: true };
   };
   const breedPhoto = (slug) => {
     const t = CHOSEN_BREED_PHOTO[slug];
@@ -871,7 +884,7 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
   // 1600 px WebP, with the crop it had.
   const BREED_FALLBACK = { 'bernese-mountain-dog': { file: 'img/breeds/archive/bernese-mountain-dog-brady', w: 1600, pos: '54.5% 20%' } };
   const pcBreeds = listedBreeds.map((b) => {
-    const lead = breedLead(b, D.puppies.filter((p) => p.b.slug === b.slug));
+    const lead = breedTile(b.slug) || breedLead(b, D.puppies.filter((p) => p.b.slug === b.slug));
     return { name: b.name, slug: b.slug, live_count: breedCounts[b.slug] || 0, demo_count: breedCounts[b.slug] || 0, guide: [], photo: lead ? (isWix(lead.src) ? fill(lead, 600, 400) : lead.local ? lead.card : lead.src) : BREED_FALLBACK[b.slug] ? `${BREED_FALLBACK[b.slug].file}-800.webp` : null,
       // The phone home page shows breed cards at portrait 4:5 (Alex, 2026-10-07), cropped around the same focus point.
       photo_tall: lead && isWix(lead.src) ? fill(lead, 480, 600) : null,
@@ -1247,7 +1260,7 @@ ${shownMates.length ? `<section class="band band-warm">
 
   // ---- breeds
   const breedCard = (b, w = 600, hh = 400) => {
-    const lead = breedLead(b, D.puppies.filter((p) => p.b.slug === b.slug));
+    const lead = breedTile(b.slug) || breedLead(b, D.puppies.filter((p) => p.b.slug === b.slug));
     const open = D.puppies.filter((p) => p.b.slug === b.slug && !p.placed).length;
     return `<a class="card" href="${pageFor.breed(b.slug)}" data-q="${esc(`${b.name} ${BREED_NICKNAMES[b.slug] || ''}`)}"><div class="card-media">${lead ? `<img ${fillAttrs(lead, w, hh)} alt="${esc(b.name)}" loading="lazy" decoding="async" width="${w}" height="${hh}">`
       : BREED_FALLBACK[b.slug] ? `<img src="${BREED_FALLBACK[b.slug].file}-800.webp" style="object-position:${BREED_FALLBACK[b.slug].pos}" alt="${esc(b.name)}" loading="lazy" decoding="async" width="${w}" height="${hh}">` : ''}</div>`

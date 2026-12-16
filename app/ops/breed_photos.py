@@ -43,6 +43,14 @@ PHOTOS = {
     'saint-bernard': ('Benji1.jpg', .58, .45, (.56, .50, .88)),
     'labrador-retriever': ('Jo Jo 3.jpg', .50, .25, (.57, .50, .86)),
     'havanese': ('4.jpg', .53, .55, (.55, .50, .92)),
+    'basenji': ('basenji-1.jpg', .44, .40),  # Alex's photo "Basenji 1.jpg", brindle and white, for the breed page (2026-12-15)
+}
+
+# A breed can show a different photo on its tile (the breeds page, the home page and the Other breeds cards) from the one on
+# its own page and guides (Alex, 2026-12-15, the Basenji). slug: (original, focus x, focus y), written to
+# img/breeds/<slug>-tile-400.webp, -800.webp and -1600.webp. A breed not named here uses its PHOTOS photo everywhere.
+TILES = {
+    'basenji': ('basenji-2.jpg', .32, .45),  # Alex's photo "Basenji 2.jpg", black and white
 }
 
 # A tall photo whose dog fills its width reads as a close-up in a wide card (Alex, 2026-10-31, the Boston Terrier).
@@ -118,6 +126,17 @@ def main():
             c.save(os.path.join(OUT, f'{slug}-{width}.webp'), 'WEBP', quality=82, method=6)
             if width == 1600:
                 table[slug] = {'file': f'img/breeds/{slug}', 'w': c.width, 'h': c.height, 'fx': fx, 'fy': fy}
+    for slug, (f, fx, fy) in TILES.items():
+        if only and slug not in only:
+            continue
+        im = load(f)
+        for width in (400, 800, 1600):
+            c = im.copy()
+            if c.width > width:
+                c = c.resize((width, round(c.height * width / c.width)), Image.LANCZOS)
+            c.save(os.path.join(OUT, f'{slug}-tile-{width}.webp'), 'WEBP', quality=82, method=6)
+            if width == 1600:
+                table[f'{slug} (tile)'] = {'file': f'img/breeds/{slug}-tile', 'w': c.width, 'h': c.height, 'fx': fx, 'fy': fy}
     print(json.dumps(table, indent=1))
     btable = {}
     if only:

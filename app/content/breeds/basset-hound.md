@@ -1,8 +1,8 @@
 ---
 breed: basset-hound
-intro: The Basset Hound is a short-legged Hound Group breed, and its standard calls it the heaviest-boned dog for its size.
+intro: The Basset Hound is a short-legged hound with long ears and a heavy, solid build for its size.
 ---
-Low and heavy-boned. | Grown Bassets weigh 40 to 65 pounds, and the standard asks for 14 inches or less at the shoulder.
-Weekly brushing. | The short coat can shed heavily, so AKC advises a soft brush or shedding tool at least once a week.
-Good with kids. | AKC scores Bassets 5 of 5 with young children, and the standard calls them mild, never sharp or timid.
-Health checks. | Bassets live 12 to 13 years, and the club recommends an eye exam and DNA tests, glaucoma among them.
+Low and heavy. | Grown Bassets weigh 40 to 65 pounds and stand no more than 14 inches at the shoulder.
+Weekly brushing. | The short coat can shed heavily, so brush it with a soft brush or shedding tool at least once a week.
+Good with kids. | Bassets are known for being very good with young children, with a mild and steady nature.
+Health checks. | Bassets live 12 to 13 years, so ask about the parents' eye exams and DNA tests, including the one for glaucoma.

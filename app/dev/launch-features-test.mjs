@@ -285,10 +285,16 @@ async function placed() {
   check('A8 marking a puppy adopted answers ok and records when', m.status === 200 && /^\d{4}-\d\d-\d\dT/.test(at(old) || ''), JSON.stringify([m.status, at(old)]));
   await mark(old, 'available');
   check('A8 marking it available again clears the date', at(old) === null);
+  // migrations/0121 (site audit 2026-12-16). An adopted puppy stops counting as waiting on a photo.
+  const stage = (id) => sql(`SELECT inactive_stage, stage_at FROM puppies WHERE id = '${id}'`)[0];
+  sql(`UPDATE puppies SET inactive_stage = 'reminded_2', stage_at = '2026-12-01T00:00:00Z' WHERE id = '${recent}'`);
+  sql(`UPDATE puppies SET inactive_stage = 'reminded_1', stage_at = '2026-12-01T00:00:00Z' WHERE id = '${open}'`);
   await mark(old, 'placed'); await mark(recent, 'placed');
+  check('A8 marking a puppy adopted clears its photo reminder stage', stage(recent).inactive_stage === null && stage(recent).stage_at === null, JSON.stringify(stage(recent)));
   const ap = (await admin.get(`/api/breeders/${A.id}`)).data.litters.flatMap((l) => l.puppies).find((x) => x.id === open);
   const e = await admin.put(`/api/puppies/${open}`, { version: ap.version, availability: 'placed' });
   check('A8 an operator marking a puppy adopted answers ok and records when', e.status === 200 && !!at(open), JSON.stringify([e.status, e.data]));
+  check('A8 ... and clears its photo reminder stage too', stage(open).inactive_stage === null && stage(open).stage_at === null, JSON.stringify(stage(open)));
   await admin.put(`/api/puppies/${open}`, { version: ap.version + 1, availability: 'pending' });
   check('A8 an operator edit that is not adoption sets no date', at(open) === null);
   sql(`UPDATE puppies SET placed_at = '${new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 19)}Z' WHERE id = '${old}'`);

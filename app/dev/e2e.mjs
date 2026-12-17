@@ -162,9 +162,10 @@ async function main() {
   const stranger = await fetch(`${PORTAL}${r.data.url}`, { headers: AUTH });
   check('an unpublished photo is not served to a stranger', stranger.status === 404);
   const before = await fetch(`${PORTAL}${r.data.url}/card`, { headers: { cookie: c.cookie, ...AUTH } });
-  check('a photo with no card copy serves the full copy at /card', before.status === 200 && (await before.arrayBuffer()).byteLength === bytes.length);
+  // Since the site audit of 2026-12-16 the server makes a WebP card of a JPEG upload itself (lib/images.js).
+  check('a JPEG upload has a WebP card from the server at once', before.status === 200 && before.headers.get('content-type') === 'image/webp');
   const card = await c.req('POST', `/api/photos/${r.data.id}/card`, jpg, { headers: { 'content-type': 'image/jpeg' } });
-  check('a card copy uploads', card.status === 201, JSON.stringify(card.data));
+  check('a JPEG card from the browser is accepted, and the server\'s WebP card stays', card.status === 201 && card.data.kept === 'server', JSON.stringify(card.data));
   const cardServed = await fetch(`${PORTAL}${r.data.url}/card`, { headers: { cookie: c.cookie, ...AUTH } });
   const cardText = Buffer.from(await cardServed.arrayBuffer()).toString('latin1');
   check('the card copy is served and stripped too', cardServed.status === 200 && !cardText.includes('SimCam'));

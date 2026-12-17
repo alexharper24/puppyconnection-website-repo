@@ -37,21 +37,32 @@ const notFound = () => new Response('Not found.', { status: 404, headers: { 'con
 // A puppy or parent photo from the edge cache when Cloudflare holds one, so a crawl that asks for hundreds of photos at
 // once reads the database and the file store once per photo an hour rather than on every request. A failed first try
 // is tried once more. Ahrefs met a 503 on 2026-11-07 and a 500 on 2026-11-02 for photos that load normally (Alex,
-// 2026-11-07). An hour at the edge means a photo taken down stays reachable at its address for up to an hour, the
-// same as a browser that already holds it for a day. Only a found photo is cached; a 404 never is.
+// 2026-11-07). An hour at the edge means a photo taken down stays reachable at its address for up to an hour. A
+// browser that already holds it keeps it for as long as lib/media.js says, a year for a puppy photo, whose id never
+// changes its photo, and a day for a mom or dad's, whose address stays the same when the photo is replaced. That
+// lifetime is kept in x-browser-cache on the edge copy, so a visitor served from the edge gets it too, where
+// before they got the edge's hour (site audit 2026-12-16). Only a found photo is cached; a 404 never is.
 const EDGE_SECONDS = 3600;
 async function cachedPhoto(request, ctx, make) {
   if (request.method !== 'GET' || typeof caches === 'undefined') return (await make()) || notFound();
   const key = new Request(new URL(request.url).origin + new URL(request.url).pathname, { method: 'GET' });
   const hit = await caches.default.match(key);
-  if (hit) return hit;
+  if (hit) {
+    const again = new Response(hit.body, hit);
+    again.headers.set('cache-control', hit.headers.get('x-browser-cache') || 'public, max-age=86400');
+    again.headers.delete('x-browser-cache');
+    return again;
+  }
   let res;
   try { res = await make(); } catch (e) { console.error('photo first try failed', e); res = await make(); }
   if (!res) return notFound();
+  const browser = res.headers.get('cache-control') || 'public, max-age=86400';
   const stored = new Response(res.body, res);
   stored.headers.set('cache-control', `public, max-age=${EDGE_SECONDS}`);
+  stored.headers.set('x-browser-cache', browser);
   const out = stored.clone();
-  out.headers.set('cache-control', 'public, max-age=86400');
+  out.headers.set('cache-control', browser);
+  out.headers.delete('x-browser-cache');
   if (ctx && ctx.waitUntil) ctx.waitUntil(caches.default.put(key, stored));
   return out;
 }

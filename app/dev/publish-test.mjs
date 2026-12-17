@@ -625,7 +625,7 @@ async function part3() {
     check('a puppy page is served at its .html address with no redirect', page.status === 200 && !page.redirected && pageText.includes(`media/${up}`));
     const bytes0 = fs.readFileSync(jpg);
     const m1 = await tryFetch(`${STATIC}/media/${up}`);
-    check('/media/<id> serves an uploaded photo from R2', m1.status === 200 && m1.headers.get('content-type') === 'image/jpeg' && Buffer.from(await m1.arrayBuffer()).equals(bytes0) && /max-age=86400/.test(m1.headers.get('cache-control')));
+    check('/media/<id> serves an uploaded photo from R2', m1.status === 200 && m1.headers.get('content-type') === 'image/jpeg' && Buffer.from(await m1.arrayBuffer()).equals(bytes0) && /max-age=31536000, immutable/.test(m1.headers.get('cache-control')));
     const m2 = await tryFetch(`${STATIC}/media/${imp}/card`);
     check('/media/<id>/card serves an imported photo, whole when it has no card copy', m2.status === 200 && Buffer.from(await m2.arrayBuffer()).equals(bytes0));
     check('a photo of a puppy that is not public answers 404', (await tryFetch(`${STATIC}/media/${hid}`)).status === 404);

@@ -26,6 +26,8 @@
   // portal, Publish now says publishing is not set up.
   "services": [{ "binding": "PORTAL", "service": "portal" }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "puppyconnection-files" }],
+  // WebP display and card copies of each photo, made after upload (lib/images.js, site audit 2026-12-16).
+  "images": { "binding": "IMAGES" },
   // The photo quality check and the dog detector for a mom or dad photo staff add (lib/parents.js
   // storeParentPhoto, Alex 2026-11-10), on the same account allocation as the portal's.
   "ai": { "binding": "AI" },

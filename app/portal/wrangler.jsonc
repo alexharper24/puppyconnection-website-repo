@@ -28,6 +28,8 @@
   "r2_buckets": [
     { "binding": "FILES", "bucket_name": "puppyconnection-files" }
   ],
+  // WebP display and card copies of each photo, made after upload (lib/images.js, site audit 2026-12-16).
+  "images": { "binding": "IMAGES" },
 
   // Burst limit on sign-in link requests. Counted per Cloudflare location and not exact, so
   // the per-address limit lives in D1 (spec 6.1).

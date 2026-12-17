@@ -31,7 +31,7 @@ import {
   kennelPayments, issueBalanceLink, kindWord, saveKennelPaySettings,
   fulfillDeposit, cancelDeposit, handleConnectEvent,
 } from '../lib/connect.js';
-import { cleanImage } from '../lib/images.js';
+import { cleanImage, saveWebpCopies, hasWebpCard } from '../lib/images.js';
 import { reportTarget, reportForm, saveReport } from '../lib/reports.js';
 import { photoCheckMode, checkPhoto, reasonText } from '../lib/photocheck.js';
 import { photoPassedStmts, scheduleFor, inactivitySettings } from '../lib/inactivity.js';
@@ -1664,6 +1664,9 @@ async function uploadPhoto(request, env, ctx, puppyId) {
   if (!quality) stmts.push(...await photoPassedStmts(env, puppyId, now(), { type: who(breeder)[0], email: who(breeder)[1] }));
   if (await hasPublic(env, 'id = ?', puppyId)) stmts.push(dirtyStmt(env));
   await env.DB.batch(stmts);
+  // The WebP display and card copies, made here so the device no longer matters (lib/images.js). Awaited, so the
+  // card the browser sends next finds the server's copy already in place.
+  await saveWebpCopies(env, key, img.bytes, img.type);
   return json({ id, url: `/media/${id}`, stripped_bytes: raw.length - img.bytes.length }, 201);
 }
 
@@ -1678,7 +1681,7 @@ async function deletePhoto(request, env, ctx, id) {
   ];
   if (await hasPublic(env, 'id = ?', photo.puppy_id)) stmts.push(dirtyStmt(env));
   await env.DB.batch(stmts);
-  if (photo.r2_key) await env.FILES.delete([photo.r2_key, cardKey(photo.r2_key)]);
+  if (photo.r2_key) await env.FILES.delete([photo.r2_key, cardKey(photo.r2_key), `${photo.r2_key}.display`]);
   return json({ ok: true });
 }
 
@@ -1712,6 +1715,8 @@ async function uploadCard(request, env, ctx, id) {
   if (!photo.r2_key) throw bad('That photo has no uploaded file.');
   const img = cleanImage(new Uint8Array(await request.arrayBuffer()));
   if (!img.size || Math.max(img.size.w, img.size.h) > CARD_MAX_EDGE) throw bad(`A card copy can be up to ${CARD_MAX_EDGE} pixels on its longest side.`);
+  // Safari sends a JPEG card. The server's WebP card is the smaller file, so it stays (lib/images.js).
+  if (await hasWebpCard(env, photo.r2_key, img.type)) return json({ ok: true, kept: 'server' }, 201);
   await env.FILES.put(cardKey(photo.r2_key), img.bytes, { httpMetadata: { contentType: img.type } });
   return json({ ok: true, bytes: img.bytes.length }, 201);
 }

@@ -76,6 +76,12 @@ async function unit() {
   check('a Worker without the binding stores nothing and does not throw', r.display === null && r.card === null);
 
   env = standIn();
+  env.IMAGES = { input: () => ({ transform: () => ({ output: () => new Promise(() => {}) }) }) };
+  const t0 = Date.now();
+  r = await saveWebpCopies(env, 'uploads/b/p.jpg', upload, 'image/jpeg', { timeoutMs: 150 });
+  check('an Images binding that never answers is given up on, and the upload goes on', r.display === null && r.card === null && Date.now() - t0 < 2000);
+
+  env = standIn();
   await env.FILES.put('k.card', fakeWebp(50), { httpMetadata: { contentType: 'image/webp' } });
   await env.FILES.put('j.card', new Uint8Array(50), { httpMetadata: { contentType: 'image/jpeg' } });
   check('a JPEG card from the browser does not replace the server\'s WebP card', await hasWebpCard(env, 'k', 'image/jpeg') === true);

@@ -83,6 +83,7 @@ async function main() {
   await B.c.req('POST', '/api/profile/guarantee?visibility=private', new TextEncoder().encode('%PDF-1.4 %%EOF'), { headers: { 'content-type': 'application/pdf' } });
   const bSigning = (await B.c.post(`/api/puppies/${B.draft}/guarantee-signings`, { family_name: 'B family', family_email: 'b-family@families.test', send_email: false })).data.signing.id;
 
+  const bDraftSlug = (await admin.get(`/api/breeders/${B.id}`)).data.litters.flatMap((l) => l.puppies).find((p) => p.id === B.draft).slug;
   // The routes a breeder can reach with an id, taken from the portal router itself.
   const router = fs.readFileSync(path.join(APP, 'portal/worker.js'), 'utf8');
   const idRoutes = [...router.matchAll(/\['(GET|POST|PUT|DELETE)', \/\^(.*?)\$\/, (\w+)\]/g)]
@@ -142,6 +143,12 @@ async function main() {
     signGuarantee: ['POST', `/guarantee/${bSigning}`, {}],
     familyDocument: ['GET', `/guarantee/${bSigning}/document`, null],
     familyCopy: ['GET', `/guarantee/${bSigning}/copy`, null],
+    // Deposits and balances (added 2026-11-29, in this list since the site audit of 2026-12-16). Both are the
+    // family's own routes and take no session. Reserve takes a puppy's public address, so B's draft, which is not
+    // on the site, answers with the page that says it cannot be reserved (200, checked below) and opens no payment.
+    // The balance takes the secret link token of a paid deposit, never an id, so B's checkout id opens nothing.
+    reserveStart: ['POST', `/reserve/${bDraftSlug}`, {}, 200],
+    balanceStart: ['POST', `/reserve/balance/${B.checkout}`, {}],
   };
   const covered = idRoutes.every((m) => attacks[m[3]]);
   check(0, `every id route in the portal router is attacked (${idRoutes.map((m) => m[3]).join(', ')})`, covered,
@@ -165,6 +172,11 @@ async function main() {
     const r = await A.c.req(method, url, body, { headers });
     check(2, `A → ${name} on B's record answers ${want}`, r.status === want, `got ${r.status} ${JSON.stringify(r.data).slice(0, 120)}`);
   }
+  const reserve = await A.c.req('POST', `/reserve/${bDraftSlug}`, {});
+  check(2, "reserving B's draft shows the cannot-be-reserved page and sends nobody to a payment",
+    reserve.status === 200 && !reserve.location && /cannot be reserved here/.test(String(reserve.data)), `got ${reserve.status} ${reserve.location || ''}`);
+  const opened = sql(`SELECT 'opened=' || COUNT(*) AS n FROM family_payments WHERE puppy_id = '${B.draft}'`);
+  check(2, "no family payment was opened on B's draft", opened.ok && /opened=0/.test(opened.out), opened.out.slice(0, 200));
   const bDetail = (await admin.get(`/api/breeders/${B.id}`)).data;
   const bDraft = bDetail.litters.flatMap((l) => l.puppies).find((p) => p.id === B.draft);
   check(2, "B's puppy, litter and photo are unchanged afterwards",

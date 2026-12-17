@@ -131,6 +131,14 @@ export function cleanImage(bytes) {
 export const DISPLAY_EDGE = 1600;
 export const CARD_EDGE = 640;
 const COPY_QUALITY = 82;
+// The upload waits for its copies, so a copy that gets no answer is given up on. Measured against the real service on
+// 2026-12-16: 0.6 to 1.1 seconds for both copies of a 190 to 480 KB upload.
+const COPY_TIMEOUT_MS = 8000;
+const within = (promise, ms) => {
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error(`no answer in ${ms} ms`)), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+};
 
 async function webpCopy(env, bytes, edge) {
   const made = await env.IMAGES.input(new Blob([bytes]).stream())
@@ -141,12 +149,12 @@ async function webpCopy(env, bytes, edge) {
 }
 
 /** Make and store the copies of a stored upload. Returns the bytes of each copy stored, null where none was. */
-export async function saveWebpCopies(env, key, bytes, type) {
+export async function saveWebpCopies(env, key, bytes, type, { timeoutMs = COPY_TIMEOUT_MS } = {}) {
   const done = { display: null, card: null };
   if (!env.IMAGES || !key || type === 'image/webp') return done;
   for (const [name, edge] of [['display', DISPLAY_EDGE], ['card', CARD_EDGE]]) {
     try {
-      const copy = await webpCopy(env, bytes, edge);
+      const copy = await within(webpCopy(env, bytes, edge), timeoutMs);
       if (!copy || (name === 'display' && copy.length >= bytes.length)) continue;
       await env.FILES.put(`${key}.${name}`, copy, { httpMetadata: { contentType: 'image/webp' } });
       done[name] = copy.length;

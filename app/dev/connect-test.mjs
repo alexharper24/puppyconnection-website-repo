@@ -35,6 +35,9 @@ function sql(command) {
   return JSON.parse(out.slice(out.indexOf('[')))[0].results;
 }
 const path_ = (loc) => { const u = new URL(loc, PORTAL); return u.pathname + u.search; };
+// A payment button answers with a page that moves on to the payment page, never a redirect,
+// because the pages allow a form to go only to this site and a browser drops a redirect elsewhere.
+const hop = (r) => { const m = r.status === 200 && /<meta http-equiv="refresh" content="0;url=([^"]+)"><\/head>/.exec(String(r.data)); return m ? path_(m[1].replace(/&amp;/g, '&')) : null; };
 const admin = new Client(ADMIN);
 
 async function breeder(tag) {
@@ -77,7 +80,7 @@ async function exported() {
 async function familyStart(slug, kind = 'deposit') {
   const f = new Client(PORTAL);
   const r = await f.req('POST', `/reserve/${slug}`, ...FORM({ kind }));
-  return { f, r, checkout: r.status === 303 ? path_(r.location) : null };
+  return { f, r, checkout: hop(r) };
 }
 
 // ---------------------------------------------------------------- card fee and tax arithmetic
@@ -157,11 +160,12 @@ check('the Reserve page for a kennel without Stripe says to contact them', /does
 // ---------------------------------------------------------------- holds, cancel, pay
 const fam1 = await familyStart(s1);
 check('a family starting a deposit goes to the payment page', fam1.checkout && /^\/sim\/family\/cs_sim_/.test(fam1.checkout), JSON.stringify(fam1.r));
+check('the button is answered with a page and a Continue to payment link, never a redirect a browser would drop', fam1.r.status === 200 && !fam1.r.location && />Continue to payment<\/a>/.test(fam1.r.data));
 const fam2 = await familyStart(s1);
 check('a second family is told another family is paying', fam2.r.status === 409 && /Another family is paying/.test(fam2.r.data), fam2.r.status);
 // Amber, 2026-12-17. A family who came back with the browser's back button can start again.
 r = await fam1.f.req('POST', `/reserve/${s1}`, ...FORM({ kind: 'deposit' }));
-const again = r.status === 303 ? path_(r.location) : null;
+const again = hop(r);
 const held = sql(`SELECT f.status, (SELECT COUNT(*) FROM family_holds h WHERE h.payment_id = f.id) AS hold FROM family_payments f WHERE f.puppy_id = '${p1}' ORDER BY f.created_at`);
 check('the first family, back from the payment page without paying, can start again', !!again && again !== fam1.checkout && held.map((h) => `${h.status}:${h.hold}`).join() === 'expired:0,open:1', JSON.stringify([r.status, held]));
 r = await fam2.f.req('POST', `/reserve/${s1}`, ...FORM({ kind: 'deposit' }));
@@ -225,7 +229,7 @@ r = await new Client(PORTAL).get(link);
 check('the balance page says Pay the balance, with no amounts', r.status === 200 && /Pay the balance<\/button>/.test(r.data) && !/\$\d/.test(r.data) && /Sales tax is added to the balance/.test(r.data), String(r.data).slice(0, 400));
 const famB = new Client(PORTAL);
 r = await famB.req('POST', link, ...FORM({}));
-const balCheckout = r.status === 303 ? path_(r.location) : null;
+const balCheckout = hop(r);
 check('paying the balance opens the payment page', balCheckout && /^\/sim\/family\/cs_sim_/.test(balCheckout), r.status);
 r = await new Client(PORTAL).req('POST', link, ...FORM({}));
 check('a second balance payment cannot start while one is open', r.status === 409, r.status);

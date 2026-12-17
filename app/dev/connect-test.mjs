@@ -206,10 +206,10 @@ r = await fam6.f.req('POST', `${fam6.checkout}/pay`, ...FORM({ webhook: '1' }));
 r = await fam6.f.get(path_(r.location));
 check('the family sees a thank-you naming the payment in full', /payment in full for Hazel/.test(r.data), String(r.data).slice(0, 300));
 fp = sql(`SELECT kind, amount_cents, base_cents, card_fee_cents, tax_cents, reserved FROM family_payments WHERE puppy_id = '${p3}' AND status = 'paid'`);
-check('the full price is recorded in its parts and the puppy is pending', fp.length === 1 && fp[0].kind === 'full' && fp[0].amount_cents === 165315 && fp[0].base_cents === 150000
-  && fp[0].card_fee_cents === 4500 && fp[0].tax_cents === 10815 && fp[0].reserved === 1 && availability(p3) === 'pending', JSON.stringify(fp));
+check('the full price is recorded in its parts and the puppy is placed', fp.length === 1 && fp[0].kind === 'full' && fp[0].amount_cents === 165315 && fp[0].base_cents === 150000
+  && fp[0].card_fee_cents === 4500 && fp[0].tax_cents === 10815 && fp[0].reserved === 1 && availability(p3) === 'placed', JSON.stringify(fp));
 let mail2 = (await new Client(PORTAL).get(`/dev/mail.json?to=${encodeURIComponent(A.email)}`)).data;
-check('the breeder is emailed about the full price', mail2.some((m) => /A family paid the full price for Hazel/.test(m.subject)));
+check('the breeder is emailed about the full price, and told Hazel is now placed', mail2.some((m) => /A family paid the full price for Hazel/.test(m.subject) && /Hazel is now marked placed/.test(m.body || '')), JSON.stringify(mail2.map((m) => m.subject)));
 
 // ---------------------------------------------------------------- the balance after a deposit
 s = (await A.c.get('/api/stripe-connect')).data;
@@ -237,7 +237,7 @@ r = await famB.req('POST', `${balCheckout}/pay`, ...FORM({ webhook: '1' }));
 r = await famB.get(path_(r.location));
 check('the family sees a thank-you naming the balance', /your balance for Juniper/.test(r.data), String(r.data).slice(0, 300));
 fp = sql(`SELECT kind, amount_cents, deposit_id, reserved FROM family_payments WHERE puppy_id = '${p1}' AND kind = 'balance' AND status = 'paid'`);
-check('the balance is recorded against its deposit, and deposit plus balance equal the full price with fee and tax', fp.length === 1 && fp[0].amount_cents === 134415 && 30900 + 134415 === 165315 && fp[0].deposit_id === dep.id && fp[0].reserved === 0 && availability(p1) === 'pending', JSON.stringify(fp));
+check('the balance is recorded against its deposit, deposit plus balance equal the full price with fee and tax, and the puppy is placed', fp.length === 1 && fp[0].amount_cents === 134415 && 30900 + 134415 === 165315 && fp[0].deposit_id === dep.id && fp[0].reserved === 0 && availability(p1) === 'placed', JSON.stringify(fp));
 r = await new Client(PORTAL).get(link);
 check('the balance link says it is already paid', /already paid/.test(r.data));
 s = (await A.c.get('/api/stripe-connect')).data;
@@ -245,7 +245,7 @@ check('the card shows the balance paid and offers no more link', s.payments.some
 r = await A.c.post('/api/stripe-connect/balance-link', { id: dep.id });
 check('a link for a paid balance is refused', r.status === 400 && /already paid/.test(r.data.error || JSON.stringify(r.data)), JSON.stringify(r.data));
 mail2 = (await new Client(PORTAL).get(`/dev/mail.json?to=${encodeURIComponent(A.email)}`)).data;
-check('the breeder is emailed about the balance', mail2.some((m) => /A family paid the balance for Juniper/.test(m.subject)));
+check('the breeder is emailed about the balance, and told Juniper is now placed', mail2.some((m) => /A family paid the balance for Juniper/.test(m.subject) && /paid in full and marked placed/.test(m.body || '')), JSON.stringify(mail2.map((m) => m.subject)));
 
 // ---------------------------------------------------------------- Puppy Connection's share
 r = await admin.put('/api/settings', { family_fee_percent: '10' });

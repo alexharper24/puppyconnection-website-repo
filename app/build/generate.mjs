@@ -75,7 +75,11 @@ const clip = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); 
 const SHORT_TAILS = ['Connect with the breeder or their designated representative.', 'Connect with the breeder or their representative.', 'Connect with the breeder.'];
 // A closing line on a meta description, the longest of the given lines that fits n, so a description is not cut short of
 // the 110 characters search results want (Ahrefs found 94 under 110 on 2026-11-07, all where the one line did not fit).
-const puppyTitle = (p) => { const t = `${p.name}, ${p.b.name} Puppy${p.placed ? '' : ' for Sale'} | Puppy Connection`; return t.length <= 70 ? t : `${p.name}, ${p.b.name} Puppy | Puppy Connection`; };
+// A title past 60 characters is cut short in results, so the brand suffix goes first and the search words stay
+// (site audit 2026-12-16: 63 titles over 60). A puppy whose name and breed alone pass 60 drops "for Sale" too.
+const SUFFIX = ' | Puppy Connection';
+const fitTitle = (t) => (t.length > 60 && t.endsWith(SUFFIX) ? t.slice(0, -SUFFIX.length) : t);
+const puppyTitle = (p) => { const t = fitTitle(`${p.name}, ${p.b.name} Puppy${p.placed ? '' : ' for Sale'}${SUFFIX}`); return t.length <= 60 ? t : `${p.name}, ${p.b.name} Puppy`; };
 const withTail = (s, tail, n) => {
   for (const t of [].concat(tail, SHORT_TAILS)) { const out = `${String(s || '').trim()} ${t}`; if (out.length <= n) return out; }
   return clip(s, n);
@@ -960,6 +964,7 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
     const extra = ld.map((o) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...o })}</script>\n`).join('');
     const head = noindex && indexable ? `${headBase}<meta name="robots" content="noindex, follow">
 ` : headBase;
+    title = fitTitle(title);
     const htmlOut = `${head}<title>${esc(title)}</title>\n<meta name="description" content="${esc(desc)}">\n${social(title, desc, url, image)}\n`
       + `${trail ? `${crumbs(trail)}\n` : ''}${extra}${fonts}\n</head>\n<body>\n\n${h}${body}\n\n${ftr}\n${tail}</body>\n</html>\n`;
     fs.writeFileSync(path.join(out, file), htmlOut);

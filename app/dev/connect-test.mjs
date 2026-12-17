@@ -159,6 +159,14 @@ const fam1 = await familyStart(s1);
 check('a family starting a deposit goes to the payment page', fam1.checkout && /^\/sim\/family\/cs_sim_/.test(fam1.checkout), JSON.stringify(fam1.r));
 const fam2 = await familyStart(s1);
 check('a second family is told another family is paying', fam2.r.status === 409 && /Another family is paying/.test(fam2.r.data), fam2.r.status);
+// Amber, 2026-12-17. A family who came back with the browser's back button can start again.
+r = await fam1.f.req('POST', `/reserve/${s1}`, ...FORM({ kind: 'deposit' }));
+const again = r.status === 303 ? path_(r.location) : null;
+const held = sql(`SELECT f.status, (SELECT COUNT(*) FROM family_holds h WHERE h.payment_id = f.id) AS hold FROM family_payments f WHERE f.puppy_id = '${p1}' ORDER BY f.created_at`);
+check('the first family, back from the payment page without paying, can start again', !!again && again !== fam1.checkout && held.map((h) => `${h.status}:${h.hold}`).join() === 'expired:0,open:1', JSON.stringify([r.status, held]));
+r = await fam2.f.req('POST', `/reserve/${s1}`, ...FORM({ kind: 'deposit' }));
+check('and the second family is still told another family is paying', r.status === 409 && /Another family is paying/.test(r.data), r.status);
+fam1.checkout = again;
 r = await fam1.f.req('POST', `${fam1.checkout}/cancel`, ...FORM({}));
 r = await fam1.f.get(path_(r.location));
 check('leaving the payment page takes nothing and frees the puppy', /No payment was taken/.test(r.data) && sql(`SELECT COUNT(*) AS n FROM family_holds WHERE puppy_id = '${p1}'`)[0].n === 0);

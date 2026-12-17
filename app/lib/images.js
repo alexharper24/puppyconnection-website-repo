@@ -118,3 +118,48 @@ export function cleanImage(bytes) {
   const clean = type === 'image/jpeg' ? stripJpeg(bytes) : type === 'image/png' ? stripPng(bytes) : stripWebp(bytes);
   return { bytes: clean, type, size: dimensions(clean, type) };
 }
+
+// WebP copies made on the server (site audit 2026-12-16). The portal and the admin draw a 1600 px photo and a 640 px
+// card in the browser, but Safari cannot write WebP, so an iPhone upload arrived as JPEG and was served as uploaded,
+// about 350 KB a photo against about 80 KB as WebP. The Images binding now makes both copies after the upload is
+// stored, whatever the device:
+//   <key>.display  at most 1600 px, WebP quality 82, kept only when smaller than the upload (/media/<id>)
+//   <key>.card     at most 640 px, WebP quality 82 (/media/<id>/card)
+// The upload stays at its key as the original. An upload that is already WebP keeps the browser's own copies.
+// Nothing here can fail an upload: without the binding, or when a copy cannot be made (the free plan stops new
+// transformations past 5,000 a month without charging), the photo is served as before and the browser's card stands.
+export const DISPLAY_EDGE = 1600;
+export const CARD_EDGE = 640;
+const COPY_QUALITY = 82;
+
+async function webpCopy(env, bytes, edge) {
+  const made = await env.IMAGES.input(new Blob([bytes]).stream())
+    .transform({ width: edge, height: edge, fit: 'scale-down' })
+    .output({ format: 'image/webp', quality: COPY_QUALITY });
+  const out = new Uint8Array(await made.response().arrayBuffer());
+  return sniff(out) === 'image/webp' ? out : null;
+}
+
+/** Make and store the copies of a stored upload. Returns the bytes of each copy stored, null where none was. */
+export async function saveWebpCopies(env, key, bytes, type) {
+  const done = { display: null, card: null };
+  if (!env.IMAGES || !key || type === 'image/webp') return done;
+  for (const [name, edge] of [['display', DISPLAY_EDGE], ['card', CARD_EDGE]]) {
+    try {
+      const copy = await webpCopy(env, bytes, edge);
+      if (!copy || (name === 'display' && copy.length >= bytes.length)) continue;
+      await env.FILES.put(`${key}.${name}`, copy, { httpMetadata: { contentType: 'image/webp' } });
+      done[name] = copy.length;
+    } catch (e) {
+      console.error(`webp ${name} copy failed`, key, e && e.message);
+    }
+  }
+  return done;
+}
+
+/** True when the card beside this key is the server's WebP, so a JPEG or PNG card from the browser must not replace it. */
+export async function hasWebpCard(env, key, incomingType) {
+  if (incomingType === 'image/webp') return false;
+  const head = await env.FILES.head(`${key}.card`);
+  return !!head && head.httpMetadata?.contentType === 'image/webp';
+}

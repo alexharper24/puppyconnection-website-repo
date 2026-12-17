@@ -231,6 +231,7 @@ node app/dev/wix-import-test.mjs        # plan P4.7: the Wix import into a copy,
 node app/dev/restore-test.mjs   # plan P4.8: the nightly backup restored into a fresh local database, table by table
 node app/dev/demo-test.mjs      # plan P5.1: the demo breeders and Reset demo data, refused outside staging, seed untouched
 node app/dev/launch-features-test.mjs   # docs/launch-workplan.md: details and video, report a listing, photo check, adoption dates, the photo-based schedule on a moved clock, approval by reference, take offline until new photos, listing review, reports, Visit site, Wix descriptions
+node app/dev/photo-copies-test.mjs [--unit]  # the WebP display and card copies the server makes of a JPEG or PNG upload (site audit 2026-12-16): sizes, a WebP upload left alone, a failing Images binding never failing an upload, Safari's JPEG card not replacing the server's, removal. --unit runs without the Workers
 node app/dev/focus-test.mjs     # the photo focus rule, from the dog detector's boxes
 node app/dev/checklist-test.mjs # docs/launch-workplan.md A17: the launch checklist seed, every checklist route, and the areas with By area and Asks for Amber, in this process with no server
 node app/dev/email-html-test.mjs # the branded HTML part of every email on Node, no server: logo, button, footer, escaping, the opening lines, and every text part unchanged from origin/main. Writes dev/email-samples/*.html to open

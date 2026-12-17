@@ -25,6 +25,8 @@
     { "binding": "DB", "database_name": "puppyconnection", "database_id": "4556bf68-fa4a-406f-9b98-2f64006ea00b" }
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "puppyconnection-files" }],
+  // WebP display and card copies of each photo, made after upload (lib/images.js, site audit 2026-12-16).
+  "images": { "binding": "IMAGES" },
   // Launch workplan B10. The */15 run reads the site's /api/build through this binding to tell a
   // site build that finished from one that failed (lib/publish.js, checkBuild). A Worker cannot
   // fetch another Worker on the same workers.dev subdomain, so it is a binding, not a URL.

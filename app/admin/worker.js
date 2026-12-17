@@ -35,7 +35,7 @@ import { addSubscriber, parseSubscriberCsv, readSubscriberRows, EMAIL_OK, FAMILY
 import { mailingAddress, startCampaign, runCampaigns, sendCampaignTest, audienceCount, audienceOf, renderCampaign, unknownFields, pictureIds, ADDRESS_NOT_SET, campaignList,
   isBreederAudience, breederRecipients, campaignKennel, startBreederCampaign } from '../lib/campaigns.js';
 import { emailLogoUrl } from '../lib/email-html.js';
-import { cleanImage } from '../lib/images.js';
+import { cleanImage, saveWebpCopies, hasWebpCard } from '../lib/images.js';
 import { randomToken } from '../lib/util.js';
 import { resetDemo, demoResetAllowed, RESET_PHRASE } from '../lib/demo.js';
 import {
@@ -1987,6 +1987,8 @@ async function adminUploadPhoto(req, env, ctx, puppyId, who) {
   if (!quality) stmts.push(...await photoPassedStmts(env, puppyId, now(), { type: 'operator', email: who.email }));
   if (await isPublicPuppy(env, puppyId)) stmts.push(dirtyStmt(env));
   await env.DB.batch(stmts);
+  // The WebP display and card copies, as the portal makes them (lib/images.js).
+  await saveWebpCopies(env, key, img.bytes, img.type);
   return json({ id, url: `/media/${id}` }, 201);
 }
 
@@ -2031,6 +2033,7 @@ async function adminUploadCard(req, env, ctx, id) {
   if (!photo || !photo.r2_key) throw notFound();
   const img = cleanImage(new Uint8Array(await req.arrayBuffer()));
   if (!img.size || Math.max(img.size.w, img.size.h) > CARD_MAX_EDGE) throw bad(`A card copy can be up to ${CARD_MAX_EDGE} pixels on its longest side.`);
+  if (await hasWebpCard(env, photo.r2_key, img.type)) return json({ ok: true, kept: 'server' }, 201);
   await env.FILES.put(cardKeyOf(photo.r2_key), img.bytes, { httpMetadata: { contentType: img.type } });
   return json({ ok: true }, 201);
 }
@@ -2045,7 +2048,7 @@ async function adminDeletePhoto(req, env, ctx, id, who) {
   ];
   if (await isPublicPuppy(env, photo.puppy_id)) stmts.push(dirtyStmt(env));
   await env.DB.batch(stmts);
-  if (photo.r2_key) await env.FILES.delete([photo.r2_key, cardKeyOf(photo.r2_key)]);
+  if (photo.r2_key) await env.FILES.delete([photo.r2_key, cardKeyOf(photo.r2_key), `${photo.r2_key}.display`]);
   return json({ ok: true });
 }
 

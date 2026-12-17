@@ -16,11 +16,14 @@ export const BRAND = { logo: 'logo_key', kennel: 'kennel_key' };
 
 /**
  * A puppy photo by its id, or null when it should answer 404. A photo id never changes its
- * file, so browsers keep it for a day. Older uploads have no card copy and are served whole.
+ * photo, so browsers keep it for a year (site audit 2026-12-16; a day before). The site Worker
+ * keeps its own edge copy for an hour, so a photo taken down stops being served within the hour.
+ * Older uploads have no card copy and are served whole.
  * A photo copied from Wix keeps its original at r2_key as the record and is served from the
  * copies beside it (ops/photo_copies.py): ".display", 1600 px WebP, for the photo itself, and
- * ".share", 1200 px JPEG, for og:image. A breeder's upload was drawn at 1600 px by the portal
- * and has neither, so it is served whole as before.
+ * ".share", 1200 px JPEG, for og:image. A breeder's JPEG or PNG upload gets ".display" and a WebP
+ * ".card" from the server at upload (lib/images.js saveWebpCopies), and a WebP upload was drawn
+ * at 1600 px by the browser and is served whole.
  */
 export async function serveMedia(env, id, { card = false, share = false } = {}) {
   const photo = await env.DB.prepare(
@@ -37,7 +40,7 @@ export async function serveMedia(env, id, { card = false, share = false } = {}) 
     || await env.FILES.get(k);
   if (!obj) return null;
   return new Response(obj.body, {
-    headers: { 'content-type': obj.httpMetadata?.contentType || photo.content_type, 'cache-control': 'public, max-age=86400' },
+    headers: { 'content-type': obj.httpMetadata?.contentType || photo.content_type, 'cache-control': 'public, max-age=31536000, immutable' },
   });
 }
 

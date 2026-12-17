@@ -462,10 +462,14 @@ CREATE INDEX IF NOT EXISTS puppies_litter ON puppies(litter_id);
 CREATE INDEX IF NOT EXISTS puppies_inactive ON puppies(inactive_stage, last_update_at);
 CREATE UNIQUE INDEX IF NOT EXISTS puppies_still_token ON puppies(still_token_hash) WHERE still_token_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS puppies_photo_clock ON puppies(inactive_stage, last_photo_at);
+-- migrations/0121. Marking a puppy adopted also ends its photo reminders, on every path, so the admin Overview
+-- counts only listings still waiting on a photo. A listing already taken offline or removed keeps its stage.
 CREATE TRIGGER IF NOT EXISTS puppies_placed_at_update AFTER UPDATE OF availability ON puppies
 WHEN NEW.availability IS NOT OLD.availability
 BEGIN
-  UPDATE puppies SET placed_at = CASE WHEN NEW.availability = 'placed' THEN strftime('%Y-%m-%dT%H:%M:%SZ','now') ELSE NULL END
+  UPDATE puppies SET placed_at = CASE WHEN NEW.availability = 'placed' THEN strftime('%Y-%m-%dT%H:%M:%SZ','now') ELSE NULL END,
+         stage_at = CASE WHEN NEW.availability = 'placed' AND inactive_stage IN ('reminded_1','reminded_2') THEN NULL ELSE stage_at END,
+         inactive_stage = CASE WHEN NEW.availability = 'placed' AND inactive_stage IN ('reminded_1','reminded_2') THEN NULL ELSE inactive_stage END
    WHERE id = NEW.id;
 END;
 CREATE TRIGGER IF NOT EXISTS puppies_placed_at_insert AFTER INSERT ON puppies

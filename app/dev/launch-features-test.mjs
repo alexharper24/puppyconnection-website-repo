@@ -85,7 +85,10 @@ async function buildSite(opts = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-launch-'));
   await fetchData(`${PORTAL}/data/export.json`, tmp);
   const out = path.join(tmp, 'out');
-  build({ dataDir: tmp, out, guides: path.join(APP, 'dev/fixtures/guides'), ...opts });
+  // No cross-breed topics, which name breeds the local seed does not have (as parents-docs-test.mjs does). Since
+  // the low-shedding guide of 2026-11-11 the build stopped here on "standard-poodle" and no later part ran.
+  fs.mkdirSync(path.join(tmp, 'topics'), { recursive: true });
+  build({ dataDir: tmp, out, guides: path.join(APP, 'dev/fixtures/guides'), topics: path.join(tmp, 'topics'), ...opts });
   return { dir: tmp, out, page: (f) => (fs.existsSync(path.join(out, f)) ? fs.readFileSync(path.join(out, f), 'utf8') : null), data: (f) => JSON.parse(fs.readFileSync(path.join(tmp, 'data', f), 'utf8')) };
 }
 

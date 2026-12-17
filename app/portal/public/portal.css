@@ -602,6 +602,13 @@ fieldset.field .check { margin: .3rem 0; }
 /* Signed-out pages in the brand of the site and the emails (Alex, 2026-10-31: the password page
    "looks like it's from the 1900s"). Playfair Display and Barlow as on the site, the sage band with
    a gold rule as in the emails, a warm ground, roomier fields and the gold main button. */
+/* The fonts are served from this Worker (site audit 2026-12-16). The pages linked Google Fonts, which the content
+   security policy does not allow, so the browser refused the stylesheet and every signed-out page fell back to
+   Georgia and the system font. The files are the public site's own, and the policy stays as it is. */
+@font-face { font-family: 'Barlow'; font-weight: 400; font-display: swap; src: url(/fonts/barlow-400.woff2?v=1) format('woff2'); }
+@font-face { font-family: 'Barlow'; font-weight: 500; font-display: swap; src: url(/fonts/barlow-500.woff2?v=1) format('woff2'); }
+@font-face { font-family: 'Barlow'; font-weight: 600; font-display: swap; src: url(/fonts/barlow-600.woff2?v=1) format('woff2'); }
+@font-face { font-family: 'Playfair Display'; font-weight: 500 600; font-display: swap; src: url(/fonts/playfair-display-500.woff2?v=1) format('woff2'); }
 body.plain { --serif: 'Playfair Display', Georgia, serif; --sans: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-family: var(--sans); font-size: 16px; background: #f5f2ea; padding-top: 3rem; }
 body.plain h1 { font-size: 1.65rem; font-weight: 600; letter-spacing: -.005em; margin-bottom: .5rem; }

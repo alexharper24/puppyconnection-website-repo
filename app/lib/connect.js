@@ -628,6 +628,24 @@ export async function cancelDeposit(env, id) {
 }
 
 /**
+ * A family who left Stripe's page with the browser's back button still holds the puppy until
+ * Stripe closes the page half an hour later, so their own second try was told another family
+ * was paying (Amber, 2026-12-17). When the hold on this puppy belongs to the payment this
+ * browser started, close that payment and free the puppy. A payment that went through is
+ * recorded instead and never closed. True when the puppy was freed.
+ */
+export async function releaseOwnHold(env, slug, paymentId, ctx) {
+  if (!paymentId) return false;
+  const x = await reserveTarget(env, slug);
+  const hold = x && await env.DB.prepare('SELECT payment_id FROM family_holds WHERE puppy_id = ?').bind(x.id).first();
+  if (!hold || hold.payment_id !== paymentId) return false;
+  const r = await fulfillDeposit(env, paymentId, 'second_try', ctx);
+  if (r.status !== 'unpaid' || !r.payment || r.payment.status !== 'open') return false;
+  await cancelDeposit(env, paymentId);
+  return true;
+}
+
+/**
  * The one function that records a paid payment. Called from the webhook and the success page,
  * possibly at the same moment, and safe every time: every statement is guarded on the payment
  * still being unpaid and the last one sets paid_at, in one batch. A deposit or full price makes

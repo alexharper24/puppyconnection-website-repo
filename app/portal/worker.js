@@ -27,7 +27,7 @@ import {
   provider, sim, createCheckout, releaseCheckout, fulfillCheckout, handleEvent, verifyStripe, payability,
 } from '../lib/payments.js';
 import {
-  connectStatus, startLink, finishLink, startNew, afterOnboarding, unlink, reserveTarget, reserveProblem, startDeposit, startPayment, payChoices, balanceTarget, balanceProblem, balanceDue, startBalance,
+  connectStatus, startLink, finishLink, startNew, afterOnboarding, unlink, reserveTarget, reserveProblem, startDeposit, startPayment, releaseOwnHold, payChoices, balanceTarget, balanceProblem, balanceDue, startBalance,
   kennelPayments, issueBalanceLink, kindWord, saveKennelPaySettings,
   fulfillDeposit, cancelDeposit, handleConnectEvent,
 } from '../lib/connect.js';
@@ -2490,13 +2490,21 @@ ${feeNotice(x, biz, 'reserve')}<form method="post" action="/reserve/${esc(encode
 <p><a href="${esc(back)}">Back to ${esc(x.name)}</a></p>`), status);
 }
 
+const PAY_COOKIE = 'pc_pay';
 async function reserveStart(request, env, ctx, slug) {
   requireSameOrigin(request);
   try {
     await limit(env, `reserve:${ipOf(request)}`, 'Too many tries. Please wait a minute and try again.');
     const f = await request.formData().catch(() => null);
-    const r = await startPayment(env, slug, new URL(request.url).origin, (f && f.get('kind')) || 'deposit');
-    return redirect(r.url);
+    const origin = new URL(request.url).origin, kind = (f && f.get('kind')) || 'deposit';
+    let r;
+    try { r = await startPayment(env, slug, origin, kind); } catch (e) {
+      // The hold may be this family's own earlier try, left with the back button (lib/connect.js, releaseOwnHold).
+      if (!(e instanceof HttpError && e.status === 409) || !(await releaseOwnHold(env, slug, parseCookies(request)[PAY_COOKIE], ctx))) throw e;
+      r = await startPayment(env, slug, origin, kind);
+    }
+    // Names the payment this browser started, for as long as its hold on the puppy can last.
+    return redirect(r.url, 303, { 'set-cookie': setCookie(request, PAY_COOKIE, r.id, 40 * 60) });
   } catch (e) {
     if (e instanceof HttpError && e.status < 500) return reservePage(request, env, ctx, slug, e.message, e.status);
     throw e;

@@ -4,8 +4,8 @@
 //
 // Needs no server. It builds a database from schema.sql in memory with Node's own SQLite, applies
 // migrations/0034 twice, and calls the admin Worker in this process with a stand-in D1, signed in
-// as each operator in turn through DEV_IDENTITY on localhost. Part 1 checks the seed against the
-// workplan and the rules for its wording. Part 2 walks every route: ticking as Alex, as Amber and
+// as each operator in turn through DEV_IDENTITY on localhost. Part 1 checks the seed and the rules
+// for its wording. Part 2 walks every route: ticking as Alex, as Amber and
 // as Luke on the shared address, parts, comments, waiting, moving, a stale edit, archiving that
 // only Alex may do, the summary and its waiting-on-me count, and the history in audit_log.
 // Part 3 checks the areas (migration 0044): the migration on a database from before them, the
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import vm from 'node:vm';
 import { SEED } from '../ops/checklist-seed.mjs';
-import { workplanItems, drift, MERGED } from '../ops/checklist.mjs';
+import { workplanItems, drift } from '../ops/checklist.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIGRATION = fs.readFileSync(path.join(APP, 'migrations/0034_launch_checklist.sql'), 'utf8');
@@ -125,12 +125,10 @@ function seedChecks() {
   check('the seed is recorded once in the audit trail', db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'checklist.seed'").get().n === 1);
   const sections = new Set(items.map((i) => i.section));
   check('items sit in the four sections Launch, Gate 1, Gate 2 and Gate 3', ['launch', 'gate1', 'gate2', 'gate3'].every((s) => sections.has(s)) && sections.size === 4);
-  const wp = workplanItems(fs.readFileSync(path.join(APP, 'docs/launch-workplan.md'), 'utf8'));
-  const problems = drift(wp, items);
-  check(`every open and closed workplan item is on the checklist with a matching status (${wp.length} items read)`, wp.length > 40 && !problems.length, problems.join('; '));
-  const closed = wp.filter((w) => w.closed && !MERGED[w.id]).map((w) => items.find((i) => i.ref === w.id));
-  check('every closed workplan item is done with its evidence date and marked as from the launch plan',
-    closed.every((i) => i && i.status === 'done' && /^2026-10-(1\d|2\d)/.test(i.done_at) && ['launch plan', 'Alex', 'Claude'].includes(i.done_by)));
+  // The seed is the checklist as it stood on 2026-10-19. The checklist in the admin has been the
+  // record since then and the workplan has moved on with it, so the seed is no longer compared
+  // with the workplan here (retired 2026-12-17). node app/ops/checklist.mjs drift compares the
+  // workplan with the live checklist, and the area checks below still run the drift function.
   const text = [...items.flatMap((i) => [i.title, i.description, i.waiting_on]), ...parts.map((p) => p.title)].filter(Boolean);
   check('no price, hour figure or rate in any seeded text or in the migration',
     !/\$\s?\d|\bper hour\b|\b\d+(\.\d+)?\s?(hours?|hrs?)\b|\brate\b/i.test(text.join(' ') + MIGRATION.replace(/--[^\n]*/g, '') + AREAS_MIGRATION.replace(/--[^\n]*/g, '')),
@@ -387,8 +385,6 @@ function areaSeedChecks() {
   check(`each item's area is audited once as Claude, and running the migration again adds nothing (${areaAudits.length} items)`,
     areaAudits.length === items.filter((i) => i.area && !['2026-10-24T22:30:00Z', '2026-10-24T23:50:00Z'].includes(i.created_at)).length && areaAudits.every((a) => a.n === 1) &&
     db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'checklist.part.add' AND entity_id IN ('cl-012','cl-013','cl-081')").get().n === 8);
-  const wp = workplanItems(fs.readFileSync(path.join(APP, 'docs/launch-workplan.md'), 'utf8'));
-  check('the workplan gives every item an area except the one that moved to Gate 1', wp.filter((w) => !w.area).map((w) => w.id).join() === 'A16');
 
   // A database from before areas takes the whole migration, ALTER included, and ends the same.
   const old = new DatabaseSync(':memory:');
@@ -411,20 +407,22 @@ async function areaRouteChecks() {
   check('the checklist answer carries the areas in order', r.status === 200 && r.data.areas.map((a) => a.id)[0] === 'domain-email' && r.data.areas.length === 9 &&
     r.data.items.every((i) => 'area' in i));
   const terms = db.prepare("SELECT * FROM checklist_items WHERE ref = 'D2'").get();
+  // The seeded checklist differs from today's workplan, so the drift check is read as what the area change adds to it.
+  const driftNow = () => drift(workplanItems(fs.readFileSync(path.join(APP, 'docs/launch-workplan.md'), 'utf8')), db.prepare('SELECT * FROM checklist_items').all());
+  const driftBefore = driftNow();
   r = await call(SHARED, 'PUT', `/api/checklist/items/${terms.id}`, { version: terms.version, area: 'listings', as: 'Amber' });
   const audit = lastAudit(terms.id);
   check('Amber moves an item to another area in the editor, and the history records the area before and after',
     r.status === 200 && row(terms.id).area === 'listings' && JSON.parse(audit.before_json).area === 'content' && JSON.parse(audit.after_json).area === 'listings' &&
     JSON.parse(audit.after_json).as === 'Amber');
-  const problems = drift(workplanItems(fs.readFileSync(path.join(APP, 'docs/launch-workplan.md'), 'utf8')), db.prepare('SELECT * FROM checklist_items').all());
+  const problems = driftNow().filter((p) => !driftBefore.includes(p));
   check('the drift check reports an item whose area changed on the checklist', problems.join() === 'D2 is in area listings on the checklist and content in the workplan', problems.join('; '));
   r = await call(ALEX, 'PUT', `/api/checklist/items/${terms.id}`, { version: row(terms.id).version, area: 'nowhere' });
   check('an area that does not exist is refused', r.status === 400 && row(terms.id).area === 'listings');
   r = await call(ALEX, 'PUT', `/api/checklist/items/${terms.id}`, { version: row(terms.id).version, area: null });
   check('an item can be taken out of every area', r.status === 200 && row(terms.id).area === null);
   r = await call(ALEX, 'PUT', `/api/checklist/items/${terms.id}`, { version: row(terms.id).version, area: 'content' });
-  check('and put back, so the workplan and the checklist agree again', r.status === 200 && row(terms.id).area === 'content' &&
-    !drift(workplanItems(fs.readFileSync(path.join(APP, 'docs/launch-workplan.md'), 'utf8')), db.prepare('SELECT * FROM checklist_items').all()).length);
+  check('and put back, so the drift check no longer reports it', r.status === 200 && row(terms.id).area === 'content' && driftNow().join('\n') === driftBefore.join('\n'));
   r = await call(ALEX, 'POST', '/api/checklist/items', { title: 'Area test item', section: 'launch', area: 'payments', owner: 'Alex' });
   const added = r.data.id;
   check('a new item can be added straight into an area', r.status === 201 && row(added).area === 'payments');

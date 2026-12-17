@@ -1763,15 +1763,9 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
   // ---- the concept's own pages, carried over with this site's address, scripts and footer
   for (const f of ['index.html', 'puppies.html', 'list-with-us.html']) {
     let s = withNav(concept(f).split(CONCEPT_BASE).join(base));
-    // The home breed grid's placeholder cards carry the first twelve breed names, so a name that wraps to two
-    // lines holds its height before js/main.js draws the real cards (Alex, 2026-11-01, PageSpeed).
+    // The home breed grid's placeholder cards carried the first twelve breed names (Alex, 2026-11-01,
+    // PageSpeed) until the build wrote the real cards in their place (below, 2026-12-16).
     if (f === 'index.html') {
-      const a = s.indexOf('id="breedList">');
-      const z = s.indexOf('<div class="btn-row reveal-row">', a);
-      if (a < 0 || z < 0) throw new Error('generate.mjs: the home page no longer has the breed grid and its reveal row');
-      let i = 0;
-      s = s.slice(0, a) + s.slice(a, z).replace(/<div class="card-name">&nbsp;<\/div>/g,
-        () => `<div class="card-name">${pcBreeds[i] ? esc(pcBreeds[i++].name) : '&nbsp;'}</div>`) + s.slice(z);
       // Audit review 2026-12-14: the featured puppies were placeholders until js/main.js drew them, so AI
       // assistants, which read the page without running its script, saw no puppies on the home page. The build
       // now writes the same picks js/main.js makes (the first available puppy with a photo of each breed, in
@@ -1791,6 +1785,28 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
       }).slice(0, nSkel);
       cardN = 2;
       s = s.slice(0, fa) + fseg.replace(skel.repeat(nSkel), picks.map(card).join('')) + s.slice(fz);
+      // Site audit 2026-12-16: the breed grid and the breeder strip were also filled only by js/main.js, so the
+      // served home page had no link to any breed page. The build now writes the cards js/main.js draws on a
+      // computer (every breed in data.js order, and the six breeders with the most listings), and the script
+      // still replaces them when it paints, with the phone crop on a phone.
+      const ba = s.indexOf('id="breedList">') + 'id="breedList">'.length;
+      const bz = s.indexOf('<div class="btn-row reveal-row">', ba);
+      const bEnd = s.lastIndexOf('</div>', bz);
+      if (ba < 'id="breedList">'.length || bz < 0 || bEnd < ba) throw new Error('generate.mjs: the home page no longer has the breed grid');
+      const tileSrc = (u) => (/^media\/[\w-]+$/.test(u) ? `${u}/card` : u);
+      const breedTiles = pcBreeds.map((b) => `<a class="card" href="${pageFor.breed(b.slug)}"><div class="card-media">${b.photo ? `<img src="${esc(tileSrc(b.photo))}"${b.photo_pos ? ` style="object-position:${esc(b.photo_pos)}"` : ''} alt="${esc(b.name)}" loading="lazy" decoding="async" ${b.photo_small ? `srcset="${esc(b.photo_small)} 400w, ${esc(b.photo)} 800w" sizes="(max-width:760px) 46vw, 25vw" ` : ''}width="600" height="400">` : ''}</div>`
+        + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-breed">${b.demo_count} listed</div></div></a>`).join('');
+      s = s.slice(0, ba) + breedTiles + s.slice(bEnd);
+      const strip = '<div class="grid grid-3" id="breederStrip"></div>';
+      if (!s.includes(strip)) throw new Error('generate.mjs: the home page no longer has the empty breeder strip');
+      const seenBr = new Map();
+      for (const l of pcListings) {
+        if (!l.breeder_domain || !l.breeder_slug) continue;
+        if (!seenBr.has(l.breeder_slug)) seenBr.set(l.breeder_slug, { slug: l.breeder_slug, name: l.breeder_name || l.breeder_domain, domain: /\.puppyconnection$/.test(l.breeder_domain) ? (l.breeder_place || '') : l.breeder_domain, n: 0 });
+        seenBr.get(l.breeder_slug).n++;
+      }
+      const topBreeders = [...seenBr.values()].sort((x, y) => y.n - x.n).slice(0, 6);
+      s = s.replace(strip, `<div class="grid grid-3" id="breederStrip">${topBreeders.map((b) => `<a class="card" href="${pageFor.breeder(b.slug)}" style="padding:1.3rem 1.4rem"><div class="eyebrow">${b.n} puppies listed</div><div class="card-name" style="margin-bottom:.35rem">${esc(b.name)}</div><p style="font-size:.94rem;color:var(--ink-soft);margin:0">${esc(b.domain)}</p></a>`).join('')}</div>`);
     }
     // Search review 2026-12-10: the home page and the puppies page link every listed state's
     // puppies page, and the puppies page writes its first 40 cards into the HTML in the order

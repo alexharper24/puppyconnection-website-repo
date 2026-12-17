@@ -164,6 +164,26 @@ function slideSources(photo) {
   return { src, srcset: `${small} ${sw}w, ${src} ${lw}w`, sizes: `(max-width: 940px) ${Math.round(100 * k)}vw, ${Math.round(1200 * k)}px` };
 }
 
+// A side photo that the stylesheet hides on a phone (.breed-photo at 940 px and below). An img under display:none still
+// downloads, so a phone-width <source> names a one-pixel GIF and the photo itself loads only where it shows, and the
+// photo names its smaller copies so a computer takes the one its column needs (site audit 2026-12-16: 123 KB loaded
+// unseen on every phone visit to a breed or guide page). Widths are the files' real ones, never above the photo's own.
+const BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+function sidePhoto(photo, w, h, alt, { sizes = '40vw', style = null, lcp = false, wh = false } = {}) {
+  const W = photo.w || 1600;
+  let cands = [];
+  if (photo.local) cands = [[photo.small, Math.min(400, W)], [photo.card, Math.min(800, W)], [photo.src, Math.min(1600, W)]];
+  else if (/^media\/[\w-]+$/.test(photo.src || '') && photo.w) {
+    const a = photo.aspect || photo.w / photo.h;
+    const across = (edge) => Math.min(photo.w, Math.round(a >= 1 ? edge : edge * a));
+    cands = [[photo.card, across(640)], [photo.src, across(1600)]];
+  }
+  cands = cands.filter(([u], i) => u && cands.findIndex(([, x]) => x === cands[i][1]) === i);
+  const set = cands.length > 1 ? ` srcset="${esc(cands.map(([u, x]) => `${u} ${x}w`).join(', '))}" sizes="${sizes}"` : '';
+  const pos = style == null ? (objectPosition(photo, w, h) ? `object-position:${objectPosition(photo, w, h)}` : '') : style;
+  return `<picture><source media="(max-width:940px)" srcset="${BLANK_GIF}"><img src="${esc(fill(photo, w, h))}"${set}${pos ? ` style="${pos}"` : ''} alt="${esc(alt)}"${wh ? ` width="${w}" height="${h}"` : ''}${lcp ? ' fetchpriority="high"' : ''} decoding="async"></picture>`;
+}
+
 export const pageFor = { puppy: (s) => `puppy-${s}.html`, breed: (s) => `breed-${s}.html`, breeder: (s) => `breeder-${s}.html`, guide: (s) => `guide-${s}.html` };
 
 // Whether a breed page names the breeders behind its puppies in its body copy (SEO plan P13).
@@ -260,7 +280,7 @@ const DELIVERY_BAND = '<div class="dv-band"><svg viewBox="0 0 48 28" aria-hidden
 // leaves every page.
 const REWARDS_FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSdK78g28rmK26w3zPmjPK8Pfp0DhwJCOVlmDzj93KzD2zuEKg/viewform';
 const GIFT_SVG = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="12" width="24" height="16" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="2.5" y="8" width="27" height="5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 8v20" stroke="currentColor" stroke-width="2.2"/><path d="M16 8c-2-4-7-5-7-2s4 2 7 2zM16 8c2-4 7-5 7-2s-4 2-7 2z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
-const REWARDS_CARD = REWARDS_FORM ? `<div class="rw-card"><div class="rw-top"><img src="img/brand/logo-white.png" alt="Puppy Connection" width="91" height="44">${GIFT_SVG}</div><div class="rw-body"><h2>Found your puppy through us?</h2><p>Bring your puppy home, tell us how you found them, and the first 25 families get a $10 gift card.</p><a class="rw-btn" href="${REWARDS_FORM}" target="_blank" rel="noopener">Claim your welcome gift</a></div></div>` : '';
+const REWARDS_CARD = REWARDS_FORM ? `<div class="rw-card"><div class="rw-top"><img src="img/brand/r/logo-white-420.webp" alt="Puppy Connection" width="91" height="44">${GIFT_SVG}</div><div class="rw-body"><h2>Found your puppy through us?</h2><p>Bring your puppy home, tell us how you found them, and the first 25 families get a $10 gift card.</p><a class="rw-btn" href="${REWARDS_FORM}" target="_blank" rel="noopener">Claim your welcome gift</a></div></div>` : '';
 // Opens the For families menu on hover on a wide screen, closes it on a click outside or on Escape.
 const NAV_DROP_JS = `
 (function () {
@@ -1023,7 +1043,7 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
   const BREED_PHOTO = {};
   const fallbackImg = (b, sizes) => {
     const f = BREED_FALLBACK[b.slug];
-    return `<img src="${f.file}-1600.webp" srcset="${f.file}-800.webp 800w, ${f.file}-1600.webp ${f.w}w" sizes="${sizes}" style="object-position:${f.pos}" alt="${esc(b.name)}" decoding="async">`;
+    return `<picture><source media="(max-width:940px)" srcset="${BLANK_GIF}"><img src="${f.file}-1600.webp" srcset="${f.file}-800.webp 800w, ${f.file}-1600.webp ${f.w}w" sizes="${sizes}" style="object-position:${f.pos}" alt="${esc(b.name)}" decoding="async"></picture>`;
   };
 
   // A sentence of links, "A, B and C", for links inside body copy (SEO plan P13).
@@ -1303,7 +1323,7 @@ ${hl ? `<section class="band" style="padding-top:0">
       ${seeAlso}
     </div>
     ${BREED_PHOTO[b.slug] ? `<figure class="breed-photo bt-photo">${photoImg(BREED_PHOTO[b.slug], '(max-width:940px) 1px, 40vw', { wh: false })}</figure>`
-      : lead ? `<figure class="breed-photo bt-photo"><img ${fillAttrs(lead, 720, 900)} alt="${esc(b.name)}" decoding="async">${lead.local ? '' : `<span class="photo-cap">A ${esc(b.name)} currently listed</span>`}</figure>`
+      : lead ? `<figure class="breed-photo bt-photo">${sidePhoto(lead, 720, 900, b.name)}${lead.local ? '' : `<span class="photo-cap">A ${esc(b.name)} currently listed</span>`}</figure>`
       : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo bt-photo">${fallbackImg(b, '(max-width:940px) 1px, 40vw')}</figure>` : ''}
     ${guidesFor(b.slug).length ? `<section class="guide-panel bt-guides" aria-label="${esc(b.name)} guides"><p class="eyebrow">${esc(b.name)} guides</p>${guideList(b.slug)}<a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}
     <div class="breed-buy bt-buy">
@@ -1319,7 +1339,7 @@ ${hl ? `<section class="band" style="padding-top:0">
       ? `<section class="guide-panel" aria-label="${esc(b.name)} guides"><p class="eyebrow">${esc(b.name)} guides</p>${guideList(b.slug)}<a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}${seeAlso}</div>
     <aside>
       ${BREED_PHOTO[b.slug] ? `<figure class="breed-photo">${photoImg(BREED_PHOTO[b.slug], '(max-width:940px) 92vw, 40vw', { wh: false })}</figure>`
-      : lead ? `<figure class="breed-photo"><img ${fillAttrs(lead, 900, 600)} alt="${esc(b.name)}" decoding="async"><span class="photo-cap">A ${esc(b.name)} currently listed</span></figure>`
+      : lead ? `<figure class="breed-photo">${sidePhoto(lead, 900, 600, b.name)}<span class="photo-cap">A ${esc(b.name)} currently listed</span></figure>`
       : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo">${fallbackImg(b, '(max-width:940px) 92vw, 40vw')}</figure>` : ''}
       <div class="breeder-box">
         <p class="eyebrow">${open.length ? `${open.length} available now${priceSpan(shown) ? `, ${priceSpan(shown)}` : ''}` : 'How this works'}</p>
@@ -1376,7 +1396,7 @@ ${others.length ? `<section class="band">
   <div class="wrap split">
     <div class="guide">${guideHtml(g.paragraphs, guideTokens(b, pups))}</div>
     <aside class="aside-still">
-      ${lead ? `<figure class="breed-photo gp-photo"><img src="${esc(fill(lead, 900, 600))}" style="--pos:${objectPosition(lead, 900, 600) || '50% 50%'};--pos-sq:${objectPosition(lead, 600, 600) || '50% 50%'}" alt="${esc(b.name)}" decoding="async"><span class="photo-cap">A ${esc(b.name)} listed on Puppy Connection</span></figure>`
+      ${lead ? `<figure class="breed-photo gp-photo">${sidePhoto(lead, 900, 600, b.name, { style: `--pos:${objectPosition(lead, 900, 600) || '50% 50%'};--pos-sq:${objectPosition(lead, 600, 600) || '50% 50%'}` })}<span class="photo-cap">A ${esc(b.name)} listed on Puppy Connection</span></figure>`
         : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo gp-photo">${fallbackImg(b, '(max-width:940px) 92vw, 40vw')}</figure>` : ''}
       <div class="breeder-box">
         <p class="eyebrow">${open.length ? `${open.length} available now` : 'Listings'}</p>
@@ -1439,7 +1459,7 @@ ${open.length ? `<section class="band band-warm">
   <div class="wrap split">
     <div class="guide">${guideHtml(t.intro, {})}</div>
     <aside class="aside-still">
-      ${lead ? `<figure class="breed-photo gp-photo"><img src="${esc(fill(lead, 900, 600))}" style="--pos:${objectPosition(lead, 900, 600) || '50% 50%'};--pos-sq:${objectPosition(lead, 600, 600) || '50% 50%'}" alt="${esc(topBreed.name)}" decoding="async"><span class="photo-cap">A ${esc(topBreed.name)} listed on Puppy Connection</span></figure>` : ''}
+      ${lead ? `<figure class="breed-photo gp-photo">${sidePhoto(lead, 900, 600, topBreed.name, { style: `--pos:${objectPosition(lead, 900, 600) || '50% 50%'};--pos-sq:${objectPosition(lead, 600, 600) || '50% 50%'}` })}<span class="photo-cap">A ${esc(topBreed.name)} listed on Puppy Connection</span></figure>` : ''}
       ${jump}
     </aside>
   </div>
@@ -1525,7 +1545,7 @@ ${withGuides.map((b) => {
     ${b.phone || b.email || b.website ? `<div class="btn-row profile-actions">${b.phone ? `<a class="btn btn-primary" data-k="phone" href="tel:${esc(tel(b.phone))}">Call ${esc(b.phone)}</a>` : ''}${b.email ? `<a class="btn btn-ghost" data-k="email" href="mailto:${esc(b.email)}">Email</a>` : ''}${b.website ? `<a class="btn btn-ghost" data-k="website" href="${esc(b.website)}" target="_blank" rel="noopener">Visit their website</a>` : ''}<a class="btn btn-ghost" href="#their">See their puppies</a></div>` : ''}`;
     const kennelPhoto = breederPhoto(b.slug) || b.kennel_photo;
     const story = `<div class="prose">${paras(b.about)}${listedLine}</div>
-      ${kennelPhoto ? `<figure class="breed-photo"><img src="${esc(kennelPhoto.local ? kennelPhoto.src : kennelPhoto.src)}"${kennelPhoto.local && objectPosition(kennelPhoto, 900, 600) ? ` style="object-position:${objectPosition(kennelPhoto, 900, 600)}"` : ''} alt="${esc(b.name)}" loading="lazy" decoding="async"></figure>` : ''}
+      ${kennelPhoto ? `<figure class="breed-photo">${sidePhoto(kennelPhoto, 900, 600, b.name, { sizes: '50vw', style: kennelPhoto.local ? null : '', lcp: true, wh: true })}</figure>` : ''}
       ${raised.length ? `<p class="eyebrow">Breeds they raise</p><ul class="includes">${raised.map((r) => `<li>${listedBreeds.includes(r) ? `<a href="${pageFor.breed(r.slug)}">${esc(r.name)}</a>` : esc(r.name)}</li>`).join('')}</ul>` : ''}`;
     const aside = `<aside>
       ${b.logo ? `<figure class="breeder-logo${b.logo.dark ? ' on-dark' : ''}"${logoFill(b)}><img src="${esc(b.logo.card)}" alt="${esc(b.name)} logo" decoding="async"></figure>` : ''}
@@ -1911,7 +1931,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
   // file, so they keep for a year. The concept's images keep their names when replaced, so a week.
   // Photos from R2 get their headers from the site Worker.
   const forever = '  Cache-Control: public, max-age=31536000, immutable';
-  fs.writeFileSync(path.join(out, '_headers'), `# Written by build/generate.mjs.\n/css/*\n${forever}\n/js/*\n${forever}\n/data/*\n${forever}\n/img/*\n  Cache-Control: public, max-age=604800\n`);
+  fs.writeFileSync(path.join(out, '_headers'), `# Written by build/generate.mjs.\n/css/*\n${forever}\n/js/*\n${forever}\n/data/*\n${forever}\n/img/*\n  Cache-Control: public, max-age=604800\n/fonts/*\n${forever}\n`);
 
   // Breeders write their own descriptions, and many use em dashes. Those are their words and are
   // published as written, so check_site.py's dash check is off for the generated site. The site's

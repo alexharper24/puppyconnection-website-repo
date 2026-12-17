@@ -157,7 +157,8 @@ async function details() {
   const html = data && site.page(`puppy-${data.slug}.html`);
   check('A3 the generated puppy page shows registration, markings and the health block', !!html && html.includes('<dt>Registration</dt><dd>APRI</dd>') && html.includes('<dt>Markings</dt><dd>White blaze on the chest</dd>')
     && html.includes('Health and care') && html.includes('<h3>Breeder disclosures</h3>') && html.includes('Parents health tested.'), (html || '').slice(0, 200));
-  check('A3 the generated puppy page plays the video and links the deposit page', !!html && html.includes(`<iframe src="${PORTAL}/dev/stream/sim`) && html.includes('href="https://example.com/deposit/clover"'));
+  // The player opens when Watch is pressed (Amber, 2026-11-27), so the page carries its address on the button.
+  check('A3 the generated puppy page offers the video on its Watch button and links the deposit page', !!html && html.includes(`class="watch-video" aria-pressed="false" data-video="${PORTAL}/dev/stream/sim`) && html.includes('href="https://example.com/deposit/clover"'));
 
   // Admin edits go through the same rules and can remove a video.
   const ab = (await admin.get(`/api/breeders/${A.id}`)).data;
@@ -491,7 +492,8 @@ async function reference() {
   check('A13 a breeder waiting for approval can correct the reference', r.status === 200 && r.data.reference.contact === '(317) 555-0123');
   const d = (await admin.get(`/api/breeders/${me.id}`)).data;
   check('A13 the admin sees the reference with the approval', d.reference && d.reference.name === 'Stacy Example' && d.reference.role_label === 'AKC representative' && d.reference.contact === '(317) 555-0123', JSON.stringify(d.reference));
-  check('A13 ... beside Approve on the approval screen', /referenceCard\(data\.reference\) : ''\) \+\s*'<div id="decide"[^>]*>/.test(fs.readFileSync(path.join(APP, 'admin/public/admin.js'), 'utf8')));
+  // The change-email box sits between the reference and the buttons, so the check allows for it.
+  check('A13 ... above Approve on the approval screen', /referenceCard\(data\.reference\)\) : ''\) \+\s*'<div id="email-box"[\s\S]{0,700}?'<div id="decide"[^>]*>/.test(fs.readFileSync(path.join(APP, 'admin/public/admin.js'), 'utf8')));
   const exp = await (await fetch(`${PORTAL}/data/export.json`)).text();
   check('A13 the reference is never public', !exp.includes('Stacy Example') && !exp.includes('555-0123'));
   await admin.post(`/api/breeders/${me.id}/approve`, {});
@@ -556,7 +558,7 @@ async function photohold() {
   check('A14 a photo Amber keeps in Photo review lifts the hold too', row().operator_hold === 0 && isPublic());
   const portalJs = fs.readFileSync(path.join(APP, 'portal/public/portal.js'), 'utf8');
   const standard = 'Photos must be high quality, not blurry, and show the puppy clearly with no signs of illness or distress. A listing that falls short can be taken offline by Puppy Connection until proper photos are uploaded.';
-  check("A14 the portal photo step shows Amber's photo standard", portalJs.includes(standard) && /'<p class="photo-standard"><b>Photo standard\.<\/b> ' \+ esc\(PHOTO_STANDARD\)/.test(portalJs));
+  check("A14 the portal photo step shows Amber's photo standard", portalJs.includes(standard) && /<p class="photo-standard"><b>Photo standard\.<\/b> ' \+ esc\(PHOTO_STANDARD\)/.test(portalJs));
   // The admin suite rewrites the local draft, so the starting draft is read from schema.sql.
   const seedDraft = (fs.readFileSync(path.join(APP, 'schema.sql'), 'utf8').match(/\('draft', ([\s\S]*?)'2026-09-30T00:00:00Z', 'setup', NULL, NULL\)/) || [])[1] || '';
   check('A14 the listing terms draft carries the photo standard', seedDraft.includes(`'Photo standard. ${standard}'`), seedDraft.slice(-260));
@@ -615,7 +617,8 @@ async function counts() {
 
 // ---------------------------------------------------------------- A11 Visit site in the portal and the admin
 async function visit() {
-  const site = fs.readFileSync(path.join(APP, 'portal/wrangler.jsonc'), 'utf8').match(/"SITE_ORIGIN":\s*"([^"]+)"/)[1].replace(/\/+$/, '');
+  // SITE_ORIGIN in the environment is for a portal started on other ports with --var SITE_ORIGIN:<address>.
+  const site = (process.env.SITE_ORIGIN || fs.readFileSync(path.join(APP, 'portal/wrangler.jsonc'), 'utf8').match(/"SITE_ORIGIN":\s*"([^"]+)"/)[1]).replace(/\/+$/, '');
   const cfg = (await new Client(PORTAL).get('/api/config')).data;
   check('A11 the portal takes the site address from SITE_ORIGIN in config', cfg.site_origin === site, JSON.stringify([cfg.site_origin, site]));
   const who = (await admin.get('/api/whoami')).data;
@@ -623,8 +626,9 @@ async function visit() {
   const page = await (await fetch(`${PORTAL}/privacy`)).text();
   check('A11 a signed-out server page links to the site at the top right, in the same tab', page.includes(`<a class="plain-site" href="${site}/">Visit site</a>`) && !/plain-site[^>]*target=/.test(page));
   const portalJs = fs.readFileSync(path.join(APP, 'portal/public/portal.js'), 'utf8'), adminJs = fs.readFileSync(path.join(APP, 'admin/public/admin.js'), 'utf8');
-  check('A11 the sign-in page and both top bars carry the link, with no address written into the code',
-    (portalJs.match(/>Visit site<\/a>/g) || []).length === 2 && (adminJs.match(/>Visit site<\/a>/g) || []).length === 1 && !/puppy-connection\.com|workers\.dev/.test(portalJs + adminJs));
+  // Each app also carries the link at the foot of its phone menu.
+  check('A11 the sign-in page, both top bars and both phone menus carry the link, with no address written into the code',
+    (portalJs.match(/>Visit site<\/a>/g) || []).length === 3 && (adminJs.match(/>Visit site<\/a>/g) || []).length === 2 && !/puppy-connection\.com|workers\.dev/.test(portalJs + adminJs));
 }
 
 // ---------------------------------------------------------------- A10 Wix form labels out of descriptions

@@ -2491,6 +2491,17 @@ ${feeNotice(x, biz, 'reserve')}<form method="post" action="/reserve/${esc(encode
 }
 
 const PAY_COOKIE = 'pc_pay';
+/**
+ * Send the family on to Stripe's payment page. The pages here allow a form to go only to this
+ * site (form-action 'self'), and a browser applies that to a redirect answering the form too, so
+ * a redirect to Stripe was dropped and the button did nothing (Alex, 2026-12-17). This page
+ * answers the form itself and then moves on, with a link for a browser that does not.
+ */
+function toPaymentPage(url, headers = {}) {
+  const doc = page('Opening the payment page', `<h1>Opening the payment page</h1><p>Stripe's secure payment page opens in a moment.</p>
+<p><a class="btn btn-primary" href="${esc(url)}">Continue to payment</a></p>`).replace('</head>', `<meta http-equiv="refresh" content="0;url=${esc(url)}"></head>`);
+  return html(doc, 200, { 'cache-control': 'no-store', ...headers });
+}
 async function reserveStart(request, env, ctx, slug) {
   requireSameOrigin(request);
   try {
@@ -2504,7 +2515,7 @@ async function reserveStart(request, env, ctx, slug) {
       r = await startPayment(env, slug, origin, kind);
     }
     // Names the payment this browser started, for as long as its hold on the puppy can last.
-    return redirect(r.url, 303, { 'set-cookie': setCookie(request, PAY_COOKIE, r.id, 40 * 60) });
+    return toPaymentPage(r.url, { 'set-cookie': setCookie(request, PAY_COOKIE, r.id, 40 * 60) });
   } catch (e) {
     if (e instanceof HttpError && e.status < 500) return reservePage(request, env, ctx, slug, e.message, e.status);
     throw e;
@@ -2534,7 +2545,7 @@ async function balanceStart(request, env, ctx, token) {
   try {
     await limit(env, `reserve:${ipOf(request)}`, 'Too many tries. Please wait a minute and try again.');
     const r = await startBalance(env, token, new URL(request.url).origin);
-    return redirect(r.url);
+    return toPaymentPage(r.url);
   } catch (e) {
     if (e instanceof HttpError && e.status < 500) return balancePage(request, env, ctx, token, e.message, e.status);
     throw e;

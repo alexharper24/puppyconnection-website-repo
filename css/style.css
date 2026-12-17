@@ -11,12 +11,14 @@
 /* Fallback faces sized to the web fonts, so text set in Arial or Georgia while the fonts load takes the same
    width and line height and nothing moves when they swap in (site audit 2026-12-16: CLS 0.12 to 0.22 on breed
    and breeder pages). Measured with fontTools against Windows Arial, Arial Narrow and Georgia, then matched to the
-   width of the breed page's own text in Chrome. Arimo and
+   width of the breed page's own text in Chrome.
+   Barlow Condensed is matched to capitals, because the site sets it in uppercase on buttons and labels, and Arial
+   Narrow capitals run 9 to 14% wider, which wrapped the breeder page's action buttons onto a second row. Arimo and
    Liberation have the same metrics on other systems, and a system with none of them skips the face. */
 @font-face { font-family: 'Barlow Fallback'; font-weight: 100 500; src: local('Arial'), local('ArialMT'), local('Arimo'), local('Liberation Sans'); size-adjust: 95.65%; ascent-override: 104.55%; descent-override: 20.91%; line-gap-override: 0%; }
 @font-face { font-family: 'Barlow Fallback'; font-weight: 600 900; src: local('Arial Bold'), local('Arial-BoldMT'), local('Arimo Bold'), local('Liberation Sans Bold'); size-adjust: 90.70%; ascent-override: 110.25%; descent-override: 22.05%; line-gap-override: 0%; }
-@font-face { font-family: 'Barlow Condensed Fallback'; font-weight: 100 500; src: local('Arial Narrow'), local('ArialNarrow'), local('Liberation Sans Narrow'); size-adjust: 92.74%; ascent-override: 107.83%; descent-override: 21.57%; line-gap-override: 0%; }
-@font-face { font-family: 'Barlow Condensed Fallback'; font-weight: 600 900; src: local('Arial Narrow Bold'), local('ArialNarrow-Bold'), local('Liberation Sans Narrow Bold'); size-adjust: 90.15%; ascent-override: 110.93%; descent-override: 22.19%; line-gap-override: 0%; }
+@font-face { font-family: 'Barlow Condensed Fallback'; font-weight: 100 500; src: local('Arial Narrow'), local('ArialNarrow'), local('Liberation Sans Narrow'); size-adjust: 80.12%; ascent-override: 124.81%; descent-override: 24.97%; line-gap-override: 0%; }
+@font-face { font-family: 'Barlow Condensed Fallback'; font-weight: 600 900; src: local('Arial Narrow Bold'), local('ArialNarrow-Bold'), local('Liberation Sans Narrow Bold'); size-adjust: 82.02%; ascent-override: 121.92%; descent-override: 24.39%; line-gap-override: 0%; }
 @font-face { font-family: 'Playfair Display Fallback'; font-weight: 100 900; src: local('Georgia'); size-adjust: 102.97%; ascent-override: 105.08%; descent-override: 24.38%; line-gap-override: 0%; }
 /* ==========================================================================
    Puppy Connection — concept build

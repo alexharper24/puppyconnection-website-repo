@@ -648,10 +648,16 @@ export async function releaseOwnHold(env, slug, paymentId, ctx) {
 /**
  * The one function that records a paid payment. Called from the webhook and the success page,
  * possibly at the same moment, and safe every time: every statement is guarded on the payment
- * still being unpaid and the last one sets paid_at, in one batch. A deposit or full price makes
- * the puppy pending only when it was still available, a balance leaves the puppy as it is, and
- * the breeder decides what happens next.
+ * still being unpaid and the last one sets paid_at, in one batch. A deposit makes the puppy
+ * pending when it was still available. The full price makes it placed when it was still available,
+ * and a balance makes it placed when it was available or pending (Amber, 2026-12-17). A puppy the
+ * breeder already moved elsewhere is left as it is.
  */
+const PAID_MOVES = {
+  deposit: { to: 'pending', from: ['available'] },
+  full: { to: 'placed', from: ['available'] },
+  balance: { to: 'placed', from: ['available', 'pending'] },
+};
 export async function fulfillDeposit(env, id, source, ctx) {
   const fp = await env.DB.prepare('SELECT * FROM family_payments WHERE id = ?').bind(String(id || '')).first();
   if (!fp) return { status: 'unknown' };
@@ -676,12 +682,13 @@ export async function fulfillDeposit(env, id, source, ctx) {
 
   const t = now();
   const unpaid = 'EXISTS (SELECT 1 FROM family_payments WHERE id = ? AND paid_at IS NULL)';
-  const holds = fp.kind === 'balance' ? 0 : 1;
+  const move = PAID_MOVES[fp.kind] || PAID_MOVES.deposit;
+  const from = move.from.map((a) => `'${a}'`).join(', ');
   const res = await env.DB.batch([
     env.DB.prepare(`UPDATE site_state SET dirty = 1, dirty_since = COALESCE(dirty_since, ?), generation = generation + 1
-                     WHERE id = 1 AND ? = 1 AND ${unpaid} AND EXISTS (SELECT 1 FROM puppies WHERE id = ? AND availability = 'available')`).bind(t, holds, fp.id, fp.puppy_id),
-    env.DB.prepare(`UPDATE puppies SET availability = 'pending', updated_at = ?, version = version + 1
-                     WHERE id = ? AND breeder_id = ? AND availability = 'available' AND ? = 1 AND ${unpaid}`).bind(t, fp.puppy_id, fp.breeder_id, holds, fp.id),
+                     WHERE id = 1 AND ${unpaid} AND EXISTS (SELECT 1 FROM puppies WHERE id = ? AND availability IN (${from}))`).bind(t, fp.id, fp.puppy_id),
+    env.DB.prepare(`UPDATE puppies SET availability = ?, updated_at = ?, version = version + 1
+                     WHERE id = ? AND breeder_id = ? AND availability IN (${from}) AND ${unpaid}`).bind(move.to, t, fp.puppy_id, fp.breeder_id, fp.id),
     env.DB.prepare(`INSERT INTO audit_log (at, actor_type, actor, action, entity, entity_id, after_json)
                      SELECT ?, 'stripe', ?, ?, 'puppy', ?, ? WHERE ${unpaid}`)
       .bind(t, source, `${fp.kind}.paid`, fp.puppy_id, JSON.stringify({ payment: fp.id, amount_cents: fp.amount_cents, fee_cents: fp.fee_cents }), fp.id),
@@ -690,23 +697,25 @@ export async function fulfillDeposit(env, id, source, ctx) {
                      WHERE id = ? AND paid_at IS NULL`).bind(t, s.payment_intent || null, t, fp.id),
   ]);
   const won = res[4].meta.changes === 1;
-  // More than 1 when the placed_at trigger on puppies also counts (schema.sql), so any change means it was reserved.
-  const reserved = res[1].meta.changes > 0;
+  // More than 1 when the placed_at trigger on puppies also counts (schema.sql), so any change means the status moved.
+  const moved = res[1].meta.changes > 0;
+  // reserved records that a deposit or the full price took the puppy off the market; a balance never sets it.
+  const reserved = moved && fp.kind !== 'balance';
   if (won && reserved) await env.DB.prepare('UPDATE family_payments SET reserved = 1 WHERE id = ?').bind(fp.id).run();
   if (won) {
     const after = (async () => {
       const b = await env.DB.prepare('SELECT b.email, bp.business_name FROM breeders b LEFT JOIN breeder_profiles bp ON bp.breeder_id = b.id WHERE b.id = ?').bind(fp.breeder_id).first();
-      await sendMail(env, b.email, 'family_deposit', { kind: fp.kind, puppy: fp.puppy_name, amountCents: fp.amount_cents, baseCents: fp.base_cents, reserved, portalUrl: env.PORTAL_ORIGIN || '' });
+      await sendMail(env, b.email, 'family_deposit', { kind: fp.kind, puppy: fp.puppy_name, amountCents: fp.amount_cents, baseCents: fp.base_cents, reserved, moved, portalUrl: env.PORTAL_ORIGIN || '' });
       const what = fp.kind === 'full' ? `${money(fp.amount_cents)}, the full price,` : fp.kind === 'balance' ? `the ${money(fp.amount_cents)} balance` : `a ${money(fp.amount_cents)} deposit`;
       await noticeOps(env, `A family paid ${fp.kind === 'full' ? 'the full price' : fp.kind === 'balance' ? 'the balance' : 'a deposit'} for ${fp.puppy_name}`,
         `${b.business_name || b.email} received ${what} for ${fp.puppy_name} through their own Stripe account` +
         (fp.fee_cents ? `, with a ${money(fp.fee_cents)} share for Puppy Connection` : '') + '. ' +
-        (fp.kind === 'balance' ? `${fp.puppy_name} is paid in full.`
-          : reserved ? `${fp.puppy_name} is now marked pending on the site.` : `${fp.puppy_name} was no longer available when the payment finished, so the breeder has been asked to check it in Stripe.`));
+        (fp.kind === 'balance' ? `${fp.puppy_name} is paid in full${moved ? ' and now marked placed on the site' : ''}.`
+          : moved ? `${fp.puppy_name} is now marked ${move.to} on the site.` : `${fp.puppy_name} was no longer available when the payment finished, so the breeder has been asked to check it in Stripe.`));
     })().catch((e) => console.error('post-payment work failed', e));
     if (ctx?.waitUntil) ctx.waitUntil(after); else await after;
   }
-  return { status: 'paid', won, reserved, payment: fp };
+  return { status: 'paid', won, reserved, moved, payment: fp };
 }
 export const fulfillPayment = fulfillDeposit;
 export const kindWord = (kind) => KIND_WORD[kind] || 'payment';

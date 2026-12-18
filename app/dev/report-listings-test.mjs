@@ -6,7 +6,7 @@
 // on the evening of November 7 in UTC belongs to November 7 there and one just after midnight UTC
 // still belongs to the day before.
 
-import { groupListings, reportListings } from '../lib/report-daily.js';
+import { groupListings, reportListings, listingNames, reportListingNames } from '../lib/report-daily.js';
 
 let fails = 0;
 const check = (name, ok, detail) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && detail ? `\n      ${detail}` : ''}`); if (!ok) fails += 1; };
@@ -46,5 +46,20 @@ const body = await ok.json();
 check('a read with the key answers a list', ok.status === 200 && body.from === '2026-11-01' && Array.isArray(body.rows));
 check('the answer is never cached', ok.headers.get('cache-control') === 'no-store');
 
+const names = listingNames(
+  [{ decided_at: '2026-11-08T03:30:00Z', business_name: 'Late Kennel', city: 'Goshen', state: 'IN' }, { decided_at: '2026-11-09T15:00:00Z', business_name: null }],
+  [{ published_at: '2026-11-08T14:00:00Z', name: 'Biscuit', payment_state: 'paid', breed: 'Havanese', business_name: 'Late Kennel' },
+   { published_at: '2026-11-10T14:00:00Z', name: 'Out', payment_state: 'comped', comp_basis: 'free', breed: 'Pug', business_name: 'X' }],
+  '2026-11-07', '2026-11-09');
+check('names: a breeder lands on the owners\' day, with the place', names.breeders.some((b) => b.day === '2026-11-07' && b.name === 'Late Kennel' && b.place === 'Goshen, IN'), JSON.stringify(names));
+check('names: a breeder with no profile still shows', names.breeders.some((b) => b.day === '2026-11-09' && /no profile/.test(b.name)));
+check('names: a puppy carries its breed, breeder and paid flag', names.puppies.length === 1 && names.puppies[0].breed === 'Havanese' && names.puppies[0].paid);
+const nr = await reportListingNames(new Request('https://x/api/report/listing-names?from=2026-11-01&to=2026-11-02'), env, new URL('https://x/api/report/listing-names?from=2026-11-01&to=2026-11-02'));
+check('names: refused without the key', nr.status === 403);
+const nb = await reportListingNames(new Request('https://x/api/report/listing-names?from=x&to=2026-11-02', { headers: { 'x-report-key': 'k' } }), env, new URL('https://x/api/report/listing-names?from=x&to=2026-11-02'));
+check('names: a bad date is refused', nb.status === 400);
+const nk = await reportListingNames(new Request('https://x/api/report/listing-names?from=2026-11-01&to=2026-11-02', { headers: { 'x-report-key': 'k' } }), env, new URL('https://x/api/report/listing-names?from=2026-11-01&to=2026-11-02'));
+check('names: answers with both lists', nk.status === 200 && Array.isArray((await nk.json()).puppies));
 console.log(fails ? `\n${fails} failed` : '\nall passed');
+
 process.exit(fails ? 1 : 0);

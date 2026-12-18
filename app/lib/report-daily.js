@@ -66,3 +66,33 @@ export async function reportListings(request, env, url) {
   res.headers.set('cache-control', 'no-store');
   return res;
 }
+
+// The names behind those counts, for one bar of the dashboard's Puppies listed or New breeders chart (2026-12-18).
+// Read when Alex clicks a bar, never stored. Breeder business names, puppy names and breeds are already public on
+// the site, so nothing here is buyer or private data. Same day rule and same breeders and puppies as the counts.
+export function listingNames(breeders, puppies, from, to) {
+  const inRange = (d) => d && d >= from && d <= to;
+  const bs = breeders.map((b) => ({ day: dayOf(b.decided_at), name: b.business_name || 'A breeder with no profile yet', place: [b.city, b.state].filter(Boolean).join(', ') }))
+    .filter((b) => inRange(b.day)).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.name.localeCompare(b.name)));
+  const ps = puppies.map((p) => ({ day: dayOf(p.published_at), name: p.name || 'Unnamed puppy', breed: p.breed || '', breeder: p.business_name || '', paid: p.payment_state === 'paid', basis: p.comp_basis || '' }))
+    .filter((p) => inRange(p.day)).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.breeder.localeCompare(b.breeder) || a.name.localeCompare(b.name)));
+  return { breeders: bs, puppies: ps };
+}
+
+export async function reportListingNames(request, env, url) {
+  const key = env.REPORT_KEY || '';
+  if (request.method !== 'GET' || !key || !sameKey(request.headers.get('x-report-key') || '', key)) {
+    return new Response('Forbidden', { status: 403, headers: { 'cache-control': 'no-store' } });
+  }
+  const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+  if (!DAY_RX.test(from || '') || !DAY_RX.test(to || '') || from > to) return new Response('Bad request', { status: 400, headers: { 'cache-control': 'no-store' } });
+  const lo = new Date(Date.parse(from) - 2 * 86400000).toISOString().slice(0, 10), hi = new Date(Date.parse(to) + 2 * 86400000).toISOString().slice(0, 10);
+  const breeders = (await env.DB.prepare(`SELECT b.decided_at, p.business_name, p.city, p.state FROM breeders b LEFT JOIN breeder_profiles p ON p.breeder_id = b.id
+     WHERE b.status = 'approved' AND b.legacy = 0 AND b.decided_at >= ? AND b.decided_at < ?`).bind(lo, hi).all()).results;
+  const puppies = (await env.DB.prepare(`SELECT pu.published_at, pu.name, pu.payment_state, pu.comp_basis, br.name AS breed, p.business_name FROM puppies pu
+     LEFT JOIN litters l ON l.id = pu.litter_id LEFT JOIN breeds br ON br.id = l.breed_id LEFT JOIN breeder_profiles p ON p.breeder_id = pu.breeder_id
+     WHERE pu.payment_state IN ('paid','comped') AND pu.published_at >= ? AND pu.published_at < ?`).bind(lo, hi).all()).results;
+  const res = json(listingNames(breeders, puppies, from, to));
+  res.headers.set('cache-control', 'no-store');
+  return res;
+}

@@ -23,6 +23,7 @@
 //   /api/report/daily     the daily view and click counts for the client reporting dashboard,
 //                         refused with 403 unless x-report-key matches the REPORT_KEY secret
 //   /api/report/listings  new breeders and listed puppies by day, same key and same rule
+//   /api/report/listing-names  the breeders and puppies behind one span of those counts, same key
 // It reads the database's public views and writes only the count.
 //
 // The staging site at site.puppyconnection.workers.dev runs app/site/worker.js instead, which
@@ -30,7 +31,7 @@
 
 import { recordBeacon } from '../lib/stats.js';
 import { serveMedia, serveBrand, serveParentPhoto, serveDocument, serveGuarantee } from '../lib/media.js';
-import { reportDaily, reportListings } from '../lib/report-daily.js';
+import { reportDaily, reportListings, reportListingNames } from '../lib/report-daily.js';
 
 const notFound = () => new Response('Not found.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 
@@ -92,6 +93,7 @@ export default {
       // The client reporting dashboard's nightly read of the daily counts, refused without its key.
       if (url.pathname === '/api/report/daily') return await reportDaily(request, env, url);
       if (url.pathname === '/api/report/listings') return await reportListings(request, env, url);
+      if (url.pathname === '/api/report/listing-names') return await reportListingNames(request, env, url);
       return env.ASSETS.fetch(request);
     } catch (e) {
       console.error(e);

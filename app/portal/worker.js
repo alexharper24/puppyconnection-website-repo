@@ -2217,7 +2217,7 @@ async function extractDocument(request, env) {
     throw new HttpError(502, 'The document could not be read just now. Please try again in a minute, or fill the form in by hand.');
   }
   console.log('extract', JSON.stringify({ form, type: file.type, bytes: file.bytes.length, ms: r.ms, chars: r.chars, filled: Object.keys(r.fields), tokens: r.usage && r.usage.total_tokens }));
-  return json({ fields: r.fields, includes: r.includes || [], kind: r.kind, sex: r.sex || null, empty: r.empty, message: r.reason || null });
+  return json({ fields: r.fields, includes: r.includes || [], kind: r.kind, title: r.title || null, sex: r.sex || null, empty: r.empty, message: r.reason || null });
 }
 
 // ------------------------------------------------------------------ listings and payment

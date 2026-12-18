@@ -694,7 +694,9 @@ export function loadData(dataDir) {
 const realBreeder = (b) => b && b.slug !== 'unassigned';
 // A logo drawn on a solid square of color shows as a box inside its tile, so the tile takes that color instead
 // (Alex, 2026-10-31). The color is the logo file's own edge, sampled from the uploaded file.
-const LOGO_FILL = { preciouspawscompanions: '#8fa17b' };
+// Gold Paw, Kingdom and Pine Acres added 2026-12-18, read from each logo's corner pixels (Alex: "the black background could be
+// extended to the whole tile").
+const LOGO_FILL = { preciouspawscompanions: '#8fa17b', goldpawcanine: '#000000', kingdomfamilycompanions: '#4f3732', pineacrespuppies: '#4c6052' };
 const logoFill = (b) => (LOGO_FILL[b.slug] ? ` style="background:${LOGO_FILL[b.slug]}" data-fill` : '');
 // A breeder with a state and no town shows the state's name, since a bare "IN" under the name reads
 // as a stray mark (Alex, 2026-10-19).
@@ -1125,6 +1127,7 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   const stateSlug = (s) => s.toLowerCase().replace(/[^a-z]+/g, '-');
   pageFor.statePuppies = (s) => `puppies-for-sale-in-${stateSlug(s)}.html`;
   pageFor.stateBreeders = (s) => `dog-breeders-in-${stateSlug(s)}.html`;
+  pageFor.nearFortWayne = 'puppies-for-sale-near-fort-wayne-indiana.html';
   const stateOf = (b) => (realBreeder(b) ? stateName(b.state) : null);
   const statesListed = [...new Set(D.puppies.map((p) => stateOf(p.br)).filter(Boolean))].sort();
   // Search review 2026-12-10: before this, no page linked to a "puppies for sale in <state>" page
@@ -1521,15 +1524,21 @@ ${withGuides.map((b) => {
   }
 
   // ---- breeders
-  const breederCard = (b) => {
+  // A breeder with no photo and no logo shows their initials on the site's sage, rather than an empty tile (Alex,
+  // 2026-12-18). The tile becomes their logo or a puppy photo as soon as they have one.
+  const initials = (name) => String(name).replace(/[^A-Za-z ]/g, '').split(/\s+/).filter((w) => w && !/^(and|of|the)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  const monogram = (b) => `<span aria-hidden="true" style="position:absolute;inset:0;display:grid;place-items:center;background:var(--sage);color:var(--gold);font-family:var(--serif);font-size:3.2rem;letter-spacing:.04em">${esc(initials(b.name))}</span>`;
+  const breederCard = (b, { between = false } = {}) => {
     const theirs = D.puppies.filter((p) => p.br === b);
     const lead = breederPhoto(b.slug) || leadOf(theirs);
     const open = theirs.filter((p) => !p.placed).length;
     const bslugs = new Set([...(b.breeds || []), ...theirs.map((p) => p.b.slug)]);
     const bq = [b.name, b.city, b.state, STATE_NAMES[b.state], ...[...bslugs].map((x) => `${(D.breeds.find((y) => y.slug === x) || {}).name || x} ${BREED_NICKNAMES[x] || ''}`)].filter(Boolean).join(' ');
-    return `<a class="card" href="${pageFor.breeder(b.slug)}" data-q="${esc(bq)}"><div class="card-media${!lead && b.logo ? ' is-logo' : ''}"${!lead && b.logo ? logoFill(b) : ''}>${lead ? `<img ${fillAttrs(lead, 600, 400)} alt="${esc(b.name)}" loading="lazy" decoding="async" width="600" height="400">` : b.logo ? `<img src="${esc(b.logo.card)}" alt="${esc(b.name)} logo" loading="lazy" decoding="async" width="600" height="400">` : ''}</div>`
+    return `<a class="card" href="${pageFor.breeder(b.slug)}" data-q="${esc(bq)}"><div class="card-media${!lead && b.logo ? ' is-logo' : ''}"${!lead && b.logo ? logoFill(b) : ''}>${lead ? `<img ${fillAttrs(lead, 600, 400)} alt="${esc(b.name)}" loading="lazy" decoding="async" width="600" height="400">` : b.logo ? `<img src="${esc(b.logo.card)}" alt="${esc(b.name)} logo" loading="lazy" decoding="async" width="600" height="400">` : monogram(b)}</div>`
       + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-breed">${esc(place(b) || host(b.website))}</div>`
-      + `<div class="card-foot"><span class="card-ready">${open} available</span><span class="card-ready">${theirs.length} listed</span></div></div></a>`;
+      + (between
+        ? `<p class="meta" style="margin-top:.6rem">Between litters${bslugs.size ? ` · ${esc([...bslugs].map((x) => (D.breeds.find((y) => y.slug === x) || {}).name || x).join(', '))}` : ''}</p></div></a>`
+        : `<div class="card-foot"><span class="card-ready">${open} available</span><span class="card-ready">${theirs.length} listed</span></div></div></a>`);
   };
   // A breeder with no logo of their own keeps the one the concept took from their website, where
   // js/main.js lists it (LOGOS), with a dark card for a white mark.
@@ -1610,7 +1619,7 @@ ${top}
 ${others.length ? `<section class="band">
   <div class="wrap">
     <div class="sec-head"><div><p class="eyebrow">Directory</p><h2>Other breeders</h2></div><a class="link-more" href="breeders.html">All breeders</a></div>
-    <div class="grid grid-3">${others.map(breederCard).join('')}</div>
+    <div class="grid grid-3">${others.map((b) => breederCard(b)).join('')}</div>
   </div>
 </section>` : ''}
 </main>`;
@@ -1657,7 +1666,7 @@ ${others.length ? `<section class="band">
       ${breedsHere.length ? `<p>Breeds listed in ${esc(S)} right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}
       ${stateFacts(shown)}
       <p>Before you choose, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>, and ask the breeder about the parents, their health testing and what the puppy goes home with.</p>
-      <p>See the <a href="${pageFor.stateBreeders(S)}">dog breeders in ${esc(S)}</a> who list here, or <a href="puppies.html">every puppy on Puppy Connection</a>.</p>
+      <p>See the <a href="${pageFor.stateBreeders(S)}">dog breeders in ${esc(S)}</a> who list here, or <a href="puppies.html">every puppy on Puppy Connection</a>.${S === 'Indiana' ? ` Coming from the Fort Wayne area? See the <a href="${pageFor.nearFortWayne}">puppies near Fort Wayne</a>.` : ''}</p>
     </div>
   </div>
 </section>
@@ -1695,7 +1704,7 @@ ${others.length ? `<section class="band">
 <section class="band band-warm">
   <div class="wrap">
     <div class="sec-head"><div><p class="eyebrow">Listing now</p><h2>Breeders in ${esc(S)}</h2></div><a class="link-more" href="breeders.html">All breeders</a></div>
-    <div class="grid grid-4">${brs.map(breederCard).join('')}</div>
+    <div class="grid grid-4">${brs.map((b) => breederCard(b)).join('')}</div>
   </div>
 </section>
 </main>`;
@@ -1706,6 +1715,80 @@ ${others.length ? `<section class="band">
       body: brBody, trail: [['Breeders', `${base}breeders.html`], [`Breeders in ${S}`, `${base}${pageFor.stateBreeders(S)}`]],
       ld: [{ '@type': 'ItemList', name: `Dog breeders in ${S}`, numberOfItems: brs.length,
         itemListElement: brs.map((b, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}${pageFor.breeder(b.slug)}`, name: b.name })) }],
+    });
+  }
+  // ---- the first city page, puppies near Fort Wayne (Alex, 2026-12-18; the first city test chosen in the strategy
+  // review of 2026-12-10). Families search from the city, while the breeders are in the small towns northwest of it.
+  // TOWN_AT holds each Indiana town's center. A breeder in a town missing from it is left off the page and named in
+  // the build log, so add the town here when one appears. Miles are straight-line distance times 1.25, an estimate
+  // of road distance, and the page says "about".
+  {
+    const TOWN_AT = {
+      syracuse: [41.4278, -85.7525], lagrange: [41.6417, -85.4167], milford: [41.4095, -85.8458], goshen: [41.5823, -85.8345],
+      shipshewana: [41.6731, -85.5803], millersburg: [41.5276, -85.6961], topeka: [41.5392, -85.5397], pierceton: [41.2006, -85.7055],
+      'rome city': [41.4961, -85.3766], 'new paris': [41.5, -85.8283], nappanee: [41.4428, -86.0014], wakarusa: [41.5361, -86.0208],
+      warsaw: [41.2381, -85.853], ligonier: [41.4656, -85.5875], rochester: [41.0647, -86.2158], 'greens fork': [39.8925, -85.0411],
+      elkhart: [41.682, -85.9767], middlebury: [41.6753, -85.7061], bristol: [41.7214, -85.8175], 'fort wayne': [41.0793, -85.1394],
+      kendallville: [41.4414, -85.2650], auburn: [41.3667, -85.0589], angola: [41.6348, -84.9994], columbia: [41.1573, -85.4883],
+    };
+    const FW = TOWN_AT['fort wayne'], WITHIN = 90;
+    const rad = (x) => x * Math.PI / 180;
+    const miles = (a, c) => 3959 * 2 * Math.asin(Math.sqrt(Math.sin(rad(c[0] - a[0]) / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(c[0])) * Math.sin(rad(c[1] - a[1]) / 2) ** 2));
+    const unplaced = new Set();
+    const roadMiles = (b) => {
+      if (stateOf(b) !== 'Indiana') return null;
+      const t = TOWN_AT[String(b.city || '').trim().toLowerCase()];
+      if (!t) { if (String(b.city || '').trim()) unplaced.add(String(b.city).trim()); return null; }
+      return Math.round(miles(FW, t) * 1.25);
+    };
+    const near = (b) => { const m = roadMiles(b); return m !== null && m <= WITHIN; };
+    const open = D.puppies.filter((p) => !p.placed && near(p.br)).sort(byStanding);
+    const brs = breedersListing.filter(near).sort((a, c) => roadMiles(a) - roadMiles(c));
+    const towns = [...new Map(brs.map((b) => [String(b.city).trim(), roadMiles(b)])).entries()].sort((a, c) => a[1] - c[1]);
+    const breedsHere = [...new Map(open.map((p) => [p.b.slug, p.b])).values()].sort((a, c) => a.name.localeCompare(c.name));
+    if (unplaced.size) console.log(`Fort Wayne page: no map point for ${[...unplaced].join(', ')}, so their breeders are left off it (add them to TOWN_AT)`);
+    const v = (w) => `img/places/fort-wayne-${w}.webp?v=${hash(fs.readFileSync(path.join(T, `img/places/fort-wayne-${w}.webp`)))}`;
+    // Photo: aerial of downtown Fort Wayne on Unsplash (unsplash.com/photos/CDKAIH4Ud7c), free under the Unsplash
+    // License, chosen by Alex 2026-12-18.
+    const photo = `<figure class="breed-photo" style="margin:0"><img src="${v(1200)}" srcset="${v(800)} 800w, ${v(1200)} 1200w" sizes="(max-width:940px) 1px, 40vw" alt="Downtown Fort Wayne seen from above, with tree-lined streets in front of the skyline" width="1200" height="900" decoding="async" style="width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;display:block"></figure>`;
+    const list = (xs) => xs.join(', ').replace(/, ([^,]*)$/, ' and $1');
+    write(pageFor.nearFortWayne, {
+      noindex: !open.length,
+      title: 'Puppies for Sale near Fort Wayne, Indiana | Puppy Connection',
+      desc: withTail(`${open.length} puppies from small family breeders within about an hour and a half of Fort Wayne, Indiana.`, 'Meet the puppy and its parents, and connect with the breeder.', 155),
+      trail: [['Puppies', `${base}puppies.html`], ['Near Fort Wayne', `${base}${pageFor.nearFortWayne}`]],
+      ld: [{ '@type': 'ItemList', name: 'Puppies for sale near Fort Wayne, Indiana', numberOfItems: open.length,
+        itemListElement: open.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}${pageFor.puppy(p.slug)}`, name: `${p.name}, ${p.b.name}` })) }],
+      images: open.slice(0, 20).map((p) => imageUrl(p.photos[0])),
+      body: `<main id="cityPuppies">\n<span id="content" tabindex="-1"></span>
+<section class="band" style="padding-bottom:1.4rem">
+  <div class="wrap">
+    <p class="eyebrow"><a href="puppies.html" style="color:inherit">Puppies</a></p>
+    <h1>Puppies for sale near Fort Wayne, Indiana</h1>
+    <div class="split" style="margin-top:1rem">
+      <div class="prose">
+        <p>Most of the breeders on Puppy Connection raise their puppies in the small towns northwest of Fort Wayne. ${open.length} ${open.length === 1 ? 'puppy is' : 'puppies are'} available from ${brs.length} ${brs.length === 1 ? 'breeder' : 'breeders'} within about an hour and a half of the city.</p>
+        ${towns.length ? `<p>The nearest towns are ${esc(list(towns.slice(0, 6).map(([t, m]) => `${t} (about ${m} miles)`)))}. You visit the breeder, meet the puppy and its parents, and agree the sale with the breeder or their designated representative.</p>` : ''}
+        ${breedsHere.length ? `<p>Breeds available near Fort Wayne right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}
+        <p>Before you visit, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>. See the <a href="${pageFor.stateBreeders('Indiana')}">dog breeders in Indiana</a> or <a href="puppies.html">every puppy on Puppy Connection</a>.</p>
+      </div>
+      ${photo}
+    </div>
+  </div>
+</section>
+<section class="band band-warm" id="available">
+  <div class="wrap">
+    <div class="sec-head"><div><p class="eyebrow">${open.length ? 'Available now' : 'Recently listed'}</p><h2>Puppies near Fort Wayne</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
+    ${grid(open, 'No puppies are listed near Fort Wayne at the moment.')}
+  </div>
+</section>
+${brs.length ? `<section class="band">
+  <div class="wrap">
+    <div class="sec-head"><div><p class="eyebrow">Closest first</p><h2>Breeders near Fort Wayne</h2></div><a class="link-more" href="breeders.html">All breeders</a></div>
+    <div class="grid grid-4">${brs.map((b) => breederCard(b)).join('')}</div>
+  </div>
+</section>` : ''}
+</main>`,
     });
   }
   // The state pages need a link from the hub. With one state, a "By state" line read oddly (Alex,
@@ -1741,6 +1824,9 @@ ${listNone('breeds')}
 <div class="grid grid-4" id="breedGrid">${listedBreeds.map((b) => breedCard(b)).join('')}</div></div></section>
 </main>`,
   });
+  // Breeders between litters keep a link from the directory, so families and search engines still reach their pages
+  // (Alex, 2026-12-18). They stay out of the main list and the ItemList, which name the breeders listing now.
+  const betweenLitters = breedersShown.filter((b) => !breedersListing.includes(b)).sort((a, c) => a.name.localeCompare(c.name));
   write('breeders.html', {
     // SEO plan P7. "dog breeders in indiana" is the breeder search, and the network starts in
     // Indiana and the Midwest and grows from there (Alex, 2026-10-07).
@@ -1755,7 +1841,11 @@ ${listNone('breeds')}
 <section class="band" style="padding-top:0"><div class="wrap">
 <div class="sec-head"><div><p class="eyebrow">Currently listing</p><h2 class="list-count-h">${breedersListing.length} breeders</h2></div><div class="sec-tools">${listSearch('breeders', 'Search by name, town or breed', 'breederGrid')}<a class="link-more" href="puppies.html">Browse all puppies</a></div></div>
 ${listNone('breeders')}
-<div class="grid grid-4" id="breederGrid">${breedersListing.map(breederCard).join('')}</div></div></section>
+<div class="grid grid-4" id="breederGrid">${breedersListing.map((b) => breederCard(b)).join('')}</div></div></section>
+${betweenLitters.length ? `<section class="band band-warm" id="between-litters"><div class="wrap">
+<div class="sec-head"><div><p class="eyebrow">Between litters</p><h2>${betweenLitters.length} ${betweenLitters.length === 1 ? 'breeder' : 'breeders'} with no puppies listed right now</h2></div></div>
+<p class="lede" style="max-width:70ch">These breeders list with Puppy Connection and have no puppy available today. Visit their page to see the breeds they raise and their past litters, and to get in touch about their next one.</p>
+<div class="grid grid-4" style="margin-top:1.4rem">${betweenLitters.map((b) => breederCard(b, { between: true })).join('')}</div></div></section>` : ''}
 </main>`,
   });
 

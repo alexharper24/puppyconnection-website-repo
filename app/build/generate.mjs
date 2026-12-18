@@ -887,6 +887,14 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     let ph = null;
     if (b.photo) for (const p of list) { ph = p.photos.find((x) => x.src === b.photo) || null; if (ph) break; }
     ph = ph || leadOf(list);
+    // A breed whose last litter has all gone home keeps a photo: the most recently placed of its puppies, marked recent
+    // so its caption says so, rather than a blank tile (Alex, 2026-12-18, Shih-Poo and Mini Bernedoodle).
+    if (!ph) {
+      const when = (p) => String(p.placed_at || p.published_at || '');
+      const last = D.allPuppies.filter((p) => p.b.slug === b.slug && p.photos.length).sort((x, y) => when(y).localeCompare(when(x)))[0];
+      const best = last && leadOf([last]);
+      ph = best ? { ...best, recent: true } : null;
+    }
     return ph && BREED_LEAD_FOCUS[b.slug] ? { ...ph, ...BREED_LEAD_FOCUS[b.slug] } : ph;
   };
   // A breed with no photo of its own stays off the site until one of its puppies is listed (Alex, 2026-10-31).
@@ -1301,7 +1309,7 @@ ${shownMates.length ? `<section class="band band-warm">
     const open = D.puppies.filter((p) => p.b.slug === b.slug && !p.placed).length;
     return `<a class="card" href="${pageFor.breed(b.slug)}" data-q="${esc(`${b.name} ${BREED_NICKNAMES[b.slug] || ''}`)}"><div class="card-media">${lead ? `<img ${fillAttrs(lead, w, hh)} alt="${esc(b.name)}" loading="lazy" decoding="async" width="${w}" height="${hh}">`
       : BREED_FALLBACK[b.slug] ? `<img src="${BREED_FALLBACK[b.slug].file}-800.webp" style="object-position:${BREED_FALLBACK[b.slug].pos}" alt="${esc(b.name)}" loading="lazy" decoding="async" width="${w}" height="${hh}">` : ''}</div>`
-      + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-foot"><span class="card-ready">${open} available</span><span class="card-ready">${guidesFor(b.slug).length ? 'Guides' : ''}</span></div></div></a>`;
+      + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-foot"><span class="card-ready">${open ? `${open} available` : 'Between litters'}</span><span class="card-ready">${guidesFor(b.slug).length ? 'Guides' : ''}</span></div></div></a>`;
   };
   for (const b of listedBreeds) {
     const pups = D.puppies.filter((p) => p.b.slug === b.slug).sort(byStanding);
@@ -1340,7 +1348,7 @@ ${hl ? `<section class="band" style="padding-top:0">
       ${seeAlso}
     </div>
     ${BREED_PHOTO[b.slug] ? `<figure class="breed-photo bt-photo">${photoImg(BREED_PHOTO[b.slug], '(max-width:940px) 1px, 40vw', { wh: false })}</figure>`
-      : lead ? `<figure class="breed-photo bt-photo">${sidePhoto(lead, 720, 900, b.name)}${lead.local ? '' : `<span class="photo-cap">A ${esc(b.name)} currently listed</span>`}</figure>`
+      : lead ? `<figure class="breed-photo bt-photo">${sidePhoto(lead, 720, 900, b.name)}${lead.local ? '' : `<span class="photo-cap">A ${esc(b.name)} ${lead.recent ? 'recently placed' : 'currently listed'}</span>`}</figure>`
       : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo bt-photo">${fallbackImg(b, '(max-width:940px) 1px, 40vw')}</figure>` : ''}
     ${guidesFor(b.slug).length ? `<section class="guide-panel bt-guides" aria-label="${esc(b.name)} guides"><p class="eyebrow">${esc(b.name)} guides</p>${guideList(b.slug)}<a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}
     <div class="breed-buy bt-buy">
@@ -1356,7 +1364,7 @@ ${hl ? `<section class="band" style="padding-top:0">
       ? `<section class="guide-panel" aria-label="${esc(b.name)} guides"><p class="eyebrow">${esc(b.name)} guides</p>${guideList(b.slug)}<a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}${seeAlso}</div>
     <aside>
       ${BREED_PHOTO[b.slug] ? `<figure class="breed-photo">${photoImg(BREED_PHOTO[b.slug], '(max-width:940px) 92vw, 40vw', { wh: false })}</figure>`
-      : lead ? `<figure class="breed-photo">${sidePhoto(lead, 900, 600, b.name)}<span class="photo-cap">A ${esc(b.name)} currently listed</span></figure>`
+      : lead ? `<figure class="breed-photo">${sidePhoto(lead, 900, 600, b.name)}<span class="photo-cap">A ${esc(b.name)} ${lead.recent ? 'recently placed' : 'currently listed'}</span></figure>`
       : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo">${fallbackImg(b, '(max-width:940px) 92vw, 40vw')}</figure>` : ''}
       <div class="breeder-box">
         <p class="eyebrow">${open.length ? `${open.length} available now${priceSpan(shown) ? `, ${priceSpan(shown)}` : ''}` : 'How this works'}</p>
@@ -1528,13 +1536,14 @@ ${withGuides.map((b) => {
   // 2026-12-18). The tile becomes their logo or a puppy photo as soon as they have one.
   const initials = (name) => String(name).replace(/[^A-Za-z ]/g, '').split(/\s+/).filter((w) => w && !/^(and|of|the)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
   const monogram = (b) => `<span aria-hidden="true" style="position:absolute;inset:0;display:grid;place-items:center;background:var(--sage);color:var(--gold);font-family:var(--serif);font-size:3.2rem;letter-spacing:.04em">${esc(initials(b.name))}</span>`;
+  // Under Between litters a logo tile is white, because that section sits on the same warm color as the tile (Alex, 2026-12-18, option 2).
   const breederCard = (b, { between = false } = {}) => {
     const theirs = D.puppies.filter((p) => p.br === b);
     const lead = breederPhoto(b.slug) || leadOf(theirs);
     const open = theirs.filter((p) => !p.placed).length;
     const bslugs = new Set([...(b.breeds || []), ...theirs.map((p) => p.b.slug)]);
     const bq = [b.name, b.city, b.state, STATE_NAMES[b.state], ...[...bslugs].map((x) => `${(D.breeds.find((y) => y.slug === x) || {}).name || x} ${BREED_NICKNAMES[x] || ''}`)].filter(Boolean).join(' ');
-    return `<a class="card" href="${pageFor.breeder(b.slug)}" data-q="${esc(bq)}"><div class="card-media${!lead && b.logo ? ' is-logo' : ''}"${!lead && b.logo ? logoFill(b) : ''}>${lead ? `<img ${fillAttrs(lead, 600, 400)} alt="${esc(b.name)}" loading="lazy" decoding="async" width="600" height="400">` : b.logo ? `<img src="${esc(b.logo.card)}" alt="${esc(b.name)} logo" loading="lazy" decoding="async" width="600" height="400">` : monogram(b)}</div>`
+    return `<a class="card" href="${pageFor.breeder(b.slug)}" data-q="${esc(bq)}"><div class="card-media${!lead && b.logo ? ' is-logo' : ''}"${!lead && b.logo ? (LOGO_FILL[b.slug] || !between ? logoFill(b) : ' style="background:#fff"') : ''}>${lead ? `<img ${fillAttrs(lead, 600, 400)} alt="${esc(b.name)}" loading="lazy" decoding="async" width="600" height="400">` : b.logo ? `<img src="${esc(b.logo.card)}" alt="${esc(b.name)} logo" loading="lazy" decoding="async" width="600" height="400">` : monogram(b)}</div>`
       + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-breed">${esc(place(b) || host(b.website))}</div>`
       + (between
         ? `<p class="meta" style="margin-top:.6rem">Between litters${bslugs.size ? ` · ${esc([...bslugs].map((x) => (D.breeds.find((y) => y.slug === x) || {}).name || x).join(', '))}` : ''}</p></div></a>`
@@ -1808,6 +1817,10 @@ ${brs.length ? `<section class="band">
 <div class="list-search-row"><input id="listQ" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder)}" data-list-search="#${grid}" data-noun="${noun}"><button type="button" class="list-search-clear" aria-label="Clear search" hidden>&times;</button></div>
 <p class="list-search-count" role="status" aria-live="polite"></p></div>`;
   const listNone = (noun) => `<p class="list-search-none" role="status" hidden>No ${noun} match &ldquo;<span class="list-search-q"></span>&rdquo;. <button type="button">Clear the search</button> to see them all.</p>`;
+  // Breeds with a puppy available come first, and the rest sit under Between litters, so the list leads with what a
+  // family can buy today while every breed page and its guides keep a link (Alex, 2026-12-18).
+  const openIn = (b) => D.puppies.some((p) => p.b.slug === b.slug && !p.placed);
+  const breedsOpen = listedBreeds.filter(openIn), breedsBetween = listedBreeds.filter((b) => !openIn(b));
   write('breeds.html', {
     title: 'Breeds | Puppy Connection', current: 'breeds.html',
     desc: 'Every breed currently listed on Puppy Connection, with breed guides on size and price, and the puppies available now from family breeders.',
@@ -1819,9 +1832,13 @@ ${brs.length ? `<section class="band">
 <section class="band" style="padding-bottom:1.4rem"><div class="wrap"><p class="eyebrow">Breeds</p><h1>Find the breed that suits your family</h1>
 <p class="lede">Read all about your favorite breeds, find out which one best matches your family and lifestyle, then check out available puppies of that breed!</p></div></section>
 <section class="band" style="padding-top:0"><div class="wrap">
-<div class="sec-head"><div><p class="eyebrow">Listed here</p><h2 class="list-count-h">${listedBreeds.length} breeds</h2></div><div class="sec-tools">${listSearch('breeds', 'Search breeds, e.g. Frenchie', 'breedGrid')}<a class="link-more" href="puppies.html">Browse all puppies</a></div></div>
+<div class="sec-head"><div><p class="eyebrow">Available now</p><h2 class="list-count-h">${breedsOpen.length} breeds</h2></div><div class="sec-tools">${listSearch('breeds', 'Search breeds, e.g. Frenchie', 'breedGrid')}<a class="link-more" href="puppies.html">Browse all puppies</a></div></div>
 ${listNone('breeds')}
-<div class="grid grid-4" id="breedGrid">${listedBreeds.map((b) => breedCard(b)).join('')}</div></div></section>
+<div class="grid grid-4" id="breedGrid">${breedsOpen.map((b) => breedCard(b)).join('')}</div></div></section>
+${breedsBetween.length ? `<section class="band band-warm" id="between-litters"><div class="wrap">
+<div class="sec-head"><div><p class="eyebrow">Between litters</p><h2>${breedsBetween.length} ${breedsBetween.length === 1 ? 'breed' : 'breeds'} with no puppies listed right now</h2></div></div>
+<p class="lede" style="max-width:70ch">Breeders on Puppy Connection have raised these breeds and will list them again. Each breed's page has its guides and the breeders who raise it.</p>
+<div class="grid grid-4" style="margin-top:1.4rem">${breedsBetween.map((b) => breedCard(b)).join('')}</div></div></section>` : ''}
 </main>`,
   });
   // Breeders between litters keep a link from the directory, so families and search engines still reach their pages

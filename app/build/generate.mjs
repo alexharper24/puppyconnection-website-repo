@@ -847,6 +847,18 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     'havanese': { w: 1600, h: 1067, fx: 0.53, fy: 0.55 },
     'basenji': { w: 768, h: 1024, fx: 0.44, fy: 0.4 },
     'goldador': { w: 1152, h: 864, fx: 0.48, fy: 0.4 },
+    // Picked from each breed's own listings by Alex on 2026-12-18, so these breeds keep one photo between litters too.
+    'boxer': { w: 1080, h: 720, fx: 0.52, fy: 0.42 },
+    'cavapoo': { w: 1600, h: 1067, fx: 0.55, fy: 0.44 },
+    'maltese': { w: 1600, h: 1600, fx: 0.47, fy: 0.47 },
+    'mini-goldendoodle': { w: 1600, h: 1280, fx: 0.54, fy: 0.49 },
+    'munchkin-bernedoodle': { w: 1600, h: 1067, fx: 0.47, fy: 0.51 },
+    'standard-poodle': { w: 1433, h: 1098, fx: 0.54, fy: 0.42 },
+    'teddy-bear-shihchon': { w: 1600, h: 1600, fx: 0.48, fy: 0.49 },
+    'victorian-bulldog': { w: 1600, h: 1067, fx: 0.49, fy: 0.59 },
+    'west-highland-white-terrier': { w: 1600, h: 1280, fx: 0.51, fy: 0.53 },
+    'mini-bernedoodle': { w: 1600, h: 1067, fx: 0.55, fy: 0.34 },
+    'shih-poo': { w: 1080, h: 720, fx: 0.56, fy: 0.48 },
   };
   // A breed's tile photo, where Alex chose a different one for the tile from the one on its page (2026-12-15, the
   // Basenji). The tile is the breed's card on the breeds page, the home page and the Other breeds row, kept in

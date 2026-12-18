@@ -45,6 +45,17 @@ PHOTOS = {
     'havanese': ('4.jpg', .53, .55, (.55, .50, .92)),
     'basenji': ('basenji-1.jpg', .44, .40),  # Alex's photo "Basenji 1.jpg", brindle and white, for the breed page (2026-12-15)
     'goldador': ('goldador-1.jpg', .48, .40),  # Alex's photo, Sweet Puppy Paws' main Goldador photo (SPP uploads/breeds/goldador-2026-12-17.jpg), page and tile (2026-12-17)
+    'boxer': ('boxer-pc.webp', 0.52, 0.42),  # Clara's listing photo, picked 2026-12-18 so the breed keeps one photo between litters
+    'cavapoo': ('cavapoo-pc.jpeg', 0.55, 0.44),  # Dottie's listing photo, picked 2026-12-18 so the breed keeps one photo between litters
+    'maltese': ('maltese-pc.jpeg', 0.47, 0.47),  # Lacie's listing photo, picked 2026-12-18 so the breed keeps one photo between litters
+    'mini-goldendoodle': ('mini-goldendoodle-pc.webp', 0.54, 0.49),  # Lenny's listing photo, picked 2026-12-18 so the breed keeps one photo between litters
+    'munchkin-bernedoodle': ('munchkin-bernedoodle-pc.webp', 0.47, 0.51),  # Eden's listing photo, picked 2026-12-18 so the breed keeps one photo between litters
+    'standard-poodle': ('standard-poodle-pc.jpeg', 0.54, 0.42),  # Sammy's listing photo, picked 2026-12-18 so the breed keeps one photo between litters
+    'teddy-bear-shihchon': ('teddy-bear-shihchon-pc.jpeg', 0.48, 0.49),  # Casey's listing photo, picked 2026-12-18 so the breed keeps one photo between litters
+    'victorian-bulldog': ('victorian-bulldog-pc.jpeg', 0.49, 0.59),  # Dream's listing photo, picked 2026-12-18 so the breed keeps one photo between litters
+    'west-highland-white-terrier': ('west-highland-white-terrier-pc.webp', 0.51, 0.53),  # Kay's listing photo, picked 2026-12-18 so the breed keeps one photo between litters
+    'mini-bernedoodle': ('mini-bernedoodle-pc.jpeg', 0.55, 0.34),  # Huck's listing photo, picked 2026-12-18 so the breed keeps one photo between litters
+    'shih-poo': ('shih-poo-pc.webp', 0.56, 0.48),  # Zaneeta's listing photo, picked 2026-12-18 so the breed keeps one photo between litters
 }
 
 # A breed can show a different photo on its tile (the breeds page, the home page and the Other breeds cards) from the one on

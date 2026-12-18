@@ -14,10 +14,10 @@ UPDATE site_state SET dirty = 1, dirty_since = COALESCE(dirty_since, '2026-12-18
 INSERT INTO audit_log (at, actor_type, actor, action, entity, entity_id, before_json, after_json)
   SELECT '2026-12-18T01:16:35Z', 'operator', 'claude', 'breed.update', 'breed', 'breed-goldador',
     json_object('name', name, 'guide_chars', 0, 'colors', colors),
-    json_object('name', name, 'guide_chars', 758, 'colors', colors, 'why', 'Goldador breed page before Mary lists Sweet Puppy Paws'' Goldador, asked for by Alex 2026-12-17')
+    json_object('name', name, 'guide_chars', 762, 'colors', colors, 'why', 'Goldador breed page before Mary lists Sweet Puppy Paws'' Goldador, asked for by Alex 2026-12-17')
   FROM breeds WHERE id = 'breed-goldador' AND (guide IS NULL OR guide = '');
 
-UPDATE breeds SET guide = 'The Goldador is a cross between a Golden Retriever and a Labrador Retriever, two sporting breeds bred to retrieve. AKC has no breed page or standard for the Goldador, so its size comes from its parents. Under their AKC standards, grown Golden Retrievers and Labs stand 21½ to 24½ inches at the shoulder and weigh 55 to 80 pounds, and AKC gives the Golden a life expectancy of 10 to 12 years and the Lab 11 to 13 years.
+UPDATE breeds SET guide = 'The Goldador is a cross between a Golden Retriever and a Labrador Retriever, two of America''s most popular dog breeds. AKC has no breed page or standard for the Goldador, so its size comes from its parents. Under their AKC standards, grown Golden Retrievers and Labs stand 21½ to 24½ inches at the shoulder and weigh 55 to 80 pounds, and AKC gives the Golden a life expectancy of 10 to 12 years and the Lab 11 to 13 years.
 
 Both parent breeds have a dense double coat, and AKC says Goldens shed heavily, so a Goldador needs regular brushing. AKC describes Labs as friendly and outgoing and Goldens as eager to please and easy to train. Ask the breeder for both parents'' hip, elbow and eye results and the heart and DNA tests their own breeds call for.
 

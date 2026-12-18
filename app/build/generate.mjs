@@ -760,12 +760,20 @@ export function build({ now = Date.now(), dataDir, out, templates, guides = path
   ftr = withLegal(ftr);
   // The site's own pages get a footer column on the generated site only, because the concept at the
   // repository root does not have them and check_site.py would find the links broken there.
+  // Puppy Connection's own accounts, as its Business Profile lists them (read 2026-12-18). The same three
+  // are the home page Organization's sameAs in the concept index.html, so search engines tie them together.
+  const SOCIAL_LINKS = [
+    ['https://www.facebook.com/puppyconnectionUSA', 'Facebook'],
+    ['https://www.instagram.com/puppy_connection_in/', 'Instagram'],
+    ['https://search.google.com/local/reviews?placeid=ChIJkfPWTL6XFogRqYXvz4YXd0c', 'Google reviews'],
+  ];
   const FOOTER_END = '    </div>\n    <div class="foot-base">';
   const chev = (ftr.match(/<span class="foot-more">.*?<\/span>/) || [''])[0];
   const infoCol = `      <details class="foot-sec" open>
         <summary><h2 class="foot-h">Puppy Connection${chev}</h2></summary>
         <ul>
 ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>`).join('\n')}
+${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_blank" rel="noopener">${name}</a></li>`).join('\n')}
         </ul>
       </details>
 `;

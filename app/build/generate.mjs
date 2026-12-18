@@ -709,7 +709,7 @@ const BREED_NICKNAMES = {
   'miniature-poodle': 'mini poodle poodle', 'toy-poodle': 'poodle', 'boston-terrier': 'boston', 'cocker-spaniel': 'cocker',
   'pomeranian': 'pom', 'basset-hound': 'basset', 'f1b-mini-goldendoodle': 'goldendoodle doodle f1b', 'mini-aussiedoodle': 'aussiedoodle doodle',
   'mini-bernedoodle': 'bernedoodle doodle', 'munchkin-bernedoodle': 'bernedoodle doodle', 'shih-poo': 'shihpoo shipoo', 'teddy-bear-shihchon': 'shichon zuchon teddy bear',
-  'cavapoo': 'cavoodle cavapoo', 'basenji': 'barkless',
+  'cavapoo': 'cavoodle cavapoo', 'basenji': 'barkless', 'goldador': 'golden lab goldador golden retriever labrador mix',
 };
 const place = (b) => (b.city ? [b.city, b.state].filter(Boolean).join(', ') : (STATE_NAMES[b.state] || b.state || ''));
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
@@ -836,6 +836,7 @@ ${INFO_PAGES.map((pg) => `          <li><a href="${pg.file}">${pg.name}</a></li>
     'f1b-mini-goldendoodle': { w: 1600, h: 1200, fx: 0.5, fy: 0.5 },
     'havanese': { w: 1600, h: 1067, fx: 0.53, fy: 0.55 },
     'basenji': { w: 768, h: 1024, fx: 0.44, fy: 0.4 },
+    'goldador': { w: 1152, h: 864, fx: 0.48, fy: 0.4 },
   };
   // A breed's tile photo, where Alex chose a different one for the tile from the one on its page (2026-12-15, the
   // Basenji). The tile is the breed's card on the breeds page, the home page and the Other breeds row, kept in

@@ -44,6 +44,7 @@ PHOTOS = {
     'labrador-retriever': ('Jo Jo 3.jpg', .50, .25, (.57, .50, .86)),
     'havanese': ('4.jpg', .53, .55, (.55, .50, .92)),
     'basenji': ('basenji-1.jpg', .44, .40),  # Alex's photo "Basenji 1.jpg", brindle and white, for the breed page (2026-12-15)
+    'goldador': ('goldador-1.jpg', .48, .40),  # Alex's photo, Sweet Puppy Paws' main Goldador photo (SPP uploads/breeds/goldador-2026-12-17.jpg), page and tile (2026-12-17)
 }
 
 # A breed can show a different photo on its tile (the breeds page, the home page and the Other breeds cards) from the one on

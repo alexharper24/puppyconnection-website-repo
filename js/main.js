@@ -26,6 +26,14 @@
   };
 
   var L = window.PC_LISTINGS || [];
+  /* A city page names its puppies on #results, closest first, and its filter bar works on those alone (Alex, 2026-12-18, Fort Wayne). */
+  var onlyEl = document.querySelector('#results[data-only]');
+  var ONLY = onlyEl ? onlyEl.getAttribute('data-only').split(' ') : null;
+  if (ONLY) {
+    var bySlug = {};
+    L.forEach(function (l) { bySlug[l.slug] = l; });
+    L = ONLY.map(function (x) { return bySlug[x]; }).filter(Boolean);
+  }
   /* Below 760px the card grids run two across with portrait 4:5 photos (see card()). */
   var PHONE = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false };
   var BREEDS = window.PC_BREEDS || [];
@@ -611,7 +619,7 @@
         return true;
       });
       // Newest listing first (Alex, 2026-10-31), then by price.
-      current.sort(function (a, b) { return String(b.listed || '').localeCompare(String(a.listed || '')) || (a.price || 0) - (b.price || 0); });
+      if (!ONLY) current.sort(function (a, b) { return String(b.listed || '').localeCompare(String(a.listed || '')) || (a.price || 0) - (b.price || 0); });
       shown = PAGE;
       paint();
       var label = current.length + (current.length === 1 ? ' puppy' : ' puppies');

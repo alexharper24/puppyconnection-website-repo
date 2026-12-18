@@ -1763,7 +1763,13 @@ ${others.length ? `<section class="band">
       return Math.round(miles(FW, t) * 1.25);
     };
     const near = (b) => { const m = roadMiles(b); return m !== null && m <= WITHIN; };
-    const open = D.puppies.filter((p) => !p.placed && near(p.br)).sort(byStanding);
+    const open = D.puppies.filter((p) => !p.placed && near(p.br)).sort(byStanding).sort((a, c) => roadMiles(a.br) - roadMiles(c.br));
+    // The puppies page's own filter bar and phone sheet, so families can narrow the list by breed, price or name. js/main.js
+    // limits it to the slugs on #results and keeps them closest first (Alex, 2026-12-18).
+    const pt = fs.readFileSync(path.join(T, 'puppies.html'), 'utf8').replace(/\r\n/g, '\n');
+    const fbar = pt.slice(pt.indexOf('    <div class="avail-head"'), pt.indexOf('    <div class="grid grid-4 cols-4" id="results">')).replace('Sorted by price', 'Closest first');
+    const fs0 = pt.indexOf('  <div class="f-scrim"'), fsheet = pt.slice(fs0, pt.indexOf('</section>', fs0));
+    if (!fbar.includes('id="availHead"') || !fsheet.includes('f-sheet-body')) throw new Error('Fort Wayne page: the filter bar was not found in puppies.html');
     const brs = breedersListing.filter(near).sort((a, c) => roadMiles(a) - roadMiles(c));
     const towns = [...new Map(brs.map((b) => [String(b.city).trim(), roadMiles(b)])).entries()].sort((a, c) => a[1] - c[1]);
     const breedsHere = [...new Map(open.map((p) => [p.b.slug, p.b])).values()].sort((a, c) => a.name.localeCompare(c.name));
@@ -1774,6 +1780,7 @@ ${others.length ? `<section class="band">
     const photo = `<figure class="breed-photo" style="margin:0"><img src="${v(1200)}" srcset="${v(800)} 800w, ${v(1200)} 1200w" sizes="(max-width:940px) 1px, 40vw" alt="Downtown Fort Wayne seen from above, with tree-lined streets in front of the skyline" width="1200" height="900" decoding="async" style="width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;display:block"></figure>`;
     const list = (xs) => xs.join(', ').replace(/, ([^,]*)$/, ' and $1');
     write(pageFor.nearFortWayne, {
+      scripts: 'data',
       noindex: !open.length,
       title: 'Puppies for Sale near Fort Wayne, Indiana | Puppy Connection',
       desc: withTail(`${open.length} puppies from small family breeders within about an hour and a half of Fort Wayne, Indiana.`, 'Meet the puppy and its parents, and connect with the breeder.', 155),
@@ -1800,9 +1807,10 @@ ${others.length ? `<section class="band">
 <section class="band band-warm" id="available">
   <div class="wrap">
     <div class="sec-head"><div><p class="eyebrow">${open.length ? 'Available now' : 'Recently listed'}</p><h2>Puppies near Fort Wayne</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
-    ${grid(open, 'No puppies are listed near Fort Wayne at the moment.')}
+    ${open.length ? `${fbar}${grid(open, '', `grid grid-4 cols-4" id="results" data-only="${open.map((p) => p.slug).join(' ')}`)}
+    <div class="more-row" id="moreRow"></div>` : grid(open, 'No puppies are listed near Fort Wayne at the moment.')}
   </div>
-</section>
+${open.length ? fsheet : ''}</section>
 ${brs.length ? `<section class="band">
   <div class="wrap">
     <div class="sec-head"><div><p class="eyebrow">Closest first</p><h2>Breeders near Fort Wayne</h2></div><a class="link-more" href="breeders.html">All breeders</a></div>

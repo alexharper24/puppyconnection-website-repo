@@ -20,8 +20,17 @@
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
-  function $(sel, root) { return (root || document).querySelector(sel); }
-  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  /* Alex, 2026-12-19. A field can sit outside its form's box and still belong to it, through the
+     form attribute, as the puppy editor's right-hand panels do. Asked of a form, these two also find
+     those fields, so every lookup, save and fill that starts from the form still sees them. */
+  function $(sel, root) { return root && root.tagName === 'FORM' && root.id ? $$(sel, root)[0] || null : (root || document).querySelector(sel); }
+  function $$(sel, root) {
+    var a = Array.prototype.slice.call((root || document).querySelectorAll(sel));
+    if (root && root.tagName === 'FORM' && root.id) {
+      Array.prototype.forEach.call(document.querySelectorAll('[form="' + root.id + '"]'), function (el) { if (a.indexOf(el) < 0 && el.matches(sel)) a.push(el); });
+    }
+    return a;
+  }
 
   // ------------------------------------------------------------ busy states
   /* Amber, 2026-10-26: a slight lag when adding puppies, with no sign the press was taken. The
@@ -1718,13 +1727,20 @@
         // Alex, 2026-11-27, from Hope. Its own heading on the puppy page.
         '<div class="field"><label for="p-social">Socialization</label><textarea id="p-social" name="socialization" rows="2" placeholder="Children, other dogs, car rides, grooming"' + dis + '>' + esc(x ? x.socialization : '') + '</textarea></div>') +
       pn('Comes with', includesField(x ? x.includes : [], dis), PN_SP + '<span class="hint" id="inc-n"></span>') +
-      linkFields(x, dis) + detailFields(x, dis) +
       '</form>' +
+      (canEdit && x ? moveBox(x) : '') +
+      /* Alex, 2026-12-19. Each panel keeps one column at every width, so nothing moves between them
+         as the window changes. The left holds what families read about the puppy, and the right the
+         prompts, the next step to list, photos, video, documents, guarantee, the link to the breeder's site and the folded
+         details, which keeps the two columns close in height. The fields on the right belong to the
+         form through the form attribute. Under 1,200px wide the right column follows the left. */
+      SPLIT +
       (canEdit ? '<div id="quality" aria-live="polite">' + gapsBox(x, lit, null) + '</div>' : '') +
-      (canEdit && x ? payNext(x) + moveBox(x) : '') +
-      (x ? SPLIT + photoSection(x, canEdit) + videoSection(x, canEdit) + docSection(x.documents || [], canEdit, 'puppy', true) + signingSection(x, canEdit)
+      (canEdit && x ? payNext(x) : '') +
+      (x ? photoSection(x, canEdit) + videoSection(x, canEdit) + docSection(x.documents || [], canEdit, 'puppy', true) + signingSection(x, canEdit)
         // Alex, 2026-11-27. A video can be chosen before the first save, which saves the puppy and then uploads it.
-        : canEdit ? SPLIT + NEW_UPLOAD_NOTE + photoSection({ photos: [], name: 'this puppy' }, true) + videoSection({ videos: [], name: 'this puppy' }, true) + docSection([], true, 'puppy') : ''),
+        : canEdit ? NEW_UPLOAD_NOTE + photoSection({ photos: [], name: 'this puppy' }, true) + videoSection({ videos: [], name: 'this puppy' }, true) + docSection([], true, 'puppy') : '') +
+      '<div class="pf-ext">' + linkFields(x, dis + ' form="puppy"') + detailFields(x, dis + ' form="puppy"') + '</div>',
       function (d) {
         var form = $('#puppy', d);
         $$('[data-av]', d).forEach(function (b) {
@@ -1795,6 +1811,10 @@
           if (qpill) qpill.hidden = !!qualityGaps(x, lit, form).length;
         }
         if (qbox) { form.addEventListener('input', requality); requality(); }
+        // The right-hand fields sit outside the form's box, so their typing is passed on to it.
+        $$('.pf-ext', d).forEach(function (p) {
+          ['input', 'change'].forEach(function (t) { p.addEventListener(t, function () { form.dispatchEvent(new Event(t)); }); });
+        });
       }, { head: head, foot: foot, cls: 'rec pe', from: from });
   }
   function gapsBox(x, litter, form) { return qualityGaps(x, litter, form).length ? qualityBox(x, litter, form) : ''; }

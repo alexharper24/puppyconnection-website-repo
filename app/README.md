@@ -162,9 +162,14 @@ The commit path (`PUBLISH_MODE` commit, `lib/github.js`) is kept for later, for 
 Workers Paid, and the build uses committed `data/*.json` instead of fetching when it finds them.
 
 The generation read when the hook is called counts as published once the hook accepts, so one
-period of changes starts one build. The cron also leaves a build alone for
-`PUBLISH_HOOK_GAP_SECONDS` (180) after the last one. Until `PUBLISH_HOOK_URL` is set, a publish
-does nothing and says so.
+period of changes starts one build. Since 2026-12-19 a save in the portal or the admin starts the
+build about 15 seconds later (`publishSoon` in `lib/publish.js`), and the every-minute cron is the
+backstop. A build is left alone for `PUBLISH_HOOK_GAP_SECONDS` (60) after the last one, the caller
+claims the build in `site_state` before calling the hook so two callers start one build, and the
+build itself stops before deploying when the portal's `/data/published.json` names a newer
+generation, so a slow build never puts older listings back. Before this change a save took 1 min
+45 s to 2 min 9 s to reach the site (measured 2026-12-19). Until `PUBLISH_HOOK_URL` is set, a
+publish does nothing and says so.
 
 | In the site repository | Comes from here |
 |---|---|

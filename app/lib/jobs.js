@@ -257,7 +257,7 @@ export async function scheduled(event, env) {
   // because only the portal holds the GitHub token.
   // The build check reads whether the last site build finished (lib/publish.js), and the held
   // alerts go out last, once their hour is up.
-  if (event.cron === '* * * * *') return [await record(env, 'publish', () => publishIfDue(env, { minAgeMs: 45000 }))];
+  if (event.cron === '* * * * *') return [await record(env, 'publish', () => publishIfDue(env))];
   if (event.cron === '*/15 * * * *') return [await runJob(env, 'reconcile'), await runJob(env, 'videos'), await runJob(env, 'photos'), await record(env, 'publish', () => publishIfDue(env)),
     await record(env, 'build', () => checkBuild(env)), await runJob(env, 'campaigns'), await record(env, 'alerts', () => flushHeldAlerts(env))];
   // Only the daily trigger runs the daily jobs, so a trigger added later can never run them by accident.

@@ -208,14 +208,14 @@ async function part1() {
   check('a change made during a publish keeps the site dirty for the next run',
     r4.ok && r4.generation === genBefore && st4.published_generation === genBefore && st4.generation === genBefore + 1 && st4.dirty === 1 && st4.dirty_since, JSON.stringify(st4));
 
-  // The cron's rule: wait a minute after the first change, then publish.
-  await env.DB.prepare('UPDATE site_state SET dirty_since = ? WHERE id = 1').bind(iso(Date.now() - 20000)).run();
+  // The cron's rule: wait 15 seconds after the first change, then publish (Alex, 2026-12-19).
+  await env.DB.prepare('UPDATE site_state SET dirty_since = ? WHERE id = 1').bind(iso(Date.now() - 5000)).run();
   const wait = await publishIfDue(env);
-  check('the cron waits while the first change is under a minute old', wait.wait && wait.waiting === 1 && wait.age_seconds >= 19, JSON.stringify(wait));
-  await env.DB.prepare('UPDATE site_state SET dirty_since = ? WHERE id = 1').bind(iso(Date.now() - 61000)).run();
+  check('the cron waits while the first change is under 15 seconds old', wait.wait && wait.waiting === 1 && wait.age_seconds >= 4, JSON.stringify(wait));
+  await env.DB.prepare('UPDATE site_state SET dirty_since = ? WHERE id = 1').bind(iso(Date.now() - 16000)).run();
   const due = await publishIfDue(env);
   const st5 = await state(env);
-  check('... and publishes once it is a minute old', due.sha && st5.published_generation === st5.generation && !st5.dirty, JSON.stringify(due));
+  check('... and publishes once it is 15 seconds old', due.sha && st5.published_generation === st5.generation && !st5.dirty, JSON.stringify(due));
   check('the cron leaves the site alone when nothing is waiting', (await publishIfDue(env)).waiting === 0);
 
   // Failure: recorded, alerted once per distinct error, the generation left alone.
@@ -715,7 +715,9 @@ async function part4node() {
   const busy = await publishIfDue(env);
   check('the cron waits while the last build may still be running', busy.wait && busy.build_running && hook.posts === 1, JSON.stringify(busy));
   await env.DB.prepare('UPDATE site_state SET last_publish_at = ? WHERE id = 1').bind(iso(Date.now() - 600000)).run();
-  const due = await publishIfDue(env);
+  // Two callers at once, the cron and a save's publishSoon, start one build between them.
+  const [due, raced] = await Promise.all([publishIfDue(env), publishIfDue(env)].map((p) => p));
+  check('two callers at once start one build, because the first claims it', hook.posts === 2 && (raced.build_running || raced.waiting === 0), JSON.stringify(raced));
   const due2 = await publishIfDue(env);
   check('... then starts one build for the waiting changes, and the next run starts none', due.sha === 'hook:build-2' && due.mode === 'hook' && due2.waiting === 0 && hook.posts === 2, JSON.stringify([due, due2]));
   const cronAudit = await one(env, "SELECT actor FROM audit_log WHERE action = 'site.publish' ORDER BY id DESC LIMIT 1");

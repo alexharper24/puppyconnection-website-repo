@@ -2094,7 +2094,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
   // breeders' dashes taken out and strictCopy set, and runs every check.
   if (!strictCopy) fs.writeFileSync(path.join(out, '.sitecheck.json'), `${JSON.stringify({ ignore_checks: ['dashes'] }, null, 2)}\n`);
 
-  return { pages: pages.length, puppies: D.allPuppies.length, finished: D.allPuppies.length - D.puppies.length, breeds: listedBreeds.length, breeders: breedersListing.length, breederPages: breedersShown.length, states: statesListed.length, guides: GUIDES.length, redirects: redirects.length };
+  return { pages: pages.length, puppies: D.allPuppies.length, finished: D.allPuppies.length - D.puppies.length, breeds: listedBreeds.length, breeders: breedersListing.length, breederPages: breedersShown.length, states: statesListed.length, guides: GUIDES.length, topics: TOPICS.length, cities: pages.filter((f) => f.startsWith('puppies-for-sale-near-')).length, unlisted: unlisted.size, redirects: redirects.length };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

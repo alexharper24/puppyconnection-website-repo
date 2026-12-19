@@ -2418,6 +2418,11 @@ export default {
         const m = url.pathname.match(rx);
         if (!m || request.method !== method) continue;
         const res = fn ? await fn(request, env, ctx, m[1], who, m[2]) : await decide(request, env, ctx, m[1], who, m[2]);
+        // A save that changed the site asks the portal, which holds the deploy hook, to publish about
+        // 15 seconds later (lib/publish.js, publishSoon). The portal does nothing when no change waits.
+        if (request.method !== 'GET' && request.method !== 'HEAD' && res.status < 400 && env.PORTAL && typeof env.PORTAL.fetch === 'function') {
+          ctx.waitUntil(env.PORTAL.fetch('https://portal.internal/internal/publish-soon', { method: 'POST' }).catch((e) => console.error('publish soon failed', e)));
+        }
         return withHeaders(res, SECURITY_HEADERS);
       }
       if (url.pathname.startsWith('/api/')) throw notFound();

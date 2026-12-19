@@ -21,7 +21,7 @@ import { sendMail, noticeTo, noticeOps, alertOps, alertOnce, failTest } from '..
 import { siteBreederSlug } from '../lib/export.js';
 import { breederStats } from '../lib/stats.js';
 import { scheduled as runScheduled } from '../lib/jobs.js';
-import { publishSite } from '../lib/publish.js';
+import { publishSite, publishSoon } from '../lib/publish.js';
 import { exportSite } from '../lib/shape.js';
 import {
   provider, sim, createCheckout, releaseCheckout, fulfillCheckout, handleEvent, verifyStripe, payability,
@@ -2754,6 +2754,13 @@ function overBinding(request) {
   return new URL(request.url).hostname === 'portal.internal' && !request.cf && !request.headers.get('cf-connecting-ip');
 }
 
+/** The admin's saves ask for the same publish a portal save gets (publishSoon), over the binding. */
+// The route answers 202 and the fetch handler's own publishSoon call does the rest.
+async function internalPublishSoon(request) {
+  if (!overBinding(request)) throw notFound();
+  return json({ ok: true }, 202);
+}
+
 async function internalPublish(request, env) {
   if (!overBinding(request)) throw notFound();
   const body = await request.json().catch(() => ({}));
@@ -2769,6 +2776,17 @@ async function internalPublish(request, env) {
  * as data/<name>.json and builds the pages from them. Never cached, so a build always gets the
  * database as it is.
  */
+/**
+ * The newest generation a build was started for. The site build reads it just before it deploys
+ * (build/ci-build.sh) and stops when a newer build has started since it fetched its data, so a
+ * slow build never puts older listings back over a newer one (Alex, 2026-12-19). One number,
+ * nothing private, never cached.
+ */
+async function dataPublished(request, env) {
+  const s = await env.DB.prepare('SELECT published_generation FROM site_state WHERE id = 1').first();
+  return json({ published_generation: s ? s.published_generation : null }, 200, { 'cache-control': 'no-store' });
+}
+
 async function dataExport(request, env) {
   const exp = await exportSite(env);
   return json({ generation: exp.generation, counts: exp.counts, files: exp.files }, 200, { 'cache-control': 'no-store' });
@@ -3342,7 +3360,9 @@ const ROUTES = [
   ['GET', /^\/dev\/mail$/, devMail],
   ['GET', /^\/dev\/mail\.json$/, devMailJson],
   ['POST', /^\/internal\/publish$/, internalPublish],
+  ['POST', /^\/internal\/publish-soon$/, internalPublishSoon],
   ['GET', /^\/data\/export\.json$/, dataExport],
+  ['GET', /^\/data\/published\.json$/, dataPublished],
 ];
 
 // Plan P2.2. A generated site (PUBLISH_MODE hook or commit) names pages puppy-<slug>.html and
@@ -3366,6 +3386,8 @@ export default {
         if (request.method !== method) continue;
         // Every handler takes (request, env, ctx, id), with id from the route when it has one.
         const res = withHeaders(await fn(request, env, ctx, m[1], m[2]), SECURITY_HEADERS);
+        // A save that changed the site publishes about 15 seconds later (lib/publish.js, publishSoon).
+        if (request.method !== 'GET' && request.method !== 'HEAD' && res.status < 400) publishSoon(env, ctx);
         // A renewed session refreshes its cookie (plan P6.3), unless the handler set or
         // cleared the session cookie itself, or the response may be cached publicly.
         const renewed = RENEWED.get(request);

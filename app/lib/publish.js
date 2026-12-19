@@ -222,13 +222,21 @@ export async function publishCommit(env, actor = { type: 'system', email: 'publi
   }
 }
 
+// How long the site waits after the first change before it builds, so a few quick edits become
+// one build, and how long it leaves a build alone before starting the next. Builds measured 35 to
+// 45 seconds from the hook to the new site on 2026-12-19, and the build itself refuses to deploy
+// over a newer one (build/ci-build.sh), so a 60 second gap is enough (Alex, 2026-12-19).
+export const PUBLISH_SETTLE_MS = 15000;
+const HOOK_GAP_SECONDS = 60;
+
 /**
- * The cron's half (spec 9). Nothing happens unless the site has changes waiting and the first
- * of them is at least 60 seconds old, so a burst of edits becomes one build. In hook mode it also
- * waits while the last build may still be running (PUBLISH_HOOK_GAP_SECONDS, default 180), so a
- * Publish now just before the cron does not start a second build on top of the first.
+ * The cron's half (spec 9), also run about 15 seconds after each save (publishSoon). Nothing
+ * happens unless the site has changes waiting and the first of them is at least PUBLISH_SETTLE_MS
+ * old, so a burst of edits becomes one build. In hook mode it also waits while the last build may
+ * still be running (PUBLISH_HOOK_GAP_SECONDS, default 60), and it claims the build in the database
+ * before calling the hook, so the cron and a save landing together start one build, not two.
  */
-export async function publishIfDue(env, { minAgeMs = 60000 } = {}) {
+export async function publishIfDue(env, { minAgeMs = PUBLISH_SETTLE_MS } = {}) {
   const s = await env.DB.prepare('SELECT generation, published_generation, dirty_since, last_publish_at FROM site_state WHERE id = 1').first();
   const waiting = s.generation - s.published_generation;
   if (failTest(env, 'publish_hook')) return { waiting, failed: (await publishSite(env, { type: 'system', email: 'publish-cron' })).error };
@@ -237,10 +245,18 @@ export async function publishIfDue(env, { minAgeMs = 60000 } = {}) {
   if (age < minAgeMs) return { waiting, wait: true, age_seconds: Math.floor(age / 1000) };
   const missing = publishMissing(env);
   if (missing) return { waiting, off: true, reason: missing };
-  if (portalMode(env) === 'hook' && s.last_publish_at) {
-    const gap = Number(env.PUBLISH_HOOK_GAP_SECONDS ?? 120) * 1000;
-    const since = Date.now() - Date.parse(s.last_publish_at);
-    if (since < gap) return { waiting, wait: true, build_running: true, since_seconds: Math.floor(since / 1000) };
+  if (portalMode(env) === 'hook') {
+    const gap = Number(env.PUBLISH_HOOK_GAP_SECONDS ?? HOOK_GAP_SECONDS) * 1000;
+    if (s.last_publish_at) {
+      const since = Date.now() - Date.parse(s.last_publish_at);
+      if (since < gap) return { waiting, wait: true, build_running: true, since_seconds: Math.floor(since / 1000) };
+    }
+    // Claim the build. Only one caller moves last_publish_at forward, so only one calls the hook.
+    const t = now();
+    const cutoff = now(new Date(Date.now() - gap));
+    const claim = await env.DB.prepare('UPDATE site_state SET last_publish_at = ? WHERE id = 1 AND (last_publish_at IS NULL OR last_publish_at <= ?) AND last_publish_at IS ?')
+      .bind(t, cutoff, s.last_publish_at).run();
+    if (!claim.meta.changes) return { waiting, wait: true, build_running: true, claimed_elsewhere: true };
   }
   const r = await publishSite(env, { type: 'system', email: 'publish-cron' });
   // A failure is already recorded and alerted once by publishSite, so the job does not alert again.
@@ -286,4 +302,20 @@ export async function checkBuild(env) {
     'The build or its deploy failed in Workers Builds. Open the site Worker in the Cloudflare dashboard, then Builds, to read the log. ' +
     'The site already deployed stays as it was, and the next publish tries again.');
   return { late: true, generation: built.generation, published: s.published_generation };
+}
+
+/**
+ * After a save, publish about PUBLISH_SETTLE_MS later instead of at the next minute's cron
+ * (Alex, 2026-12-19). It reads one row first and does nothing when no change is waiting, and the
+ * wait is wall-clock time in waitUntil, which uses no CPU. The cron still runs every minute as
+ * the backstop for anything this misses.
+ */
+export function publishSoon(env, ctx) {
+  if (!ctx || typeof ctx.waitUntil !== 'function' || !env.DB) return;
+  ctx.waitUntil((async () => {
+    const s = await env.DB.prepare('SELECT generation, published_generation FROM site_state WHERE id = 1').first();
+    if (!s || s.generation <= s.published_generation) return;
+    await new Promise((r) => setTimeout(r, PUBLISH_SETTLE_MS + 1000));
+    await publishIfDue(env, { minAgeMs: PUBLISH_SETTLE_MS });
+  })().catch((e) => console.error('publish soon failed', e)));
 }

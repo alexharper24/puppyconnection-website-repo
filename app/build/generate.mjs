@@ -1137,6 +1137,11 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   // The 2026-09-28 one-page guide drafts in breeds.guide (migration 0008) are off the breed pages
   // since the guide pages landed (D3, Alex 2026-10-17): the four highlights carry the folded
   // topics, and each topic with real search demand has its own guide page.
+  // The footer's Browse list names the city pages, starting with Fort Wayne, so it can grow into a "Puppies near" list
+  // (Alex, 2026-12-18, from the review of Luke's report).
+  const FOOTER_BREEDS = '<li><a href="breeds.html">Breeds</a></li>';
+  const FOOTER_CITIES = '<li><a href="puppies-for-sale-near-fort-wayne-indiana.html">Puppies near Fort Wayne</a></li>';
+  ftr = ftr.replace(FOOTER_BREEDS, FOOTER_BREEDS + FOOTER_CITIES);
   if (GUIDES.length) {
     const hubItem = '<li><a href="guides.html">Breed guides</a></li>';
     const breedsItem = '<li><a href="breeds.html">Breeds</a></li>';
@@ -1336,6 +1341,14 @@ ${shownMates.length ? `<section class="band band-warm">
     // 2026-10-18 pairing (SHOW_BREED_BREEDERS).
     // One sentence at the end of the intro paragraph, not a paragraph of its own under the
     // highlights, which read as clutter (Alex, 2026-10-19).
+    // Each breed page links its state page: the one state its title names, or else the state holding most of its
+    // puppies, or all puppies when none has a state (Alex, 2026-12-18, from the review of Luke's report).
+    const stateCount = {};
+    for (const p of shown) { const st = stateOf(p.br); if (st) stateCount[st] = (stateCount[st] || 0) + 1; }
+    const mainState = where || Object.keys(stateCount).sort((a, c) => stateCount[c] - stateCount[a] || a.localeCompare(c))[0] || null;
+    const stateSentence = mainState && D.allPuppies.some((p) => stateOf(p.br) === mainState)
+      ? ` See <a href="${pageFor.statePuppies(mainState)}">all puppies for sale in ${esc(mainState)}</a>.`
+      : ' See <a href="puppies.html">all puppies for sale</a>.';
     const bySentence = SHOW_BREED_BREEDERS && by.length
       ? ` ${open.length ? `The ${esc(b.name)} puppies listed now come` : `Recent ${esc(b.name)} listings came`} from ${linkList(by.map((x) => [pageFor.breeder(x.slug), x.name]))}.`
       : '';
@@ -1349,13 +1362,13 @@ ${shownMates.length ? `<section class="band band-warm">
 <section class="band" style="padding-bottom:1.4rem">
   <div class="wrap">
     <p class="eyebrow"><a href="breeds.html" style="color:inherit">Breeds</a></p>
-    <h1>${esc(b.name)} puppies for sale</h1>
+    <h1>${esc(b.name)} puppies for sale${where ? ` in ${esc(where)}` : ''}</h1>
   </div>
 </section>
 ${hl ? `<section class="band" style="padding-top:0">
   <div class="wrap breed-top${guidesFor(b.slug).length ? ' has-guides' : ''}">
     <div class="guide bt-text">
-      <p class="breed-intro">${esc(hl.intro)}${bySentence}</p>
+      <p class="breed-intro">${esc(hl.intro)}${bySentence}${stateSentence}</p>
       <ul class="highlights">${hl.points.map((x) => `<li><b>${esc(x.lead)}</b> ${esc(x.text)}</li>`).join('')}</ul>
       ${seeAlso}
     </div>
@@ -1372,7 +1385,7 @@ ${hl ? `<section class="band" style="padding-top:0">
   </div>
 </section>` : `<section class="band" style="padding-top:0">
   <div class="wrap split">
-    <div class="guide"><p>Every ${esc(b.name)} listed here is raised by the breeder named on the puppy's page, and each listing has that breeder's own description and contact details.${bySentence}</p>${guidesFor(b.slug).length
+    <div class="guide"><p>Every ${esc(b.name)} listed here is raised by the breeder named on the puppy's page, and each listing has that breeder's own description and contact details.${bySentence}${stateSentence}</p>${guidesFor(b.slug).length
       ? `<section class="guide-panel" aria-label="${esc(b.name)} guides"><p class="eyebrow">${esc(b.name)} guides</p>${guideList(b.slug)}<a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}${seeAlso}</div>
     <aside>
       ${BREED_PHOTO[b.slug] ? `<figure class="breed-photo">${photoImg(BREED_PHOTO[b.slug], '(max-width:940px) 92vw, 40vw', { wh: false })}</figure>`
@@ -1996,6 +2009,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
     }
     s = withLegal(s);
     s = withSignup(withInfo(s));
+    s = s.replace(FOOTER_BREEDS, FOOTER_BREEDS + FOOTER_CITIES);
     if (GUIDES.length) s = s.replace('<li><a href="breeds.html">Breeds</a></li>', '<li><a href="breeds.html">Breeds</a></li><li><a href="guides.html">Breed guides</a></li>');
     fs.writeFileSync(path.join(out, f), s);
     pages.push(f);

@@ -1718,7 +1718,7 @@
         // Alex, 2026-11-27, from Hope. Its own heading on the puppy page.
         '<div class="field"><label for="p-social">Socialization</label><textarea id="p-social" name="socialization" rows="2" placeholder="Children, other dogs, car rides, grooming"' + dis + '>' + esc(x ? x.socialization : '') + '</textarea></div>') +
       pn('Comes with', includesField(x ? x.includes : [], dis), PN_SP + '<span class="hint" id="inc-n"></span>') +
-      detailFields(x, dis) +
+      linkFields(x, dis) + detailFields(x, dis) +
       '</form>' +
       (canEdit ? '<div id="quality" aria-live="polite">' + gapsBox(x, lit, null) + '</div>' : '') +
       (canEdit && x ? payNext(x) + moveBox(x) : '') +
@@ -1811,16 +1811,25 @@
     // Alex, 2026-12-06, from the approved editor. One folded panel, closed until opened, with what
     // is inside named on its band. Filling from a document opens it when it fills a field in it.
     var name = x ? x.name : 'This puppy';
-    return '<details class="pn mr"><summary class="pn-hd"><h3>More details</h3><span class="hint mr-what">Registration, markings, health notes, links</span>' + PN_SP + '<span class="mr-tg" aria-hidden="true"></span></summary><div class="pn-bd">' +
+    return '<details class="pn mr"><summary class="pn-hd"><h3>More details</h3><span class="hint mr-what">Registration, markings, health notes</span>' + PN_SP + '<span class="mr-tg" aria-hidden="true"></span></summary><div class="pn-bd">' +
       '<div class="pe-row pe-r2"><div class="field"><label for="p-reg">Registration</label><select id="p-reg" name="registry"' + dis + '><option value="">Not registered or not set</option>' +
         regs.map(function (r) { return '<option' + (r === cur ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="p-mark">Markings</label><input id="p-mark" name="markings" type="text" placeholder="White blaze on chest" value="' + esc(x ? x.markings : '') + '"' + dis + '></div></div>' +
       area('p-health', 'health_notes', 'Health notes', '') +
       '<div class="pe-row pe-r2">' + area('p-vacc', 'vaccinations', 'Vaccinations', '') + area('p-worm', 'deworming', 'Deworming', '') + '</div>' +
       area('p-disc', 'disclosures', 'Disclosures', 'Anything a family should know before they decide.') +
-      '<div class="pe-row pe-r2"><div class="field"><label for="p-url">' + esc(name) + ' on your own site</label><input id="p-url" name="breeder_url" type="url" placeholder="https://" value="' + esc(x ? x.breeder_url : '') + '"' + dis + '></div>' +
-      '<div class="field"><label for="p-depurl">Your deposit page</label><input id="p-depurl" name="deposit_url" type="url" placeholder="Only if you don\'t take deposits here" value="' + esc(x ? x.deposit_url : '') + '"' + dis + '></div></div>' +
       '</div></details>';
+  }
+  /* Alex, 2026-12-19, from Mary. The link to the puppy's page on the breeder's own site was folded
+     away in More details, and breeders who take applications on their own site missed it. It has
+     its own panel under the puppy's details, and the listing prompts for it when the kennel has a
+     website. */
+  function linkFields(x, dis) {
+    var name = x ? x.name : 'this puppy';
+    return pn('On your website',
+      '<div class="field"><label for="p-url">Link to ' + esc(name) + '\'s page on your website</label><input id="p-url" name="breeder_url" type="url" placeholder="https://" value="' + esc(x ? x.breeder_url : '') + '"' + dis + '>' +
+      '<div class="hint">Families press See ' + esc(name) + ' on the breeder\'s website to go here, so add it if families apply for a puppy or ask about it on your own site.</div></div>' +
+      '<div class="field"><label for="p-depurl">Your deposit page</label><input id="p-depurl" name="deposit_url" type="url" placeholder="Only if you don\'t take deposits here" value="' + esc(x ? x.deposit_url : '') + '"' + dis + '></div>');
   }
 
   function videoSection(x, canEdit) {
@@ -2735,6 +2744,8 @@
     var desc = v('description');
     if (!desc) gaps.push(['desc', 'Add a description. A few sentences about the puppy\'s personality, size and what it is used to help families decide.']);
     else if (desc.length < SHORT_DESC || !/[.!?]\s+\S/.test(desc)) gaps.push(['desc', 'The description is one line. A few more sentences about the puppy\'s personality, size and what it is used to help families decide.']);
+    var site = state.me && state.me.profile && state.me.profile.website_url;
+    if (site && !v('breeder_url')) gaps.push(['link', 'No link to ' + (x && x.name ? x.name + '\'s' : 'the puppy\'s') + ' page on your website. Families who apply on your site get there from this link, so add it under On your website.']);
     var healthDoc = x && (x.documents || []).some(function (d) { return d.kind === 'health'; });
     if (!v('health_notes') && !v('vaccinations') && !v('deworming') && !healthDoc) gaps.push(['health', 'No health details yet. Add vaccinations, deworming or health notes, or upload a health record.']);
     if (!litter || (!litter.mom_id && !litter.dad_id)) gaps.push(['parents', 'No mom or dad is picked on the litter. Families like to see both parents, so pick them when you edit the litter.']);
@@ -2778,7 +2789,7 @@
             '<span><b>' + esc(r.x.name) + '</b> <span class="muted">' + esc(r.breed) + '</span><br><span class="why">' +
             (r.x.publication_state === 'published' ? 'Renew, listed until ' + esc(day(r.x.expires_at)) : r.x.publication_state === 'expired' ? 'Listing ended, renew it' : 'Draft') + '</span>' +
             // Workplan A21. What would make it stronger, before the breeder pays. It never blocks.
-            (function (g) { return g.length ? '<br><span class="why quality-note">Could be stronger: ' + esc(g.map(function (x) { return { desc: 'a fuller description', health: 'health details', parents: 'both parents', photos: 'more photos', born: 'a birth date' }[x[0]]; }).join(', ')) + '. <a href="#/litters?photos=' + esc(r.x.id) + '">Open it</a></span>' : ''; })(qualityGaps(r.x, r.l, null)) + '</span></label>';
+            (function (g) { return g.length ? '<br><span class="why quality-note">Could be stronger: ' + esc(g.map(function (x) { return { desc: 'a fuller description', health: 'health details', parents: 'both parents', photos: 'more photos', born: 'a birth date', link: 'the link to its page on your website' }[x[0]]; }).join(', ')) + '. <a href="#/litters?photos=' + esc(r.x.id) + '">Open it</a></span>' : ''; })(qualityGaps(r.x, r.l, null)) + '</span></label>';
         }).join('') : '<p class="muted">Nothing is ready to pay for right now. A puppy shows here once it has a price and enough photos, which you add in <a href="#/litters">Litters and puppies</a>.</p>') +
         '<div class="total" style="margin-top:1rem"><span>Total</span><b id="total">$0</b></div>' +
         '<div class="btn-row"><button class="btn btn-gold" type="submit" id="paybtn" disabled>Continue to payment</button>' +

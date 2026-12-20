@@ -1,5 +1,5 @@
 ---
-breed: f1b-mini-goldendoodle
+breed: mini-goldendoodle
 topic: size
 question: How big does a Mini Goldendoodle get full grown?
 h1: How big does a Mini Goldendoodle get full grown?
@@ -38,6 +38,6 @@ VCA Animal Hospitals says small-breed dogs usually reach adult size between 6 an
 
 Each parent breed's national club recommends exams for breeding dogs. For the Golden Retriever that is hip and elbow evaluations, a cardiac exam, an eye exam by a veterinary ophthalmologist and a DNA test for the Golden form of neuronal ceroid lipofuscinosis. For the Miniature Poodle it is a patella evaluation, a hip evaluation, an eye exam and the PRA-prcd DNA test. Ask which of these the parents have had.
 
-## See F1b Mini Goldendoodle puppies
+## See Mini Goldendoodle puppies
 
-F1b Mini Goldendoodle litters on Puppy Connection are each posted by the breeder, and the listing is where to start asking how tall the parents stand and which breed the backcross parent is.
+Mini Goldendoodle and F1b Mini Goldendoodle litters on Puppy Connection are each posted by the breeder, and the listing is where to start asking how tall the parents stand and, for an F1b, which breed the backcross parent is.

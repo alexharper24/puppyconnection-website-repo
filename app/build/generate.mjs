@@ -662,6 +662,11 @@ function parentCard(role, par, weight, puppyName) {
       </article>`;
 }
 
+// Two breeds a breeder can still choose that share one page (Alex, 2026-12-20, page-map item 8). The F1b
+// Mini Goldendoodle page had the description and no puppies and the Mini Goldendoodle page the puppies and no
+// description, so both now build one Mini Goldendoodle page, and the F1b page and its guides redirect there.
+export const MERGED_BREEDS = { 'f1b-mini-goldendoodle': 'mini-goldendoodle' };
+
 /** Read the data files and join them into what the pages need. */
 export function loadData(dataDir) {
   const read = (f) => {
@@ -677,7 +682,9 @@ export function loadData(dataDir) {
   for (const p of puppies) perLitter[p.litter] = (perLitter[p.litter] || 0) + 1;
   for (const p of puppies) {
     p.l = litterBy[p.litter] || {};
-    p.b = breedBy[p.l.breed] || { slug: p.l.breed, name: p.l.breed };
+    const own = breedBy[p.l.breed] || { slug: p.l.breed, name: p.l.breed };
+    // A merged breed's puppies sit on the page they were merged into and keep their own breed name.
+    p.b = MERGED_BREEDS[own.slug] && breedBy[MERGED_BREEDS[own.slug]] ? { ...breedBy[MERGED_BREEDS[own.slug]], name: own.name } : own;
     p.br = breederBy[p.breeder] || null;
     p.placed = p.availability === 'placed';
     p.mates = perLitter[p.litter] || 1;
@@ -709,7 +716,7 @@ const BREED_NICKNAMES = {
   'miniature-schnauzer': 'schnauzer mini schnauzer', 'saint-bernard': 'st bernard st. bernard', 'labrador-retriever': 'lab labrador',
   'golden-retriever': 'golden', 'shih-tzu': 'shihtzu', 'doberman-pinscher': 'doberman dobie', 'great-dane': 'dane',
   'miniature-poodle': 'mini poodle poodle', 'toy-poodle': 'poodle', 'boston-terrier': 'boston', 'cocker-spaniel': 'cocker',
-  'pomeranian': 'pom', 'basset-hound': 'basset', 'f1b-mini-goldendoodle': 'goldendoodle doodle f1b', 'mini-aussiedoodle': 'aussiedoodle doodle',
+  'pomeranian': 'pom', 'basset-hound': 'basset', 'f1b-mini-goldendoodle': 'goldendoodle doodle f1b', 'mini-goldendoodle': 'goldendoodle doodle f1b mini doodle', 'mini-aussiedoodle': 'aussiedoodle doodle',
   'mini-bernedoodle': 'bernedoodle doodle', 'munchkin-bernedoodle': 'bernedoodle doodle', 'shih-poo': 'shihpoo shipoo', 'teddy-bear-shihchon': 'shichon zuchon teddy bear',
   'cavapoo': 'cavoodle cavapoo', 'basenji': 'barkless', 'goldador': 'golden lab goldador golden retriever labrador mix',
 };
@@ -912,8 +919,8 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   // A breed with no photo of its own stays off the site until one of its puppies is listed (Alex, 2026-10-31).
   const HOLD_BREEDS = new Set(['mini-aussiedoodle']);
   const forSale = (slug) => D.allPuppies.some((p) => p.b.slug === slug && !p.placed);
-  const listedBreeds = D.breeds.filter((b) => (breedCounts[b.slug] || b.guide.length) && !(HOLD_BREEDS.has(b.slug) && !forSale(b.slug)));
-  const breedName = (b) => listedBreeds.includes(b) ? `<a href="${pageFor.breed(b.slug)}" style="color:inherit">${esc(b.name)}</a>` : esc(b.name);
+  const listedBreeds = D.breeds.filter((b) => !MERGED_BREEDS[b.slug] && (breedCounts[b.slug] || b.guide.length) && !(HOLD_BREEDS.has(b.slug) && !forSale(b.slug)));
+  const breedName = (b) => listedBreeds.some((x) => x.slug === b.slug) ? `<a href="${pageFor.breed(b.slug)}" style="color:inherit">${esc(b.name)}</a>` : esc(b.name);
   const pcListings = D.puppies.map((p) => ({
     slug: p.slug, name: `${p.name} - ${p.b.name}`, price: p.price, in_stock: !p.placed, listed: p.published_at || null,
     birthdate: longDate(p.l.born_on), ready_date: longDate(p.l.ready_on), deposit: p.deposit,
@@ -1063,6 +1070,12 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     if (some.length) parts.push(`${parts.length ? '' : `Of the ${n} listings here, `}${andList(some.map(([w, c]) => `${c} ${c === 1 ? 'comes' : 'come'} with ${w}`))}`);
     return `${parts.join(', and ')}. Each listing says what that puppy goes home with.`;
   };
+  // A highlight can carry the listing figures a guide does, such as {{parent_weights}}, so a cross with no
+  // standard gives a grown size from its own listed parents (Alex, 2026-12-20, page-map item 10). An empty
+  // figure drops out and the rest of the sentence stands.
+  const fillHighlight = (text, b) => (/\{\{\w+\}\}/.test(text)
+    ? (() => { const tk = guideTokens(b, D.puppies.filter((p) => p.b.slug === b.slug)); return String(text).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in tk ? tk[k] : m)).replace(/\s+/g, ' ').trim(); })()
+    : text);
   // A guide paragraph that starts with "## " is a section heading. Everything else is a paragraph.
   const guideHtml = (paragraphs, tokens) => paragraphs.map((t) => {
     const filled = String(t).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in tokens ? tokens[k] : m)).replace(/\s+/g, ' ').trim();
@@ -1195,12 +1208,14 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
         link: S ? pageFor.statePuppies(S) : 'puppies.html', linkText: S ? `All puppies in ${S}` : 'All puppies' };
     }
     const name = b ? b.name : 'this breeder';
+    // The page's own breed, so a merged breed's puppy points at the page it now sits on by that page's name.
+    const pb = D.breedBy[p.b.slug] || p.b;
     const title = !others.length ? `More puppies from ${name}`
-      : !own.length ? `Available ${p.b.name} puppies`
-      : `More from ${name} and other ${p.b.name} breeders`;
-    const toBreed = listedBreeds.includes(p.b) || !b;
+      : !own.length ? `Available ${pb.name} puppies`
+      : `More from ${name} and other ${pb.name} breeders`;
+    const toBreed = listedBreeds.some((x) => x.slug === p.b.slug) || !b;
     return { list: [...own, ...others], eyebrow: `${p.name} has gone home`, title,
-      link: toBreed ? pageFor.breed(p.b.slug) : pageFor.breeder(b.slug), linkText: toBreed ? `All ${p.b.name} puppies` : `All puppies from ${b.name}` };
+      link: toBreed ? pageFor.breed(p.b.slug) : pageFor.breeder(b.slug), linkText: toBreed ? `All ${pb.name} puppies` : `All puppies from ${b.name}` };
   };
   for (const p of D.allPuppies) {
     const b = realBreeder(p.br) ? p.br : null;
@@ -1369,7 +1384,7 @@ ${hl ? `<section class="band" style="padding-top:0">
   <div class="wrap breed-top${guidesFor(b.slug).length ? ' has-guides' : ''}">
     <div class="guide bt-text">
       <p class="breed-intro">${esc(hl.intro)}${bySentence}${stateSentence}</p>
-      <ul class="highlights">${hl.points.map((x) => `<li><b>${esc(x.lead)}</b> ${esc(x.text)}</li>`).join('')}</ul>
+      <ul class="highlights">${hl.points.map((x) => `<li><b>${esc(x.lead)}</b> ${esc(fillHighlight(x.text, b))}</li>`).join('')}</ul>
       ${seeAlso}
     </div>
     ${BREED_PHOTO[b.slug] ? `<figure class="breed-photo bt-photo">${photoImg(BREED_PHOTO[b.slug], '(max-width:940px) 1px, 40vw', { wh: false })}</figure>`
@@ -1584,7 +1599,7 @@ ${withGuides.map((b) => {
   }
   for (const b of breedersShown) {
     const theirs = D.puppies.filter((p) => p.br === b).sort(byStanding);
-    const raised = b.breeds.map((s) => D.breedBy[s]).filter(Boolean);
+    const raised = [...new Set(b.breeds.map((s) => MERGED_BREEDS[s] || s))].map((s) => D.breedBy[s]).filter(Boolean);
     const contact = [
       b.website ? `<li><a data-k="website" href="${esc(b.website)}" target="_blank" rel="noopener"><b>Website</b> ${esc(host(b.website))}</a></li>` : '',
       b.phone ? `<li><a data-k="phone" href="tel:${esc(tel(b.phone))}"><b>Call</b> ${esc(b.phone)}</a></li>` : '',
@@ -2055,7 +2070,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
   });
   // Workplan A2. A puppy the inactivity schedule took off the site forwards to its breed page, or to
   // the breeds index while that breed has no page, and so does its old Wix address.
-  const gone = D.breeds.flatMap((b) => (b.gone || []).map((g) => ({ ...g, to: fs.existsSync(path.join(out, pageFor.breed(b.slug))) ? `/${pageFor.breed(b.slug)}` : '/breeds.html' })))
+  const gone = D.breeds.flatMap((b) => (b.gone || []).map((g) => ({ ...g, to: fs.existsSync(path.join(out, pageFor.breed(MERGED_BREEDS[b.slug] || b.slug))) ? `/${pageFor.breed(MERGED_BREEDS[b.slug] || b.slug)}` : '/breeds.html' })))
     .flatMap((g) => [`/${pageFor.puppy(g.slug)} ${g.to} 301`, ...(g.old_slugs || []).filter((o) => !current.has(o)).map((o) => `/${pageFor.puppy(o)} ${g.to} 301`), ...(g.legacy_slug ? [`/product-page/${g.legacy_slug} ${g.to} 301`] : [])]).sort();
   // Old Wix puppy addresses Google still holds for puppies Wix took down before the import
   // (build/legacy-products.txt, from Search Console 2026-11-14). Each goes to the breed named at the
@@ -2079,7 +2094,12 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
     const from = l.split(' ')[0];
     return /\*|:|\/$|\.html$/.test(from) ? [l] : [l, `${from}/${l.slice(from.length)}`];
   });
-  const allRedirects = [...withSlash([...redirects, ...renamed.sort(), ...gone, ...retired]), ...withSlash(legacy)];
+  // A merged breed's page and guides forward to the page and guides it was merged into (MERGED_BREEDS).
+  const merged = Object.entries(MERGED_BREEDS).flatMap(([from, to]) => [
+    `/${pageFor.breed(from)} /${pageFor.breed(to)} 301`,
+    ...['price', 'size'].filter((t) => fs.existsSync(path.join(out, pageFor.guide(`${to}-${t}`)))).map((t) => `/${pageFor.guide(`${from}-${t}`)} /${pageFor.guide(`${to}-${t}`)} 301`),
+  ]);
+  const allRedirects = [...withSlash([...merged, ...redirects, ...renamed.sort(), ...gone, ...retired]), ...withSlash(legacy)];
   if (allRedirects.filter((l) => !/[*:]/.test(l.split(' ')[0])).length > 2000) console.warn('WARNING: _redirects holds more than the 2,000 static rules Cloudflare allows, so the rules past it are ignored.');
   fs.writeFileSync(path.join(out, '_redirects'), `# Written by build/generate.mjs. Old Wix product pages and a renamed puppy's old addresses go to the puppy's page, puppies taken off the site go to their breed page, old Wix puppies never imported go to their breed (build/legacy-products.txt), then the old Wix pages (build/legacy-pages.tsv). Each old address also answers with a trailing slash.\n${allRedirects.join('\n')}\n`);
   // Stylesheets, scripts and the listing data are linked with ?v= and the number changes with the

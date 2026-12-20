@@ -35,7 +35,7 @@ These small breeds grow long or wiry coats that hold on to their hair, so expect
 @havanese: AKC scores it 2 of 5 for shedding and 3 of 5 for grooming.
 @miniature-schnauzer: AKC scores it 3 of 5 for shedding, and lists it among its breeds for people with allergies.
 
-{{group: Doodles and other crosses | shih-poo, teddy-bear-shihchon, cavapoo, mini-bernedoodle, munchkin-bernedoodle, f1b-mini-goldendoodle}}
+{{group: Doodles and other crosses | shih-poo, teddy-bear-shihchon, cavapoo, mini-bernedoodle, munchkin-bernedoodle, mini-goldendoodle}}
 
 A cross has no breed standard of its own, so its coat depends on what each puppy inherits from its parents. In a genetic study of about 1,500 dogs from 124 breeds, the low-shedding breeds carried the furnishings gene, which gives the beard and eyebrows, and a doodle that misses it grows what breeders call an improper coat. Ask a doodle breeder whether the parents have been tested for furnishings.
 
@@ -44,7 +44,7 @@ A cross has no breed standard of its own, so its coat depends on what each puppy
 @cavapoo: A Cavalier and Poodle cross, so a puppy can take after the low-shedding Poodle or the Cavalier.
 @mini-bernedoodle: A Bernese Mountain Dog and Miniature Poodle cross, and the Bernese scores 5 of 5 for shedding, so coats in a litter can range widely.
 @munchkin-bernedoodle: A Bernese and Poodle line bred small, so each puppy's coat follows its own parents.
-@f1b-mini-goldendoodle: A Goldendoodle bred back to a Poodle or Golden, and the Golden scores 4 of 5 for shedding, so ask about the parents' coats.
+@mini-goldendoodle: A Golden Retriever and Poodle cross, and an F1b is bred back to a Poodle or Golden. The Golden scores 4 of 5 for shedding, so ask about the parents' coats.
 
 {{close}}
 

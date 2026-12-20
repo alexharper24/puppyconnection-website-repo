@@ -1,6 +1,6 @@
 ---
 breed: miniature-dachshund
-intro: The Miniature Dachshund is the smaller of the two Dachshund sizes, a long-backed hound with a big voice.
+intro: The Miniature Dachshund, or Mini Dachshund, is the smaller of the two Dachshund sizes, a long-backed hound with a big voice.
 ---
 Tiny. | A Miniature weighs 11 pounds or under and stands 5 to 6 inches at the shoulder.
 Three coats. | It comes smooth, wirehaired or longhaired, and longhaired coats may need more brushing.

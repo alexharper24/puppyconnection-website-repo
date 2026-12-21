@@ -404,8 +404,7 @@
           '<li><span><b>' + plural(s.open_checkouts, 'checkout') + '</b> started and not finished</span><a class="btn btn-sm" href="#/payments">Open</a></li>' +
           '<li><span><b>' + plural(s.suspended, 'breeder') + '</b> suspended</span><a class="btn btn-sm" href="#/breeders?status=suspended">Open</a></li>' +
         '</ul></section></div>');
-      // Workplan A17. The launch checklist counts, drawn by checklist.js.
-      if (window.pcChecklist && state.who.role === 'owner') window.pcChecklist.overview($('.view'));
+      // The launch checklist card came off the overview after go-live (Alex, 2026-12-21). Its page stays in the menu.
     });
   }
 

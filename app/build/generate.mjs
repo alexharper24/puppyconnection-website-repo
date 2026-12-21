@@ -79,7 +79,15 @@ const SHORT_TAILS = ['Connect with the breeder or their designated representativ
 // (site audit 2026-12-16: 63 titles over 60). A puppy whose name and breed alone pass 60 drops "for Sale" too.
 const SUFFIX = ' | Puppy Connection';
 const fitTitle = (t) => (t.length > 60 && t.endsWith(SUFFIX) ? t.slice(0, -SUFFIX.length) : t);
-const puppyTitle = (p) => { const t = fitTitle(`${p.name}, ${p.b.name} Puppy${p.placed ? '' : ' for Sale'}${SUFFIX}`); return t.length <= 60 ? t : `${p.name}, ${p.b.name} Puppy`; };
+// Two puppies with the same name and breed from different breeders shared one title ("Denver, Miniature
+// Schnauzer Puppy for Sale", 2026-12-20 review). clashTag() in the puppy loop gives each such puppy its
+// color, or its breeder's name when the colors do not tell them apart, and the title keeps it.
+const puppyTitle = (p) => {
+  const head = `${p.name}, ${p.clashColor ? `${p.clashColor} ` : ''}${p.b.name} Puppy`;
+  const from = p.clashFrom ? ` from ${p.clashFrom}` : '';
+  const t = fitTitle(`${head}${p.placed ? '' : ' for Sale'}${from}${SUFFIX}`);
+  return t.length <= 60 ? t : `${head}${from}`;
+};
 const withTail = (s, tail, n) => {
   for (const t of [].concat(tail, SHORT_TAILS)) { const out = `${String(s || '').trim()} ${t}`; if (out.length <= n) return out; }
   return clip(s, n);
@@ -688,6 +696,19 @@ export function loadData(dataDir) {
     p.br = breederBy[p.breeder] || null;
     p.placed = p.availability === 'placed';
     p.mates = perLitter[p.litter] || 1;
+  }
+  {
+    const groups = {};
+    for (const p of puppies) (groups[`${p.name}|${p.b.name}`.toLowerCase()] ||= []).push(p);
+    for (const g of Object.values(groups)) {
+      if (g.length < 2) continue;
+      const colors = g.map((p) => String(p.color || '').trim());
+      const byColor = colors.every(Boolean) && new Set(colors.map((c) => c.toLowerCase())).size === g.length;
+      for (const [i, p] of g.entries()) {
+        if (byColor) p.clashColor = colors[i];
+        else if (realBreeder(p.br)) p.clashFrom = p.br.name;
+      }
+    }
   }
   // Alex, 2026-10-31. An adopted puppy shows as Adopted while its litter still has a puppy to offer.
   // Once every puppy of a litter is adopted the litter has nothing left, so its puppies leave every
@@ -2106,7 +2127,11 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
   // file, so they keep for a year. The concept's images keep their names when replaced, so a week.
   // Photos from R2 get their headers from the site Worker.
   const forever = '  Cache-Control: public, max-age=31536000, immutable';
-  fs.writeFileSync(path.join(out, '_headers'), `# Written by build/generate.mjs.\n/css/*\n${forever}\n/js/*\n${forever}\n/data/*\n${forever}\n/img/*\n  Cache-Control: public, max-age=604800\n/fonts/*\n${forever}\n`);
+  // Security headers (2026-12-20) for every file the asset layer serves. The site Worker sets the
+  // same ones on what it answers itself (the home page, /media, /brand, /api), from SECURITY_HEADERS
+  // in app/site/static-worker.js, so change both together.
+  const security = "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Frame-Options: SAMEORIGIN\n  Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), interest-cohort=()\n";
+  fs.writeFileSync(path.join(out, '_headers'), `# Written by build/generate.mjs.\n${security}/css/*\n${forever}\n/js/*\n${forever}\n/data/*\n${forever}\n/img/*\n  Cache-Control: public, max-age=604800\n/fonts/*\n${forever}\n`);
 
   // Breeders write their own descriptions, and many use em dashes. Those are their words and are
   // published as written, so check_site.py's dash check is off for the generated site. The site's

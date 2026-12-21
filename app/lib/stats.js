@@ -14,6 +14,14 @@ import { now } from './util.js';
 // Automated visitors that announce themselves. A beacon from one of these is dropped.
 const BOT_RX = /bot\b|bot\/|crawl|spider|slurp|bingpreview|facebookexternalhit|embedly|preview|headless|phantom|lighthouse|pagespeed|python|curl|wget|httpclient|okhttp|go-http|java\/|node-fetch|axios|monitor|uptime/i;
 
+export function isStaff(request, env) {
+  if (/(?:^|;\s*)pc_staff=1(?:;|$)/.test(request.headers.get('cookie') || '')) return true;
+  const ip = request.headers.get('cf-connecting-ip') || '';
+  if (!ip || !env || !env.STAFF_IPS) return false;
+  return String(env.STAFF_IPS).split(',').map((x) => x.trim()).filter(Boolean)
+    .some((x) => (x.endsWith(':') ? ip.toLowerCase().startsWith(x.toLowerCase()) : ip === x));
+}
+
 export function isBot(request) {
   const ua = request.headers.get('user-agent') || '';
   if (ua.length < 10 || BOT_RX.test(ua)) return true;
@@ -92,6 +100,11 @@ export async function recordBeacon(request, env) {
   const origin = request.headers.get('origin');
   if (!origin || origin !== new URL(request.url).origin) return done('origin');
   if (isBot(request)) return done('bot');
+  // Staff and breeders (Alex, 2026-12-21). The admin and the portal set pc_staff on the whole domain, and
+  // STAFF_IPS, a Worker secret listing staff addresses (comma separated, an entry ending in ':' is an IPv6
+  // prefix), covers a staff phone that never opens either. Both were meant to stop these counts since
+  // 2026-11-27 and only the Google Analytics side did.
+  if (isStaff(request, env)) return done('staff');
   let body;
   try {
     const text = await request.text();

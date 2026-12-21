@@ -162,9 +162,14 @@ The commit path (`PUBLISH_MODE` commit, `lib/github.js`) is kept for later, for 
 Workers Paid, and the build uses committed `data/*.json` instead of fetching when it finds them.
 
 The generation read when the hook is called counts as published once the hook accepts, so one
-period of changes starts one build. The cron also leaves a build alone for
-`PUBLISH_HOOK_GAP_SECONDS` (180) after the last one. Until `PUBLISH_HOOK_URL` is set, a publish
-does nothing and says so.
+period of changes starts one build. Since 2026-12-19 a save in the portal or the admin starts the
+build about 15 seconds later (`publishSoon` in `lib/publish.js`), and the every-minute cron is the
+backstop. A build is left alone for `PUBLISH_HOOK_GAP_SECONDS` (60) after the last one, the caller
+claims the build in `site_state` before calling the hook so two callers start one build, and the
+build itself stops before deploying when the portal's `/data/published.json` names a newer
+generation, so a slow build never puts older listings back. Before this change a save took 1 min
+45 s to 2 min 9 s to reach the site (measured 2026-12-19). Until `PUBLISH_HOOK_URL` is set, a
+publish does nothing and says so.
 
 | In the site repository | Comes from here |
 |---|---|
@@ -533,9 +538,17 @@ settings, terms and operators are not touched. The audit log and email log are k
 - **Wix form labels are split out of imported descriptions** by `lib/wixtext.js`, in the seed, in
   the Wix import and by migrations/0022 for staging. The breeder's prose is kept exactly as written,
   and the parents' colors, which have no field, become one line on the litter.
+- **The admin overview (Alex, 2026-12-21)** reads `/api/overview` (`overviewFigures` in
+  `admin/worker.js`) beside `/api/attention`. Waiting items are one line per kind. The figures cover
+  the last 7 whole UTC days against the 7 before, from `traffic_daily`, where a contact is a click.
+  The nudges count only puppies not yet placed, and leave out puppies published in the last 7 days
+  from the no-views list. Each nudge opens a filtered list (`status=no_live`, `status=new`,
+  `filter=no_views`). The Last 30 days block, with money and growth, is built only for owners, so
+  staff never receive it. The link split from `click_kinds` began on December 12, 2026, and says so
+  until it covers the whole 30 days.
 - **The launch checklist (workplan A17) is the source of truth for launch status.** It lives in
   `checklist_items`, `checklist_parts` and `checklist_comments` (migrations/0034), on the admin's
-  Launch checklist screen and as a card on the overview. Owners are Alex and Amber only (Alex,
+  Launch checklist screen (its overview card came off after go-live, PR 307). Owners are Alex and Amber only (Alex,
   2026-10-19, migrations/0035), and `checklist_signers` maps a sign-in address to the names it acts as, so the shared Amber and Luke
   address picks who is ticking. Nothing is deleted, only archived, and only Alex archives. Every write
   is in `audit_log` under entity `checklist_item`. `docs/launch-workplan.md` keeps the detail and

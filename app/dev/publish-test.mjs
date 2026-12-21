@@ -38,6 +38,7 @@ import { exportSite } from '../lib/shape.js';
 import { dirtyStmt } from '../lib/store.js';
 import { build } from '../build/generate.mjs';
 import { INFO_PAGES } from '../build/info-pages.mjs';
+import { loadTopics } from '../build/guides.mjs';
 import { exportData } from './export-data.mjs';
 import { fetchData } from '../build/fetch-data.mjs';
 
@@ -72,6 +73,17 @@ async function seededEnv() {
   await freshSchema(db);
   if (!fs.existsSync(path.join(APP, '.state/seed.sql'))) execFileSync(process.execPath, [path.join(APP, 'dev/seed.mjs')]);
   await db.exec(fs.readFileSync(path.join(APP, '.state/seed.sql'), 'utf8'));
+  // The seed's breeds come from the Wix concept data, while the cross-breed guides name breeds that
+  // production gained later through migrations (Standard Poodle, Maltese, Shih-poo). Add each one a
+  // published guide names from the migration that created it, so the generator's breed check passes.
+  const inserts = fs.readdirSync(path.join(APP, 'migrations')).filter((f) => f.endsWith('.sql'))
+    .flatMap((f) => fs.readFileSync(path.join(APP, 'migrations', f), 'utf8').match(/^INSERT OR IGNORE INTO breeds \(id, slug, name\) VALUES \('[^']+', '[^']+', '[^']*'\);$/gm) || []);
+  for (const slug of new Set(loadTopics(path.join(APP, 'content/topics')).filter((t) => t.published).flatMap((t) => t.groups.flatMap((g) => g.breeds)))) {
+    if (await db.prepare('SELECT 1 FROM breeds WHERE slug = ?').bind(slug).first()) continue;
+    const row = inserts.find((s) => s.includes(`, '${slug}', `));
+    if (!row) throw new Error(`publish-test: a guide names the breed "${slug}" and no migration creates it`);
+    await db.exec(row);
+  }
   const env = {
     DB: db, FILES: r2(), DEV_MODE: 'local', EMAIL_MODE: 'log',
     PUBLISH_MODE: 'commit', GITHUB_API: GH, GITHUB_REPO: REPO, GITHUB_TOKEN: TOKEN,
@@ -208,14 +220,14 @@ async function part1() {
   check('a change made during a publish keeps the site dirty for the next run',
     r4.ok && r4.generation === genBefore && st4.published_generation === genBefore && st4.generation === genBefore + 1 && st4.dirty === 1 && st4.dirty_since, JSON.stringify(st4));
 
-  // The cron's rule: wait a minute after the first change, then publish.
-  await env.DB.prepare('UPDATE site_state SET dirty_since = ? WHERE id = 1').bind(iso(Date.now() - 20000)).run();
+  // The cron's rule: wait 15 seconds after the first change, then publish (Alex, 2026-12-19).
+  await env.DB.prepare('UPDATE site_state SET dirty_since = ? WHERE id = 1').bind(iso(Date.now() - 5000)).run();
   const wait = await publishIfDue(env);
-  check('the cron waits while the first change is under a minute old', wait.wait && wait.waiting === 1 && wait.age_seconds >= 19, JSON.stringify(wait));
-  await env.DB.prepare('UPDATE site_state SET dirty_since = ? WHERE id = 1').bind(iso(Date.now() - 61000)).run();
+  check('the cron waits while the first change is under 15 seconds old', wait.wait && wait.waiting === 1 && wait.age_seconds >= 4, JSON.stringify(wait));
+  await env.DB.prepare('UPDATE site_state SET dirty_since = ? WHERE id = 1').bind(iso(Date.now() - 16000)).run();
   const due = await publishIfDue(env);
   const st5 = await state(env);
-  check('... and publishes once it is a minute old', due.sha && st5.published_generation === st5.generation && !st5.dirty, JSON.stringify(due));
+  check('... and publishes once it is 15 seconds old', due.sha && st5.published_generation === st5.generation && !st5.dirty, JSON.stringify(due));
   check('the cron leaves the site alone when nothing is waiting', (await publishIfDue(env)).waiting === 0);
 
   // Failure: recorded, alerted once per distinct error, the generation left alone.
@@ -266,7 +278,7 @@ async function part1() {
   }
   const g = build({ dataDir, out, guides: path.join(APP, 'dev/fixtures/guides') });
   const pupCount = JSON.parse(fs.readFileSync(path.join(dataDir, 'data/puppies.json'), 'utf8')).length;
-  check('the generator builds one page per puppy, breed and breeder, and two per state', g.puppies === pupCount && g.states >= 1 && g.pages === pupCount + g.breeds + g.breeders + 5 + INFO_PAGES.length + 2 * g.states + g.guides + (g.guides ? 1 : 0), JSON.stringify(g));
+  check('the generator builds one page per puppy, breed and breeder, and two per state', g.puppies === pupCount && g.states >= 1 && g.pages === pupCount + g.breeds + g.breederPages + 5 + INFO_PAGES.length + 2 * g.states + g.guides + g.topics + (g.guides + g.topics ? 1 : 0) + g.cities, JSON.stringify(g));
   const chk = siteChecks(out);
   check('the generated site passes check_site.py (breeder dash check off)', chk.ok, chk.out.split('\n').filter((l) => /ERROR|error\(s\)/.test(l)).slice(0, 6).join('\n'));
   const pup = fs.readFileSync(path.join(out, 'puppy-pepper-havanese-test.html'), 'utf8');
@@ -318,10 +330,10 @@ async function part1() {
   const info = Object.fromEntries(['about', 'how-it-works', 'tips-on-buying-a-puppy', 'reviews', 'contact'].map((f) => [f, fs.existsSync(path.join(out, `${f}.html`)) ? fs.readFileSync(path.join(out, `${f}.html`), 'utf8') : '']));
   check('the five site pages are built, each with one h1 and the footer linking all five', Object.values(info).every((s) => (s.match(/<h1>/g) || []).length === 1 && s.includes('href="tips-on-buying-a-puppy.html"') && s.includes('href="contact.html"')) && sm.includes('how-it-works.html'));
   check('How it works says the directory does not sell puppies, and no longer says it takes no deposits or payments', info['how-it-works'].includes('Puppy Connection does not sell puppies.') && !/take deposits|handle payment/.test(info['how-it-works']));
-  // Workplan D4 and A15 (Amber, 2026-10-25): About opens with her two paragraphs, the dash joining
-  // two clauses a full stop, and Contact carries her email, phone and social links.
+  // Workplan D4 and A15 (Amber, 2026-10-25): About opens with her own words, from her redesign text of
+  // 2026-10-30, and Contact carries her email, phone and social links.
   check("About opens with Amber's own words and Contact carries her details, with no REPLACE THIS left on either",
-    info.about.includes('<p>We started Puppy Connection in 2013 with a simple belief: finding a puppy should be about more than a transaction. It should be the beginning of a lifelong connection.')
+    info.about.includes('<p>Puppy Connection was built on the belief that dedicated breeders deserve more than a simple classified listing.')
       && info.about.includes('prioritize health and temperament, and take pride') && info.about.includes('who will love them for a lifetime.</p>') && !info.about.includes('transaction —')
       && info.contact.includes('href="mailto:info@puppy-connection.com"') && info.contact.includes('href="tel:+15742210326"') && info.contact.includes('(574) 221-0326')
       && info.contact.includes('href="https://www.facebook.com/puppyconnectionUSA"') && info.contact.includes('href="https://www.instagram.com/puppy_connection_in/"')
@@ -333,14 +345,14 @@ async function part1() {
   const menu = (s) => (s.match(/<nav class="nav">[\s\S]*?<\/nav>/) || [''])[0];
   const homeOut = fs.readFileSync(path.join(out, 'index.html'), 'utf8'), listOut = fs.readFileSync(path.join(out, 'list-with-us.html'), 'utf8');
   check('the main menu has About and Contact on generated and concept pages, marking the page it is on',
-    [hav, hub, homeOut, listOut].every((s) => /href="breeds\.html"[^>]*>Breeds<\/a>\n\s*<a href="about\.html">About<\/a>\n\s*<a href="contact\.html">Contact<\/a>/.test(menu(s)))
+    [hav, hub, homeOut, listOut].every((s) => /href="breeds\.html"[^>]*>Breeds<\/a>\n\s*(<details class="nav-drop">.*<\/details>\n\s*)?<a href="about\.html">About<\/a>\n\s*<a href="contact\.html">Contact<\/a>/.test(menu(s)))
       && menu(info.about).includes('<a href="about.html" aria-current="page">About</a>') && menu(info.contact).includes('<a href="contact.html" aria-current="page">Contact</a>')
       && !menu(hav).includes('aria-current="page">About'));
   const altOk = (s) => (s.match(/<img src="img\/amber\/[^>]*>/g) || []).every((t) => t.includes('alt="Puppy Connection breeders with their puppies"'));
   check('About, Contact and Tips carry their photo in its slot, and the home page its band of three, all with the same alt text',
-    info.about.includes('<aside class="aside-still"><figure class="photo-fig photo-side"><img src="img/amber/amber-08-1600.webp"')
-      && info.contact.includes('<aside><figure class="photo-fig photo-side"><img src="img/amber/amber-05-1600.webp"')
-      && /<p class="lede">[^<]*<\/p><figure class="photo-fig photo-narrow"><img src="img\/amber\/amber-04-1600\.webp"/.test(info['tips-on-buying-a-puppy'])
+    /<aside class="aside-still"><figure class="photo-fig photo-side[^"]*"><img src="img\/amber\/amber-08-1600\.webp"/.test(info.about)
+      && /<aside><figure class="photo-fig photo-side[^"]*"><img src="img\/amber\/amber-05-1600\.webp"/.test(info.contact)
+      && /<p class="lede">[^<]*<\/p><figure class="photo-fig photo-narrow[^"]*"><img src="img\/amber\/amber-04-1600\.webp"/.test(info['tips-on-buying-a-puppy'])
       && /Real families, real puppies[\s\S]*amber-03-1600[\s\S]*amber-06-1600[\s\S]*amber-02-1600/.test(homeOut)
       && [info.about, info.contact, info['tips-on-buying-a-puppy'], homeOut, listOut].every(altOk));
   check('Contact has the approved wording and keeps its title',
@@ -361,11 +373,13 @@ async function part1() {
     check('the Munchkin Bernedoodle page keeps its own name and links the Mini Bernedoodle page', mb.includes('<title>Munchkin Bernedoodle Puppies for Sale') && mb.includes('href="breed-mini-bernedoodle.html">Mini Bernedoodle puppies</a>'));
   }
   const sitemap = fs.readFileSync(path.join(out, 'sitemap.xml'), 'utf8');
-  check('sitemap.xml lists every generated page', (sitemap.match(/<loc>/g) || []).length === g.pages && sitemap.includes('/puppy-pepper-havanese-test.html') && sitemap.includes('/puppies-for-sale-in-indiana.html'));
+  check('sitemap.xml lists every generated page but the noindex ones', (sitemap.match(/<loc>/g) || []).length === g.pages - g.unlisted && sitemap.includes('/puppy-pepper-havanese-test.html') && sitemap.includes('/puppies-for-sale-in-indiana.html'));
   const dataJs = fs.readFileSync(path.join(out, 'data/data.js'), 'utf8');
   check('each listing carries a 4:5 phone photo cropped around its focus point, Cap\'n Crunch at its hand-set 0.6 (migration 0007)',
     /"lead_tall":"https:\/\/static\.wixstatic\.com\/media\/8d80ac_f00c67917ee9451d8a12729457e762ee~mv2\.jpg\/v1\/crop\/x_360,y_0,w_576,h_720\/fill\/w_480,h_600,/.test(dataJs)
-    && (dataJs.match(/"lead_tall":"[^"]*\/v1\/crop\//g) || []).length >= 270);
+    // Every listed puppy with a Wix photo; fully adopted litters are no longer in the listing data.
+    && (dataJs.match(/"lead_tall":"[^"]*\/v1\/crop\//g) || []).length === (dataJs.match(/"lead_tall":"/g) || []).length
+    && (dataJs.match(/"lead_tall":"/g) || []).length >= 230);
   const redirects = fs.readFileSync(path.join(out, '_redirects'), 'utf8');
   check('each imported Wix product page gets a 301 to its puppy', g.redirects === 273 && /^\/product-page\/alexa-cocker-spaniel \/puppy-alexa-cocker-spaniel\.html 301$/m.test(redirects));
   // The old Wix pages (build/legacy-pages.tsv), after the puppies, with the product-page fallback last.
@@ -715,7 +729,9 @@ async function part4node() {
   const busy = await publishIfDue(env);
   check('the cron waits while the last build may still be running', busy.wait && busy.build_running && hook.posts === 1, JSON.stringify(busy));
   await env.DB.prepare('UPDATE site_state SET last_publish_at = ? WHERE id = 1').bind(iso(Date.now() - 600000)).run();
-  const due = await publishIfDue(env);
+  // Two callers at once, the cron and a save's publishSoon, start one build between them.
+  const [due, raced] = await Promise.all([publishIfDue(env), publishIfDue(env)].map((p) => p));
+  check('two callers at once start one build, because the first claims it', hook.posts === 2 && (raced.build_running || raced.waiting === 0), JSON.stringify(raced));
   const due2 = await publishIfDue(env);
   check('... then starts one build for the waiting changes, and the next run starts none', due.sha === 'hook:build-2' && due.mode === 'hook' && due2.waiting === 0 && hook.posts === 2, JSON.stringify([due, due2]));
   const cronAudit = await one(env, "SELECT actor FROM audit_log WHERE action = 'site.publish' ORDER BY id DESC LIMIT 1");

@@ -20,8 +20,17 @@
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
-  function $(sel, root) { return (root || document).querySelector(sel); }
-  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  /* Alex, 2026-12-19. A field can sit outside its form's box and still belong to it, through the
+     form attribute, as the puppy editor's right-hand panels do. Asked of a form, these two also find
+     those fields, so every lookup, save and fill that starts from the form still sees them. */
+  function $(sel, root) { return root && root.tagName === 'FORM' && root.id ? $$(sel, root)[0] || null : (root || document).querySelector(sel); }
+  function $$(sel, root) {
+    var a = Array.prototype.slice.call((root || document).querySelectorAll(sel));
+    if (root && root.tagName === 'FORM' && root.id) {
+      Array.prototype.forEach.call(document.querySelectorAll('[form="' + root.id + '"]'), function (el) { if (a.indexOf(el) < 0 && el.matches(sel)) a.push(el); });
+    }
+    return a;
+  }
 
   // ------------------------------------------------------------ busy states
   /* Amber, 2026-10-26: a slight lag when adding puppies, with no sign the press was taken. The
@@ -102,11 +111,32 @@
     var label = input.id ? $('label[for="' + input.id + '"]') : null;
     input.disabled = true;
     if (label) { markBusy(label, text); label.setAttribute('role', 'status'); }
+    uploading++;
+    var over = false;
     return {
       set: function (t) { if (label) label.textContent = t; },
-      done: function () { input.disabled = false; if (label) { label.removeAttribute('role'); clearBusy(label); } },
+      done: function () { if (!over) { over = true; uploading--; } input.disabled = false; if (label) { label.removeAttribute('role'); clearBusy(label); } },
     };
   }
+  /* Alex, 2026-12-18, from Mary. Uploads carry on while the breeder moves to another record, but
+     closing or reloading the tab stops them, so the browser asks first while one is running. */
+  var uploading = 0;
+  window.addEventListener('beforeunload', function (e) { if (uploading > 0) { e.preventDefault(); e.returnValue = ''; } });
+  /* Run fn on each item, a few at a time, and resolve with the results in the items' order. */
+  function eachLimit(items, n, fn) {
+    var out = new Array(items.length), next = 0;
+    function worker() {
+      if (next >= items.length) return Promise.resolve();
+      var i = next++;
+      return Promise.resolve(fn(items[i], i)).then(function (v) { out[i] = v; return worker(); });
+    }
+    var runners = [];
+    for (var k = 0; k < Math.min(n, items.length); k++) runners.push(worker());
+    return Promise.all(runners).then(function () { return out; });
+  }
+  /* Whether the record with this form and id is the one open now. An upload that finishes after the
+     breeder has moved on refreshes the lists without opening its record over the one she is on. */
+  function isOpen(sel, id) { var f = $(sel); return !!f && f.dataset.rec === String(id); }
 
   function api(method, path, body, raw) {
     requestStarted(method);
@@ -1518,35 +1548,65 @@
      beside the fields from the start. Choosing a file on a record that is not saved yet saves it
      first, then the drawer reopens as the saved record and the same file goes up through the
      normal upload, so there is no second step to find. */
+  /* Alex, 2026-12-18, from Mary. Photos, a video or documents can be chosen on a new record in any
+     order. When the fields a save needs are filled, choosing one saves the record and uploads it.
+     Until then the files wait on the record, a note says so, and they upload with the first save,
+     whichever button makes it. A save that fails keeps them waiting. */
   var pendingUpload = null;
+  function missingFields(form) {
+    return $$('[required]', form).filter(function (el) { return !String(el.value || '').trim(); }).map(function (el) {
+      var l = el.id ? $('label[for="' + el.id + '"]', form) : null;
+      return l ? l.textContent.trim() : el.name;
+    });
+  }
   function saveFirstUploads(d, form) {
+    form.queued = [];
+    var note = $('.new-upload-held', d);
+    function show() {
+      if (!note) return;
+      var n = form.queued.reduce(function (a, q) { return a + q.files.length; }, 0);
+      var miss = missingFields(form);
+      note.hidden = !n;
+      note.textContent = n ? plural(n, 'file') + (n === 1 ? ' is' : ' are') + ' waiting and will upload when you save' +
+        (miss.length ? '. Still needed to save: ' + miss.join(', ') + '.' : '.') : '';
+    }
+    form.addEventListener('input', show);
+    // Runs after the record's own submit handler starts its save, so the waiting files go with it.
+    form.addEventListener('submit', function () { pendingUpload = form.queued.length ? form.queued.slice() : null; });
     $$('.d-side input[type=file], .new-uploads input[type=file]', d).forEach(function (input) {
       input.addEventListener('change', function () {
         var files = Array.prototype.slice.call(input.files || []);
         if (!files.length) return;
         var own = input.closest('form'), fields = {};
         if (own && own !== form) $$('select, input[type=text], input[type=radio]:checked', own).forEach(function (el) { if (el.name) fields[el.name] = el.value; });
-        pendingUpload = { sel: '#' + input.id, files: files, fields: fields };
-        if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true }));
+        var sel = '#' + input.id, q = form.queued.filter(function (e) { return e.sel === sel; })[0];
+        if (q) { q.files = q.files.concat(files); Object.keys(fields).forEach(function (k) { q.fields[k] = fields[k]; }); }
+        else form.queued.push({ sel: sel, files: files, fields: fields });
+        try { input.value = ''; } catch (e) { /* the same file can still be chosen again */ }
+        show();
+        if (!missingFields(form).length) { if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true })); }
       });
     });
   }
   function carryUpload(d) {
-    var p = pendingUpload; pendingUpload = null;
-    if (!p) return;
-    var input = $(p.sel, d);
-    if (!input) return;
-    var own = input.closest('form');
-    if (own) Object.keys(p.fields).forEach(function (k) {
-      $$('[name="' + k + '"]', own).forEach(function (el) { if (el.type === 'radio') el.checked = el.value === p.fields[k]; else el.value = p.fields[k]; });
+    var list = pendingUpload; pendingUpload = null;
+    if (!list) return;
+    (Array.isArray(list) ? list : [list]).forEach(function (p) {
+      var input = $(p.sel, d);
+      if (!input) return;
+      var own = input.closest('form');
+      if (own) Object.keys(p.fields).forEach(function (k) {
+        $$('[name="' + k + '"]', own).forEach(function (el) { if (el.type === 'radio') el.checked = el.value === p.fields[k]; else el.value = p.fields[k]; });
+      });
+      try {
+        var dt = new DataTransfer(); p.files.forEach(function (f) { dt.items.add(f); });
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change'));
+      } catch (e) { toast('Saved. Choose the file again to upload it.'); }
     });
-    try {
-      var dt = new DataTransfer(); p.files.forEach(function (f) { dt.items.add(f); });
-      input.files = dt.files;
-      input.dispatchEvent(new Event('change'));
-    } catch (e) { toast('Saved. Choose the file again to upload it.'); }
   }
-  var NEW_UPLOAD_NOTE = '<p class="hint new-upload-note">Choosing a photo, video or document saves what you have entered first.</p>';
+  var NEW_UPLOAD_NOTE = '<p class="hint new-upload-note">You can choose photos, a video or documents at any point. They upload as soon as the record is saved.</p>' +
+    '<p class="hint new-upload-held" role="status" hidden></p>';
 
   /* Alex, 2026-11-18, after Mary's first evening adding parents and puppies. A photo, Face or
      document change on a saved record redraws the drawer from the server, and that threw away
@@ -1667,13 +1727,20 @@
         // Alex, 2026-11-27, from Hope. Its own heading on the puppy page.
         '<div class="field"><label for="p-social">Socialization</label><textarea id="p-social" name="socialization" rows="2" placeholder="Children, other dogs, car rides, grooming"' + dis + '>' + esc(x ? x.socialization : '') + '</textarea></div>') +
       pn('Comes with', includesField(x ? x.includes : [], dis), PN_SP + '<span class="hint" id="inc-n"></span>') +
-      detailFields(x, dis) +
       '</form>' +
+      (canEdit && x ? moveBox(x) : '') +
+      /* Alex, 2026-12-19. Each panel keeps one column at every width, so nothing moves between them
+         as the window changes. The left holds what families read about the puppy, and the right the
+         prompts, the next step to list, photos, video, documents, guarantee, the link to the breeder's site and the folded
+         details, which keeps the two columns close in height. The fields on the right belong to the
+         form through the form attribute. Under 1,200px wide the right column follows the left. */
+      SPLIT +
       (canEdit ? '<div id="quality" aria-live="polite">' + gapsBox(x, lit, null) + '</div>' : '') +
-      (canEdit && x ? payNext(x) + moveBox(x) : '') +
-      (x ? SPLIT + photoSection(x, canEdit) + videoSection(x, canEdit) + docSection(x.documents || [], canEdit, 'puppy', true) + signingSection(x, canEdit)
+      (canEdit && x ? payNext(x) : '') +
+      (x ? photoSection(x, canEdit) + videoSection(x, canEdit) + docSection(x.documents || [], canEdit, 'puppy', true) + signingSection(x, canEdit)
         // Alex, 2026-11-27. A video can be chosen before the first save, which saves the puppy and then uploads it.
-        : canEdit ? SPLIT + NEW_UPLOAD_NOTE + photoSection({ photos: [], name: 'this puppy' }, true) + videoSection({ videos: [], name: 'this puppy' }, true) + docSection([], true, 'puppy') : ''),
+        : canEdit ? NEW_UPLOAD_NOTE + photoSection({ photos: [], name: 'this puppy' }, true) + videoSection({ videos: [], name: 'this puppy' }, true) + docSection([], true, 'puppy') : '') +
+      '<div class="pf-ext">' + linkFields(x, dis + ' form="puppy"') + detailFields(x, dis + ' form="puppy"') + '</div>',
       function (d) {
         var form = $('#puppy', d);
         $$('[data-av]', d).forEach(function (b) {
@@ -1717,7 +1784,7 @@
         });
         if (x) {
           wireSigning(d, x, canEdit); wirePhotos(d, x, canEdit); wireVideos(d, x, canEdit);
-          wireDocs(d, canEdit, '/api/puppies/' + x.id + '/documents', function () { return loadListings().then(function () { puppyDrawer(findPuppy(x.id)); litters(); }); },
+          wireDocs(d, canEdit, '/api/puppies/' + x.id + '/documents', function () { return loadListings().then(function () { if (isOpen('#puppy', x.id)) puppyDrawer(findPuppy(x.id)); litters(); }); },
             function (files) { return fillFrom(d, form, 'puppy', { litter: x.litter_id }, files, false); });
           carryUpload(d);
         }
@@ -1744,6 +1811,10 @@
           if (qpill) qpill.hidden = !!qualityGaps(x, lit, form).length;
         }
         if (qbox) { form.addEventListener('input', requality); requality(); }
+        // The right-hand fields sit outside the form's box, so their typing is passed on to it.
+        $$('.pf-ext', d).forEach(function (p) {
+          ['input', 'change'].forEach(function (t) { p.addEventListener(t, function () { form.dispatchEvent(new Event(t)); }); });
+        });
       }, { head: head, foot: foot, cls: 'rec pe', from: from });
   }
   function gapsBox(x, litter, form) { return qualityGaps(x, litter, form).length ? qualityBox(x, litter, form) : ''; }
@@ -1760,16 +1831,25 @@
     // Alex, 2026-12-06, from the approved editor. One folded panel, closed until opened, with what
     // is inside named on its band. Filling from a document opens it when it fills a field in it.
     var name = x ? x.name : 'This puppy';
-    return '<details class="pn mr"><summary class="pn-hd"><h3>More details</h3><span class="hint mr-what">Registration, markings, health notes, links</span>' + PN_SP + '<span class="mr-tg" aria-hidden="true"></span></summary><div class="pn-bd">' +
+    return '<details class="pn mr"><summary class="pn-hd"><h3>More details</h3><span class="hint mr-what">Registration, markings, health notes</span>' + PN_SP + '<span class="mr-tg" aria-hidden="true"></span></summary><div class="pn-bd">' +
       '<div class="pe-row pe-r2"><div class="field"><label for="p-reg">Registration</label><select id="p-reg" name="registry"' + dis + '><option value="">Not registered or not set</option>' +
         regs.map(function (r) { return '<option' + (r === cur ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="p-mark">Markings</label><input id="p-mark" name="markings" type="text" placeholder="White blaze on chest" value="' + esc(x ? x.markings : '') + '"' + dis + '></div></div>' +
       area('p-health', 'health_notes', 'Health notes', '') +
       '<div class="pe-row pe-r2">' + area('p-vacc', 'vaccinations', 'Vaccinations', '') + area('p-worm', 'deworming', 'Deworming', '') + '</div>' +
       area('p-disc', 'disclosures', 'Disclosures', 'Anything a family should know before they decide.') +
-      '<div class="pe-row pe-r2"><div class="field"><label for="p-url">' + esc(name) + ' on your own site</label><input id="p-url" name="breeder_url" type="url" placeholder="https://" value="' + esc(x ? x.breeder_url : '') + '"' + dis + '></div>' +
-      '<div class="field"><label for="p-depurl">Your deposit page</label><input id="p-depurl" name="deposit_url" type="url" placeholder="Only if you don\'t take deposits here" value="' + esc(x ? x.deposit_url : '') + '"' + dis + '></div></div>' +
       '</div></details>';
+  }
+  /* Alex, 2026-12-19, from Mary. The link to the puppy's page on the breeder's own site was folded
+     away in More details, and breeders who take applications on their own site missed it. It has
+     its own panel under the puppy's details, and the listing prompts for it when the kennel has a
+     website. */
+  function linkFields(x, dis) {
+    var name = x ? x.name : 'this puppy';
+    return pn('On your website',
+      '<div class="field"><label for="p-url">Link to ' + esc(name) + '\'s page on your website</label><input id="p-url" name="breeder_url" type="url" placeholder="https://" value="' + esc(x ? x.breeder_url : '') + '"' + dis + '>' +
+      '<div class="hint">Families press See ' + esc(name) + ' on the breeder\'s website to go here, so add it if families apply for a puppy or ask about it on your own site.</div></div>' +
+      '<div class="field"><label for="p-depurl">Your deposit page</label><input id="p-depurl" name="deposit_url" type="url" placeholder="Only if you don\'t take deposits here" value="' + esc(x ? x.deposit_url : '') + '"' + dis + '></div>');
   }
 
   function videoSection(x, canEdit) {
@@ -1797,7 +1877,7 @@
 
   function wireVideos(d, x, canEdit) {
     var V = (state.listings && state.listings.videos) || {};
-    function reopen() { return loadListings().then(function () { if ($('#puppy')) puppyDrawer(findPuppy(x.id)); }); }
+    function reopen() { return loadListings().then(function () { if (isOpen('#puppy', x.id)) puppyDrawer(findPuppy(x.id)); }); }
     // Stream takes a little while after the upload. Each video still processing is checked
     // every few seconds while the drawer is open, and the drawer redraws when one is ready.
     var waiting = $$('.video[data-status=processing], .video[data-status=uploading]', d).map(function (el) { return el.dataset.id; });
@@ -1974,7 +2054,7 @@
     if (!canEdit) return;
     var input = $('#ph-input', d);
     var errBox = $('#ph-error', d);
-    function reopen() { return loadListings().then(function () { puppyDrawer(findPuppy(x.id)); litters(); }); }
+    function reopen() { return loadListings().then(function () { if (isOpen('#puppy', x.id)) puppyDrawer(findPuppy(x.id)); litters(); }); }
     input.addEventListener('change', function () {
       var files = Array.prototype.slice.call(input.files || []);
       if (!files.length) return;
@@ -2242,7 +2322,7 @@
           api('POST', '/api/parents/' + p.id + '/archive', { archived: !p.archived_at }).then(function () { drawerBack(); toast(p.archived_at ? 'Back on the litter picker' : 'Removed from the litter picker'); parentsView(); })
             .catch(function (err) { showError(form, err); });
         });
-        if (p) { wireParentPhoto(d, p, canEdit); wireDocs(d, canEdit, '/api/parents/' + p.id + '/documents', function () { return loadParents().then(function () { parentsView(); parentDrawer(findParent(p.id)); }); }); carryUpload(d); }
+        if (p) { wireParentPhoto(d, p, canEdit); wireDocs(d, canEdit, '/api/parents/' + p.id + '/documents', function () { return loadParents().then(function () { parentsView(); if (isOpen('#parent', p.id)) parentDrawer(findParent(p.id)); }); }); carryUpload(d); }
         restoreEdits(d, form, kept);
         countTests();
         form.addEventListener('input', countTests);
@@ -2269,7 +2349,7 @@
   var PARENT_CARDS = [{ label: 'Card on the puppy page', ratio: 4 / 3 }];
   function wireParentPhoto(d, p, canEdit) {
     if (!canEdit) return;
-    function reopen() { return loadParents().then(function () { parentsView(); parentDrawer(findParent(p.id)); }); }
+    function reopen() { return loadParents().then(function () { parentsView(); if (isOpen('#parent', p.id)) parentDrawer(findParent(p.id)); }); }
     var input = $('#pa-photo', d), errBox = $('#pa-photo-error', d);
     /* Tap the face. Opens by itself after a new photo, and from Face. */
     function pickFace(fresh) {
@@ -2394,21 +2474,31 @@
   function fillFrom(d, form, owner, opts, files, replace, say) {
     var max = (state.listings && state.listings.max_doc_bytes) || (state.parents && state.parents.max_doc_bytes) || 10485760;
     var q = '?form=' + owner + (opts.sex ? '&sex=' + encodeURIComponent(opts.sex) : '') + (opts.litter ? '&litter=' + encodeURIComponent(opts.litter) : '');
-    var filled = 0, kept = 0, read = [], notes = [], bad = false;
-    return files.reduce(function (p, file, i) {
-      return p.then(function () {
-        if (file.size > max) { notes.push(file.name + ' is larger than 10 MB. A scan at a lower resolution, or one page per file, will fit.'); bad = true; return; }
-        if (say) say('Reading ' + file.name + (files.length > 1 ? ' (' + (i + 1) + ' of ' + files.length + ')' : '') + '. A photo of a page can take up to half a minute.');
-        return api('POST', '/api/extract' + q, undefined, file).then(function (r) {
-          if (r.empty) { notes.push(file.name + ': ' + (r.message || 'nothing in it fits this form.')); return; }
-          var res = applyPrefill(d, form, r, replace);
-          filled += res.filled; kept += res.kept;
-          read.push({ file: file, kind: r.kind || 'other' });
-          // A saved parent's sex comes from Add a mom or Add a dad, so a document for the other is only pointed out.
-          if (opts.sex && r.sex && r.sex !== opts.sex) { notes.push(file.name + ' seems to be about a ' + (r.sex === 'male' ? 'male' : 'female') + ' dog, and this is a ' + (opts.sex === 'female' ? 'mom' : 'dad') + '.'); bad = true; }
-        }).catch(function (err) { notes.push(file.name + ': ' + err.message); bad = true; });
+    var filled = 0, kept = 0, read = [], notes = [], bad = false, done = 0;
+    // Alex, 2026-12-18, from Mary. Three documents are read at once, which is what made four take
+    // minutes, and each fills the form in the order chosen, so the first document still wins a field.
+    if (say) say(files.length > 1 ? 'Reading ' + files.length + ' documents. A photo of a page can take up to half a minute.' : 'Reading ' + files[0].name + '. A photo of a page can take up to half a minute.');
+    return eachLimit(files, 3, function (file) {
+      if (file.size > max) return { big: true };
+      return api('POST', '/api/extract' + q, undefined, file).then(function (r) {
+        done++;
+        if (say && files.length > 1) say('Read ' + done + ' of ' + files.length + ' documents.');
+        return { r: r };
+      }, function (err) { done++; return { err: err }; });
+    }).then(function (results) {
+      results.forEach(function (o, i) {
+        var file = files[i];
+        if (o.big) { notes.push(file.name + ' is larger than 10 MB. A scan at a lower resolution, or one page per file, will fit.'); bad = true; return; }
+        if (o.err) { notes.push(file.name + ': ' + o.err.message); bad = true; return; }
+        var r = o.r;
+        if (r.empty) { notes.push(file.name + ': ' + (r.message || 'nothing in it fits this form.')); return; }
+        var res = applyPrefill(d, form, r, replace);
+        filled += res.filled; kept += res.kept;
+        read.push({ file: file, kind: r.kind || 'other', title: r.title || '' });
+        // A saved parent's sex comes from Add a mom or Add a dad, so a document for the other is only pointed out.
+        if (opts.sex && r.sex && r.sex !== opts.sex) { notes.push(file.name + ' seems to be about a ' + (r.sex === 'male' ? 'male' : 'female') + ' dog, and this is a ' + (opts.sex === 'female' ? 'mom' : 'dad') + '.'); bad = true; }
       });
-    }, Promise.resolve()).then(function () {
+    }).then(function () {
       var names = read.map(function (h) { return h.file.name; });
       var head = filled ? 'Filled ' + plural(filled, 'field') + ' from ' + names.join(', ') + '. Each one is marked, so please check it, then Save.'
         : read.length ? 'Everything ' + (read.length > 1 ? 'these documents say' : 'this document says') + ' is already in the form, so no field changed.'
@@ -2443,12 +2533,10 @@
   function attachHeld(form, uploadPath) {
     var list = (form.heldDocs || []).slice();
     form.heldDocs = [];
-    return list.reduce(function (p, h) {
-      return p.then(function () {
-        var q = '?kind=' + encodeURIComponent(h.kind) + '&visibility=private&title=&name=' + encodeURIComponent(h.file.name.replace(/\.[^.]+$/, ''));
-        return api('POST', uploadPath + q, undefined, h.file).catch(function (err) { toast('Saved, but ' + h.file.name + ' was not added to the documents: ' + err.message); });
-      });
-    }, Promise.resolve()).then(function () { return list.length; });
+    return eachLimit(list, 3, function (h) {
+      var q = '?kind=' + encodeURIComponent(h.kind) + '&visibility=private&title=' + encodeURIComponent(h.title || '') + '&name=' + encodeURIComponent(h.file.name.replace(/\.[^.]+$/, ''));
+      return api('POST', uploadPath + q, undefined, h.file).catch(function (err) { toast('Saved, but ' + h.file.name + ' was not added to the documents: ' + err.message); });
+    }).then(function () { return list.length; });
   }
 
   // ------------------------------------------------------------ documents (workplan A20)
@@ -2586,13 +2674,19 @@
       // The fields fill first, while the form is on the screen, and then each file goes up.
       if (filling) fb.set(go.length > 1 ? 'Reading the documents…' : 'Reading the document…');
       (filling ? fill(go) : Promise.resolve(null)).then(function (said) {
-        return go.reduce(function (p, file, i) {
-          return p.then(function () {
-            fb.set('Uploading and reading ' + (go.length > 1 ? (i + 1) + ' of ' + go.length : file.name) + '…');
-            var q = '?kind=auto&visibility=private&title=&name=' + encodeURIComponent(file.name.replace(/\.[^.]+$/, ''));
-            return api('POST', uploadPath + q, undefined, file).catch(function (err) { failed.push(file.name + ': ' + err.message); });
-          });
-        }, Promise.resolve()).then(function () { return said; });
+        // Alex, 2026-12-18, from Mary. A file the fill has just read goes up with the kind and name
+        // that read gave it, so it is not read a second time, and three go up at once.
+        var known = (said && said.read) || [], sent = 0;
+        fb.set(go.length > 1 ? 'Uploading ' + go.length + ' files…' : 'Uploading…');
+        return eachLimit(go, 3, function (file) {
+          var r = known.filter(function (h) { return h.file === file; })[0];
+          var q = '?kind=' + (r ? encodeURIComponent(r.kind) : 'auto') + '&visibility=private&title=' + encodeURIComponent(r && r.title || '') +
+            '&name=' + encodeURIComponent(file.name.replace(/\.[^.]+$/, ''));
+          return api('POST', uploadPath + q, undefined, file).then(function () {
+            sent++;
+            if (go.length > 1) fb.set('Uploaded ' + sent + ' of ' + go.length + '…');
+          }, function (err) { failed.push(file.name + ': ' + err.message); });
+        }).then(function () { return said; });
       }).then(function (said) {
         fb.done(); input.value = '';
         var added = go.length - failed.length;
@@ -2670,6 +2764,8 @@
     var desc = v('description');
     if (!desc) gaps.push(['desc', 'Add a description. A few sentences about the puppy\'s personality, size and what it is used to help families decide.']);
     else if (desc.length < SHORT_DESC || !/[.!?]\s+\S/.test(desc)) gaps.push(['desc', 'The description is one line. A few more sentences about the puppy\'s personality, size and what it is used to help families decide.']);
+    var site = state.me && state.me.profile && state.me.profile.website_url;
+    if (site && !v('breeder_url')) gaps.push(['link', 'No link to ' + (x && x.name ? x.name + '\'s' : 'the puppy\'s') + ' page on your website. Families who apply on your site get there from this link, so add it under On your website.']);
     var healthDoc = x && (x.documents || []).some(function (d) { return d.kind === 'health'; });
     if (!v('health_notes') && !v('vaccinations') && !v('deworming') && !healthDoc) gaps.push(['health', 'No health details yet. Add vaccinations, deworming or health notes, or upload a health record.']);
     if (!litter || (!litter.mom_id && !litter.dad_id)) gaps.push(['parents', 'No mom or dad is picked on the litter. Families like to see both parents, so pick them when you edit the litter.']);
@@ -2713,7 +2809,7 @@
             '<span><b>' + esc(r.x.name) + '</b> <span class="muted">' + esc(r.breed) + '</span><br><span class="why">' +
             (r.x.publication_state === 'published' ? 'Renew, listed until ' + esc(day(r.x.expires_at)) : r.x.publication_state === 'expired' ? 'Listing ended, renew it' : 'Draft') + '</span>' +
             // Workplan A21. What would make it stronger, before the breeder pays. It never blocks.
-            (function (g) { return g.length ? '<br><span class="why quality-note">Could be stronger: ' + esc(g.map(function (x) { return { desc: 'a fuller description', health: 'health details', parents: 'both parents', photos: 'more photos', born: 'a birth date' }[x[0]]; }).join(', ')) + '. <a href="#/litters?photos=' + esc(r.x.id) + '">Open it</a></span>' : ''; })(qualityGaps(r.x, r.l, null)) + '</span></label>';
+            (function (g) { return g.length ? '<br><span class="why quality-note">Could be stronger: ' + esc(g.map(function (x) { return { desc: 'a fuller description', health: 'health details', parents: 'both parents', photos: 'more photos', born: 'a birth date', link: 'the link to its page on your website' }[x[0]]; }).join(', ')) + '. <a href="#/litters?photos=' + esc(r.x.id) + '">Open it</a></span>' : ''; })(qualityGaps(r.x, r.l, null)) + '</span></label>';
         }).join('') : '<p class="muted">Nothing is ready to pay for right now. A puppy shows here once it has a price and enough photos, which you add in <a href="#/litters">Litters and puppies</a>.</p>') +
         '<div class="total" style="margin-top:1rem"><span>Total</span><b id="total">$0</b></div>' +
         '<div class="btn-row"><button class="btn btn-gold" type="submit" id="paybtn" disabled>Continue to payment</button>' +

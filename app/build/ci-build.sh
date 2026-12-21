@@ -89,6 +89,33 @@ PYTHONIOENCODING=utf-8 "$PY" "$CHECKER" "$OUT"
 echo "=== puppy links"
 node build/puppy-link-check.mjs --dir "$OUT" --data "$DATA_DIR"
 
+# A newer build may have started while this one ran (the portal starts one about 15 seconds after a
+# save, Alex 2026-12-19). When the portal says a build was started for a newer generation than the
+# one fetched here, stop, so this older copy never replaces the newer one. An equal generation, as
+# on a code push, deploys as normal, and a portal that cannot be reached does not block the deploy.
+if [ -f "${DATA_DIR}/build.json" ]; then
+  echo "=== newer build check"
+  PUBLISHED_URL="${DATA_URL%/export.json}/published.json"
+  if ! node -e '
+    const fs = require("fs");
+    const mine = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).generation;
+    fetch(process.argv[2], { headers: { "user-agent": "puppyconnection-site-build" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => {
+        const newest = b && Number.isFinite(b.published_generation) ? b.published_generation : null;
+        if (mine != null && newest != null && newest > mine) {
+          console.log(`a build for generation ${newest} has started since this one fetched ${mine}, so this one stops`);
+          process.exit(1);
+        }
+        console.log(`fetched ${mine}, newest started ${newest ?? "unknown"}, deploying`);
+      })
+      .catch((e) => console.log(`could not read ${process.argv[2]} (${e.message}), deploying`));
+  ' "${DATA_DIR}/build.json" "$PUBLISHED_URL"; then
+    echo "superseded by a newer build, not deploying"
+    exit 1
+  fi
+fi
+
 echo "=== dist"
 rm -rf dist
 mkdir -p dist

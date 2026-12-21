@@ -319,7 +319,8 @@ function promptChecks() {
   const js = fs.readFileSync(path.join(APP, 'portal/public/portal.js'), 'utf8');
   const start = js.indexOf('  var GOOD_PHOTOS');
   const end = js.indexOf('  // ------------------------------------------------------------ pay');
-  const sandbox = { plural: (n, one, many) => `${n} ${n === 1 ? one : (many || `${one}s`)}`, esc: (s) => String(s), $: () => null };
+  const sandbox = { plural: (n, one, many) => `${n} ${n === 1 ? one : (many || `${one}s`)}`, esc: (s) => String(s), $: () => null,
+    state: { me: { profile: { website_url: null } } } };
   vm.createContext(sandbox);
   vm.runInContext(`${js.slice(start, end)}\nthis.qualityGaps = qualityGaps; this.qualityBox = qualityBox;`, sandbox);
   const kinds = (x, l) => sandbox.qualityGaps(x, l, null).map((g) => g[0]).join(',');
@@ -333,6 +334,11 @@ function promptChecks() {
   check('a health record upload counts as health details, and one parent asks for the other',
     kinds({ ...full, health_notes: '', documents: [{ kind: 'health' }] }, { mom_id: 'm', born_on: '2026-09-01' }) === 'parents' &&
     /Pick the dad too/.test(sandbox.qualityGaps(full, { mom_id: 'm', born_on: '2026-09-01' }, null)[0][1]));
+  sandbox.state.me.profile.website_url = 'https://example.com';
+  check('with a kennel website, a puppy with no link to its page there is flagged, and one with a link is not',
+    kinds({ ...full, name: 'Pip' }, { mom_id: 'm', dad_id: 'd', born_on: '2026-09-01' }) === 'link' &&
+    kinds({ ...full, breeder_url: 'https://example.com/pip' }, { mom_id: 'm', dad_id: 'd', born_on: '2026-09-01' }) === '');
+  sandbox.state.me.profile.website_url = null;
   check('a photo sent back by the check does not count toward the photos', kinds({ ...full, photos: [{}, {}, { quality: 'sent_back' }] }, { mom_id: 'm', dad_id: 'd', born_on: 'x' }) === 'photos');
   check('the prompts say the breeder can still save and list', /You can still save and list it as it is/.test(sandbox.qualityBox(bare, null, null)));
   check('the form redraws the prompts as the breeder types, and the pay screen shows them before payment',

@@ -1,0 +1,25 @@
+/* The overview (Alex, 2026-12-21). Its own file so the portal.css shared with the breeder portal stays as it is. */
+.ov-figs .stat { display: flex; flex-direction: column; gap: .2rem; }
+.ov-figs .stat b { order: 2; }
+.ov-figs .stat > span { order: 1; }
+.ov-figs .ov-chg, .ov-figs .ov-spark { order: 3; }
+.ov-chg { font-style: normal; font-size: .85rem; color: var(--ink-soft); }
+.ov-up { color: var(--ok); }
+.ov-down { color: var(--alert); }
+.ov-spark { position: relative; margin-top: .45rem; }
+.ov-spark svg { display: block; width: 100%; height: 40px; overflow: visible; }
+.ov-spark path { fill: var(--olive); }
+.ov-spark line { stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ov-bar { cursor: default; outline: none; }
+.ov-bar:hover path, .ov-bar:focus path { fill: var(--ink); }
+.ov-bar:focus-visible rect { stroke: var(--bronze); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ov-tip { display: block; min-height: 1.2em; font-size: .8rem; color: var(--muted); margin-top: .2rem; }
+.ov-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ov-owner-tag { font: 500 .72rem/1 var(--sans); vertical-align: middle; border: 1px solid var(--bronze); color: var(--olive); border-radius: var(--radius); padding: .15rem .4rem; margin-left: .35rem; }
+.ov-group details > summary { display: flex; justify-content: space-between; align-items: center; gap: 1rem; cursor: pointer; list-style: none; }
+.ov-group details > summary::-webkit-details-marker { display: none; }
+.ov-group details > summary > span:first-child { min-width: 0; }
+.ov-group details[open] > summary .btn { background: var(--info-bg); }
+.ov-group > details { width: 100%; }
+.ov-group .attention { margin: .5rem 0 0 1rem; }
+.ov-group .attention li:first-child { border-top: 1px solid var(--line); padding-top: .65rem; }

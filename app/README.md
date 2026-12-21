@@ -538,9 +538,17 @@ settings, terms and operators are not touched. The audit log and email log are k
 - **Wix form labels are split out of imported descriptions** by `lib/wixtext.js`, in the seed, in
   the Wix import and by migrations/0022 for staging. The breeder's prose is kept exactly as written,
   and the parents' colors, which have no field, become one line on the litter.
+- **The admin overview (Alex, 2026-12-21)** reads `/api/overview` (`overviewFigures` in
+  `admin/worker.js`) beside `/api/attention`. Waiting items are one line per kind. The figures cover
+  the last 7 whole UTC days against the 7 before, from `traffic_daily`, where a contact is a click.
+  The nudges count only puppies not yet placed, and leave out puppies published in the last 7 days
+  from the no-views list. Each nudge opens a filtered list (`status=no_live`, `status=new`,
+  `filter=no_views`). The Last 30 days block, with money and growth, is built only for owners, so
+  staff never receive it. The link split from `click_kinds` began on December 12, 2026, and says so
+  until it covers the whole 30 days.
 - **The launch checklist (workplan A17) is the source of truth for launch status.** It lives in
   `checklist_items`, `checklist_parts` and `checklist_comments` (migrations/0034), on the admin's
-  Launch checklist screen and as a card on the overview. Owners are Alex and Amber only (Alex,
+  Launch checklist screen (its overview card came off after go-live, PR 307). Owners are Alex and Amber only (Alex,
   2026-10-19, migrations/0035), and `checklist_signers` maps a sign-in address to the names it acts as, so the shared Amber and Luke
   address picks who is ticking. Nothing is deleted, only archived, and only Alex archives. Every write
   is in `audit_log` under entity `checklist_item`. `docs/launch-workplan.md` keeps the detail and

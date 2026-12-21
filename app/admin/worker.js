@@ -94,6 +94,84 @@ async function stats(req, env) {
   });
 }
 
+// ------------------------------------------------------------------ overview figures
+// The overview Alex approved on 2026-12-21 (hs-seo-data/puppyconnection/2026-12-21-admin-overview).
+// Every figure is a live query, sent as one batch. Traffic and contacts read traffic_daily, a row a
+// day per kind of page, so a week costs a few dozen rows rather than every puppy's counts. A week is
+// the last 7 whole UTC days, because today is still counting. Staff get the figures and the nudges;
+// the last 30 days of growth and money go to owners only (Alex, 2026-12-21), decided here and not in
+// the browser.
+const CLICK_KINDS_FROM = '2026-12-12'; // migrations/0116, when click_kinds began counting.
+const CONTACT_KINDS = ['website', 'phone', 'email', 'facebook', 'breeder_page', 'reserve'];
+// A puppy a family can still ask about: on the site and not yet placed.
+const FOR_SALE = "pp.availability <> 'placed'";
+const NUDGE_SQL = {
+  // Approved breeders with nothing on the site a family could still ask about.
+  no_live: `b.status = 'approved' AND NOT EXISTS (SELECT 1 FROM public_puppies pp WHERE pp.breeder_id = b.id AND ${FOR_SALE})`,
+  // Live, not placed, on the site for over 7 days, and not one view in the last 7 whole days.
+  no_views: (since, before) => `${FOR_SALE} AND (pp.published_at IS NULL OR pp.published_at < '${before}')
+    AND NOT EXISTS (SELECT 1 FROM puppy_stats s WHERE s.puppy_id = pp.id AND s.day >= '${since}' AND s.views > 0)`,
+};
+const dayOf = (iso) => iso.slice(0, 10);
+function overviewDays() {
+  const today = dayOf(now());
+  const back = (n) => dayOf(addDays(`${today}T00:00:00Z`, -n));
+  return { today, week: back(7), prev: back(14), month: back(30), monthIso: `${back(30)}T00:00:00Z`, weekIso: `${back(7)}T00:00:00Z` };
+}
+
+async function overviewFigures(req, env, ctx, id, who) {
+  const d = overviewDays();
+  const owner = who.person.role === 'owner';
+  const q = (sql, ...b) => env.DB.prepare(sql).bind(...b);
+  const stmts = [
+    q(`SELECT day, SUM(views) AS visits, SUM(CASE WHEN kind = 'puppy' THEN views ELSE 0 END) AS puppy, SUM(clicks) AS contacts
+         FROM traffic_daily WHERE day >= ? AND day < ? GROUP BY day ORDER BY day`, d.prev, d.today),
+    q(`SELECT COALESCE(SUM(placed_at >= ?), 0) AS placed, COALESCE(SUM(published_at >= ?), 0) AS listed FROM puppies`, d.monthIso, d.monthIso),
+    q(`SELECT COUNT(*) AS n FROM breeders b WHERE ${NUDGE_SQL.no_live}`),
+    q(`SELECT COUNT(*) AS n FROM public_puppies pp WHERE ${NUDGE_SQL.no_views(d.week, d.weekIso)}`),
+    q("SELECT COUNT(*) AS n FROM puppies WHERE publication_state = 'draft'"),
+    q("SELECT COUNT(*) AS n FROM breeders WHERE status = 'pending' AND profile_submitted_at IS NULL"),
+  ];
+  const clickFrom = d.month > CLICK_KINDS_FROM ? d.month : CLICK_KINDS_FROM;
+  if (owner) stmts.push(
+    q("SELECT COUNT(*) AS n FROM breeders WHERE status = 'approved' AND decided_at >= ?", d.monthIso),
+    // A payment refunded in full or lost to a dispute is not counted as money in.
+    q("SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents), 0) AS cents FROM payments WHERE created_at >= ? AND status NOT IN ('refunded', 'dispute_lost')", d.monthIso),
+    q("SELECT (SELECT COUNT(*) FROM public_puppies) AS puppies, (SELECT COUNT(*) FROM breeders WHERE status = 'approved') AS breeders"),
+    q(`SELECT kind, SUM(clicks) AS n FROM click_kinds WHERE day >= ? AND day < ? AND kind IN (${CONTACT_KINDS.map(() => '?').join(',')})
+         GROUP BY kind ORDER BY n DESC`, clickFrom, d.today, ...CONTACT_KINDS),
+  );
+  const r = (await env.DB.batch(stmts)).map((x) => x.results);
+  // Every day of the two weeks, including a day with no row, so the bars never skip a day.
+  const byDay = Object.fromEntries(r[0].map((x) => [x.day, x]));
+  const days = [];
+  for (let i = 14; i >= 1; i--) {
+    const day = dayOf(addDays(`${d.today}T00:00:00Z`, -i));
+    const x = byDay[day] || {};
+    days.push({ day, visits: x.visits || 0, puppy: x.puppy || 0, contacts: x.contacts || 0 });
+  }
+  const sum = (list, k) => list.reduce((t, x) => t + x[k], 0);
+  const prevWeek = days.slice(0, 7), thisWeek = days.slice(7);
+  const pair = (k) => ({ now: sum(thisWeek, k), before: sum(prevWeek, k) });
+  const out = {
+    week: { from: d.week, to: dayOf(addDays(`${d.today}T00:00:00Z`, -1)) },
+    visits: { ...pair('visits'), daily: thisWeek.map((x) => ({ day: x.day, n: x.visits })) },
+    puppy_views: pair('puppy'),
+    contacts: pair('contacts'),
+    placed_30: r[1][0].placed, listed_30: r[1][0].listed,
+    nudge: { no_live: r[2][0].n, no_views: r[3][0].n, drafts: r[4][0].n, signing_up: r[5][0].n },
+  };
+  if (owner) {
+    out.owner = {
+      approved_30: r[6][0].n,
+      payments_30: { count: r[7][0].n, cents: r[7][0].cents },
+      puppies_live: r[8][0].puppies, breeders_approved: r[8][0].breeders,
+      contact_kinds: r[9], contact_kinds_from: clickFrom, contact_kinds_partial: clickFrom > d.month,
+    };
+  }
+  return json(out);
+}
+
 // ------------------------------------------------------------------ breeders
 
 async function listBreeders(req, env) {
@@ -101,8 +179,12 @@ async function listBreeders(req, env) {
   const where = status === 'closing' ? 'WHERE b.id IN (SELECT breeder_id FROM account_requests WHERE withdrawn_at IS NULL AND resolved_at IS NULL)'
     : status === 'queue' ? "WHERE b.status = 'pending' AND b.profile_submitted_at IS NOT NULL"
     : status === 'signing_up' ? "WHERE b.status = 'pending' AND b.profile_submitted_at IS NULL"
+    // The overview's nudge and growth lines (2026-12-21): approved with nothing for sale on the site,
+    // and approved in the last 30 days.
+    : status === 'no_live' ? `WHERE ${NUDGE_SQL.no_live}`
+    : status === 'new' ? `WHERE b.status = 'approved' AND b.decided_at >= '${overviewDays().monthIso}'`
       : status ? 'WHERE b.status = ?' : '';
-  const binds = status && !['queue', 'signing_up', 'closing'].includes(status) ? [status] : [];
+  const binds = status && !['queue', 'signing_up', 'closing', 'no_live', 'new'].includes(status) ? [status] : [];
   const { results } = await env.DB.prepare(
     `SELECT b.id, b.email, b.status, b.created_at, b.profile_submitted_at, b.decided_at, b.legacy,
             p.business_name, p.city, p.state, p.slug, p.logo_key,
@@ -506,6 +588,8 @@ async function listListings(req, env) {
     expired: "p.publication_state = 'expired'",
     held: 'p.operator_hold = 1',
     all: "p.publication_state != 'archived'",
+    // The overview's nudge (2026-12-21): live, not placed, older than a week and not viewed in it.
+    no_views: (() => { const d = overviewDays(); return `p.id IN (SELECT pp.id FROM public_puppies pp WHERE ${NUDGE_SQL.no_views(d.week, d.weekIso)})`; })(),
   }[filter];
   if (!where) throw bad('Unknown filter.');
   const { results } = await env.DB.prepare(
@@ -2199,7 +2283,8 @@ async function sentFileAdmin(req, env, ctx, id) {
 // so a route added later is owner-only until someone decides staff should have it.
 const STAFF_ALLOWED = [
   // The email log is owner-only (Alex, 2026-10-24), because list emails name the people on the mailing list.
-  ['GET', /^\/api\/(whoami|stats|attention|listings|breeds|site|audit)$/],
+  // The overview (Alex, 2026-12-21). Staff see the figures and nudges; overviewFigures leaves the owner block out for them.
+  ['GET', /^\/api\/(whoami|stats|attention|overview|listings|breeds|site|audit)$/],
   ['GET', /^\/api\/breeders(\/[\w-]+)?$/],
   // Alex, 2026-11-05. Staff add a breeder, because Hope is staff, and open one with Manage as this breeder to
   // add its litters and puppies. Turning access on or off and the people on a kennel stay with the owners.
@@ -2376,6 +2461,7 @@ const ROUTES = [
   ['POST', /^\/api\/checkouts\/([\w-]+)\/refund$/, refundCheckout],
   ['POST', /^\/api\/checkouts\/([\w-]+)\/dispute$/, disputeCheckout],
   ['GET', /^\/api\/attention$/, attention],
+  ['GET', /^\/api\/overview$/, overviewFigures],
   ['GET', /^\/api\/checkouts$/, listCheckouts],
   ['GET', /^\/api\/family-payments$/, listFamilyPayments],
   ['GET', /^\/api\/audit$/, auditList],

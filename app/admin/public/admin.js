@@ -354,57 +354,122 @@
      review, disputes, a failed publish or job, close requests, and public contact details
      that changed in the last week. */
   var JOB_NAMES = { expiry: 'Listing expiry', housekeeping: 'Housekeeping', backup: 'Backup', reconcile: 'Checkout check', links: 'Breeder link check', campaigns: 'Mailing list sending', videos: 'Video check', photos: 'Photo check', inactivity: 'Inactivity schedule', retention: 'Retention' };
-  function attentionItems(a) {
+  /* The overview Alex approved on 2026-12-21: what is waiting, the week's traffic and contacts,
+     who needs a nudge, and for owners the last 30 days of growth and money. Each kind of waiting
+     item is one line, so four contact changes on one day stay one line. Figures come from
+     /api/overview, which leaves the owner block out for staff. */
+  function waitingItems(a) {
     var li = function (text, href, btn, sub) {
       return '<li><span>' + text + (sub ? '<span class="att-sub">' + sub + '</span>' : '') + '</span><a class="btn btn-sm" href="' + href + '">' + btn + '</a></li>';
     };
+    /* A kind spread over several breeders opens to one line per breeder, and a kind from one
+       breeder goes straight to that breeder. */
+    var group = function (text, rows, btn) {
+      var names = rows.map(function (x) { return x.name; }).filter(function (n, i, all) { return all.indexOf(n) === i; });
+      var ids = rows.map(function (x) { return x.breeder_id; }).filter(function (n, i, all) { return n && all.indexOf(n) === i; });
+      var sub = names.length === 1 ? (rows.length > 1 ? 'All ' : '') + esc(names[0]) : names.length + ' breeders';
+      if (ids.length === 1) return li(text, '#/breeders/' + encodeURIComponent(ids[0]), btn, sub);
+      return '<li class="ov-group"><details><summary><span>' + text + '<span class="att-sub">' + sub + '</span></span><span class="btn btn-sm">' + btn + '</span></summary>' +
+        '<ul class="attention">' + rows.map(function (x) {
+          return li(esc(x.name), '#/breeders/' + encodeURIComponent(x.breeder_id), 'Open', x.detail);
+        }).join('') + '</ul></details></li>';
+    };
     var out = [];
     if (a.queue) out.push(li('<b>' + plural(a.queue, 'breeder') + '</b> waiting for your approval', '#/approvals', 'Review'));
-    if (a.photo_review) out.push(li('<b>' + plural(a.photo_review, 'photo') + '</b> held by the photo check for you to look at', '#/photo-review', 'Review'));
+    var cc = a.contact_changes || [];
+    if (cc.length) out.push(group('<b>' + plural(cc.length, 'breeder') + '</b> changed their contact details this week', cc.map(function (c) {
+      return { name: c.business_name, breeder_id: c.breeder_id, detail: esc(c.fields.join(', ')) + (c.by.indexOf('operator') >= 0 ? ', by an operator' : ', by the breeder') + ', ' + esc(when(c.at)) };
+    }), 'Review'));
+    /* Breeder links from the daily link check. A family clicking one never reaches the puppy. */
+    var bl = a.broken_links || [];
+    var linkRow = function (l) {
+      return { name: l.business_name || 'A breeder', breeder_id: l.breeder_id,
+        detail: (l.puppy ? esc(l.puppy) + ', ' : 'Website, ') + esc(l.url) + (l.failing_since ? ', since ' + esc(when(l.failing_since)) : '') };
+    };
+    var failing = bl.filter(function (l) { return l.verdict !== 'home'; }), home = bl.filter(function (l) { return l.verdict === 'home'; });
+    if (failing.length) out.push(group('<b>' + plural(failing.length, 'breeder link') + '</b> ' + (failing.length === 1 ? 'is' : 'are') + ' not working', failing.map(linkRow), 'Open'));
+    if (home.length) out.push(group('<b>' + plural(home.length, 'breeder link') + '</b> now ' + (home.length === 1 ? 'lands' : 'land') + ' on the breeder\'s home page', home.map(linkRow), 'Open'));
     if (a.open_reports) out.push(li('<b>' + plural(a.open_reports, 'listing report') + '</b> from families to read', '#/reported', 'Open'));
+    if (a.photo_review) out.push(li('<b>' + plural(a.photo_review, 'photo') + '</b> held by the photo check for you to look at', '#/photo-review', 'Review'));
     if (a.needs_review) out.push(li('<b>' + plural(a.needs_review, 'payment') + '</b> to review, where money arrived and no listing went live', '#/payments?status=needs_review', 'Open'));
     if (a.open_disputes) out.push(li('<b>' + plural(a.open_disputes, 'payment') + '</b> disputed and still open', '#/payments?status=disputed', 'Open'));
-    if (a.publish_error) out.push(li('<b>The last publish failed</b>' + (a.publish_error.at ? ' on ' + esc(when(a.publish_error.at)) : ''), '#/publish', 'Details', esc(a.publish_error.error)));
-    (a.failed_jobs || []).forEach(function (j) {
-      out.push(li('<b>' + esc(JOB_NAMES[j.job] || j.job) + ' failed</b> on ' + esc(when(j.last_run_at)), '#/publish', 'Details', esc(j.last_error)));
-    });
+    var failed = (a.failed_jobs || []).map(function (j) { return JOB_NAMES[j.job] || j.job; });
+    if (a.publish_error) failed.unshift('The last publish');
+    if (failed.length) out.push(li('<b>' + esc(failed.join(', ')) + '</b> failed', '#/publish', 'Details', a.publish_error ? esc(a.publish_error.error) : ''));
     if (a.close_requests) out.push(li('<b>' + plural(a.close_requests, 'breeder') + '</b> asked to close their account', '#/breeders?status=closing', 'Open'));
-    var cc = a.contact_changes || [];
-    cc.slice(0, 5).forEach(function (c) {
-      out.push(li('<b>' + esc(c.business_name) + '</b> contact details changed ' + esc(when(c.at)), '#/breeders/' + encodeURIComponent(c.breeder_id), 'Open',
-        esc(c.fields.join(', ')) + (c.by.indexOf('operator') >= 0 ? ', by an operator' : ', by the breeder')));
-    });
-    if (cc.length > 5) out.push(li('<b>' + plural(cc.length - 5, 'more breeder') + '</b> changed contact details this week', '#/activity?q=profile', 'Activity'));
-    /* Breeder links that stopped working or now land on the breeder's home page, from the
-       weekly link check. A family clicking one never reaches the puppy. */
-    var bl = a.broken_links || [];
-    bl.slice(0, 5).forEach(function (l) {
-      out.push(li('<b>' + esc(l.puppy ? l.puppy + ', ' + (l.business_name || 'a breeder') : (l.business_name || 'A breeder') + ' website') + '</b> link ' +
-        (l.verdict === 'home' ? 'now lands on the breeder\'s home page' : 'is not working'), '#/breeders/' + encodeURIComponent(l.breeder_id), 'Open',
-        esc(l.url) + (l.failing_since ? ', since ' + esc(when(l.failing_since)) : '')));
-    });
-    if (bl.length > 5) out.push(li('<b>' + plural(bl.length - 5, 'more breeder link') + '</b> not working', '#/publish', 'Jobs'));
     if (a.held) out.push(li('<b>' + plural(a.held, 'listing') + '</b> on hold', '#/listings?filter=held', 'Open'));
     if (a.unpublished_changes) out.push(li('<b>' + plural(a.unpublished_changes, 'change') + '</b> not on the public site yet', '#/publish', 'Publish'));
     return out;
   }
 
+  var num = function (n) { return Number(n || 0).toLocaleString('en-US'); };
+  /* The change against the week before, as words with an arrow so it never rests on color. */
+  function change(p) {
+    if (!p.before) return '<i class="ov-chg">' + (p.now ? 'none the week before' : 'none either week') + '</i>';
+    var pct = Math.round((p.now - p.before) / p.before * 100);
+    var dir = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
+    return '<i class="ov-chg ov-' + dir + '">' + (dir === 'flat' ? 'Same as' : (dir === 'up' ? '\u25B2 up ' : '\u25BC down ') + Math.abs(pct) + '% on') + ' the week before (' + num(p.before) + ')</i>';
+  }
+  var DAY_FMT = { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' };
+  var dayName = function (d) { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', DAY_FMT); };
+  /* A week of daily visits as seven thin bars, one hue, rounded at the top and sitting on the
+     baseline. Hovering or focusing a bar names the day and its count, and a hidden table carries
+     the same figures for a screen reader. */
+  function spark(daily) {
+    var max = Math.max.apply(null, daily.map(function (x) { return x.n; }).concat([1]));
+    var W = 140, H = 36, gap = 2, bw = (W - gap * (daily.length - 1)) / daily.length;
+    var bars = daily.map(function (x, i) {
+      var h = x.n ? Math.max(2, Math.round(x.n / max * (H - 2))) : 0, xx = i * (bw + gap), y = H - h, r = Math.min(4, h / 2, bw / 2);
+      var path = h ? 'M' + xx + ',' + H + 'V' + (y + r) + 'Q' + xx + ',' + y + ' ' + (xx + r) + ',' + y + 'H' + (xx + bw - r) + 'Q' + (xx + bw) + ',' + y + ' ' + (xx + bw) + ',' + (y + r) + 'V' + H + 'Z' : '';
+      return '<g class="ov-bar" tabindex="0" data-tip="' + esc(dayName(x.day) + ': ' + plural(x.n, 'visit')) + '"><rect x="' + xx + '" y="0" width="' + bw + '" height="' + H + '" fill="transparent"></rect>' +
+        (path ? '<path d="' + path + '"></path>' : '') + '</g>';
+    }).join('');
+    return '<div class="ov-spark"><svg viewBox="0 0 ' + W + ' ' + (H + 1) + '" preserveAspectRatio="none" aria-hidden="true">' + bars +
+      '<line x1="0" x2="' + W + '" y1="' + (H + 0.5) + '" y2="' + (H + 0.5) + '"></line></svg><span class="ov-tip" aria-hidden="true"></span>' +
+      '<table class="ov-sr"><caption>Visits each day</caption>' + daily.map(function (x) { return '<tr><th scope="row">' + esc(dayName(x.day)) + '</th><td>' + num(x.n) + '</td></tr>'; }).join('') + '</table></div>';
+  }
+  function wireSpark(root) {
+    $$('.ov-spark', root).forEach(function (box) {
+      var tip = $('.ov-tip', box), def = '';
+      var show = function (e) { var g = e.target.closest('.ov-bar'); tip.textContent = g ? g.dataset.tip : def; };
+      box.addEventListener('mouseover', show); box.addEventListener('focusin', show);
+      box.addEventListener('mouseleave', function () { tip.textContent = def; }); box.addEventListener('focusout', function () { tip.textContent = def; });
+    });
+  }
+  var KIND_NAMES = { website: 'website', breeder_page: 'breeder page', reserve: 'reserve', phone: 'phone', email: 'email', facebook: 'Facebook' };
+
   function overview() {
-    Promise.all([refreshStats(), api('GET', '/api/attention')]).then(function (r) {
-      var s = r[0], todo = attentionItems(r[1]);
-      shell(head('Overview', 'What needs you today, and how the directory stands.') +
-        '<div class="stats">' +
-        '<a class="stat" href="#/approvals"><b>' + s.queue + '</b><span>Waiting for approval</span></a>' +
-        '<a class="stat" href="#/listings"><b>' + s.public_puppies + '</b><span>Puppies live on the site</span></a>' +
-        '<a class="stat" href="#/breeders?status=approved"><b>' + s.approved + '</b><span>Approved breeders</span></a>' +
-        '<a class="stat" href="#/listings?filter=drafts"><b>' + s.drafts + '</b><span>Drafts not yet paid for</span></a></div>' +
-        '<div class="cols"><section class="card" id="attention"><h2>Needs attention</h2>' + (todo.length ? '<ul class="attention">' + todo.join('') + '</ul>' : '<p class="muted">Nothing needs you right now.</p>') + '</section>' +
-        '<section class="card"><h2>Sign-ups and checkouts</h2><ul class="attention">' +
-          '<li><span><b>' + plural(s.signing_up, 'breeder') + '</b> still signing up</span><a class="btn btn-sm" href="#/breeders?status=signing_up">Open</a></li>' +
-          '<li><span><b>' + plural(s.open_checkouts, 'checkout') + '</b> started and not finished</span><a class="btn btn-sm" href="#/payments">Open</a></li>' +
-          '<li><span><b>' + plural(s.suspended, 'breeder') + '</b> suspended</span><a class="btn btn-sm" href="#/breeders?status=suspended">Open</a></li>' +
-        '</ul></section></div>');
-      // The launch checklist card came off the overview after go-live (Alex, 2026-12-21). Its page stays in the menu.
+    Promise.all([refreshStats(), api('GET', '/api/attention'), api('GET', '/api/overview')]).then(function (r) {
+      var todo = waitingItems(r[1]), f = r[2], n = f.nudge, o = f.owner;
+      var line = function (text, href, btn) { return '<li><span>' + text + '</span>' + (href ? '<a class="btn btn-sm" href="' + href + '">' + (btn || 'Open') + '</a>' : '') + '</li>'; };
+      var nudges = [];
+      if (n.no_live) nudges.push(line('<b>' + plural(n.no_live, 'approved breeder') + '</b> ' + (n.no_live === 1 ? 'has' : 'have') + ' no puppies for sale on the site', '#/breeders?status=no_live'));
+      if (n.no_views) nudges.push(line('<b>' + plural(n.no_views, 'puppy', 'puppies') + '</b> for sale had no views in the last 7 days', '#/listings?filter=no_views'));
+      if (n.drafts) nudges.push(line('<b>' + plural(n.drafts, 'draft') + '</b> ' + (n.drafts === 1 ? 'is' : 'are') + ' not yet paid for', '#/listings?filter=drafts'));
+      if (n.signing_up) nudges.push(line('<b>' + plural(n.signing_up, 'breeder') + '</b> started signing up and ' + (n.signing_up === 1 ? 'has' : 'have') + ' not finished', '#/breeders?status=signing_up'));
+      var ownerCard = '';
+      if (o) {
+        var kinds = (o.contact_kinds || []).filter(function (k) { return k.n; });
+        /* The split by link began on December 12, 2026, so until it covers the whole 30 days the line says when it began. */
+        var since = o.contact_kinds_partial ? ' (counted since ' + new Date(o.contact_kinds_from + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }) + ')' : '';
+        ownerCard = '<section class="card" id="ov-owner"><h2>Last 30 days <span class="ov-owner-tag">Owner</span></h2><ul class="attention">' +
+          line('<b>' + plural(o.approved_30, 'new breeder') + '</b> approved', o.approved_30 ? '#/breeders?status=new' : '') +
+          line('<b>' + money(o.payments_30.cents || 0) + '</b> from ' + plural(o.payments_30.count, 'listing payment'), '#/payments', 'Payments') +
+          line('<b>' + plural(o.puppies_live, 'puppy', 'puppies') + '</b> on the site, <b>' + plural(o.breeders_approved, 'approved breeder') + '</b>') +
+          line('How families reached breeders' + since + ': ' + (kinds.length ? kinds.map(function (k) { return esc(KIND_NAMES[k.kind] || k.kind) + ' ' + num(k.n); }).join(', ') : 'no contacts yet')) +
+          '</ul></section>';
+      }
+      shell(head('Overview', 'What is waiting on you, how the site is bringing families to breeders, and who needs a nudge.') +
+        '<section class="card" id="attention"><h2>Waiting on you</h2>' + (todo.length ? '<ul class="attention">' + todo.join('') + '</ul>' : '<p class="muted">Nothing is waiting on you right now.</p>') + '</section>' +
+        '<div class="stats ov-figs">' +
+          '<div class="stat"><span>Visits, last 7 days</span><b>' + num(f.visits.now) + '</b>' + change(f.visits) + spark(f.visits.daily) + '</div>' +
+          '<div class="stat"><span>Puppy page views, last 7 days</span><b>' + num(f.puppy_views.now) + '</b>' + change(f.puppy_views) + '</div>' +
+          '<div class="stat"><span>Families who contacted a breeder, last 7 days</span><b>' + num(f.contacts.now) + '</b>' + change(f.contacts) + '</div>' +
+          '<div class="stat"><span>Puppies placed, last 30 days</span><b>' + num(f.placed_30) + '</b><i class="ov-chg">' + plural(f.listed_30, 'new puppy', 'new puppies') + ' listed</i></div>' +
+        '</div>' +
+        '<div class="cols"><section class="card" id="ov-nudge"><h2>Who needs a nudge</h2>' + (nudges.length ? '<ul class="attention">' + nudges.join('') + '</ul>' : '<p class="muted">Nobody needs a nudge right now.</p>') + '</section>' +
+        ownerCard + '</div>');
+      wireSpark($('#app'));
     });
   }
 
@@ -501,6 +566,9 @@
     var p = params(), f = p.status || '';
     Promise.all([refreshStats(), api('GET', '/api/breeders' + (f ? '?status=' + f : ''))]).then(function (r) {
       var tabs = [['', 'All'], ['status=queue', 'Waiting'], ['status=signing_up', 'Signing up'], ['status=approved', 'Approved'], ['status=suspended', 'Suspended'], ['status=declined', 'Declined'], ['status=closing', 'Asked to close']];
+      // The overview's lists (2026-12-21) show as a tab only while open, so the row of tabs stays as it was.
+      var extra = { no_live: 'No puppies for sale', 'new': 'Approved in 30 days' };
+      if (extra[f]) tabs.push(['status=' + f, extra[f]]);
       shell(head('Breeders', 'Every breeder account, including the ones imported from Wix. Open one to see their puppies, payments and history.',
         '<button class="btn btn-primary" type="button" id="add-breeder">Add a breeder</button>') +
         listPanel({ id: 'breeders', find: 'Name, email or town', q: p.q, tabs: seg('breeders', f ? 'status=' + f : '', tabs, 'Breeder status') }));
@@ -1464,10 +1532,11 @@
       var rows = r[1];
       var breeds = rows.map(function (x) { return x.breed; }).filter(function (b, i, a) { return b && a.indexOf(b) === i; }).sort();
       var tabs = [['filter=public', 'Live'], ['filter=drafts', 'Drafts'], ['filter=expired', 'Expired'], ['filter=held', 'On hold'], ['filter=all', 'All']];
+      if (f === 'no_views') tabs.push(['filter=no_views', 'No views in 7 days']);
       shell(head('Listings', 'Every puppy on the directory and where it stands. Hold takes a listing off the site, and List free publishes one without payment.') +
         listPanel({ id: 'listings', find: 'Puppy, breed or breeder', q: p.q, pick: ['All breeds', breeds], pickSearch: true, tabs: seg('listings', 'filter=' + f, tabs, 'Listing state') }));
       list($('#listings'), { rows: rows, head: LISTING_HEAD, row: listingRow, text: listingText, pick: function (x) { return x.breed; }, sorts: LISTING_SORTS,
-        emptyTitle: { public: 'Nothing is live', drafts: 'No drafts', expired: 'Nothing has expired', held: 'Nothing is on hold', all: 'No listings yet' }[f],
+        emptyTitle: { public: 'Nothing is live', drafts: 'No drafts', expired: 'Nothing has expired', held: 'Nothing is on hold', all: 'No listings yet', no_views: 'Every puppy for sale was viewed this week' }[f],
         emptyText: f === 'held' ? 'Listings you hold appear here until you release them.' : '', wire: function (box) { wireHolds(box, listings); } });
     });
   }

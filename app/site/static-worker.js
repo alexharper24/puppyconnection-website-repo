@@ -68,8 +68,33 @@ async function cachedPhoto(request, ctx, make) {
   return out;
 }
 
+// Security headers (2026-12-20). HSTS covers www only, not the portal or admin. The content policy
+// limits framing, <base> and plugins and lists no script sources, so Turnstile and analytics are
+// untouched. build/generate.mjs writes the same set into _headers for files served without the Worker.
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'strict-transport-security': 'max-age=31536000',
+  'x-frame-options': 'SAMEORIGIN',
+  'content-security-policy': "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests",
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), usb=(), interest-cohort=()',
+};
+
+function secured(res) {
+  if (!res || res.status === 101) return res;
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  return out;
+}
+
 export default {
   async fetch(request, env, ctx) {
+    return secured(await handle(request, env, ctx));
+  },
+};
+
+async function handle(request, env, ctx) {
+  {
     const url = new URL(request.url);
     try {
       if (url.pathname === '/') return env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
@@ -99,5 +124,5 @@ export default {
       console.error(e);
       return new Response('Something went wrong.', { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
-  },
-};
+  }
+}

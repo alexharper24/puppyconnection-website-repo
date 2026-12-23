@@ -241,6 +241,7 @@ node app/dev/focus-test.mjs     # the photo focus rule, from the dog detector's 
 node app/dev/checklist-test.mjs # docs/launch-workplan.md A17: the launch checklist seed, every checklist route, and the areas with By area and Asks for Amber, in this process with no server
 node app/dev/email-html-test.mjs # the branded HTML part of every email on Node, no server: logo, button, footer, escaping, the opening lines, and every text part unchanged from origin/main. Writes dev/email-samples/*.html to open
 node app/dev/alerts-test.mjs    # launch workplan B10 and C5 on Node, no server: each failure alert forced, the hour's quiet window, and a send to subscribers or to all contacts
+node app/dev/add-puppy-test.mjs     # Add a puppy with its litter and parents in one save (2026-12-23): both or neither, a repeated request makes one litter, changing parents from a puppy, and no reach into another kennel
 node app/dev/parents-docs-test.mjs   # launch workplan A19 to A21: the health test lists, saved moms and dads on a litter and a puppy page, public and private documents, the site Worker over a stand-in D1, and the listing quality prompts
 node app/dev/doc-prefill-test.mjs    # fill from a document and Rotate on Node, no server: how the model's answer is cleaned, and made-up sample PDFs turned and read back with pdf.js
 node app/dev/photo-check/eval.mjs      # the photo check against Alex's 100-photo test set on real Workers AI, with the cost per photo (not part of the pre-commit run)

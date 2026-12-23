@@ -14,7 +14,7 @@ import { verifyResendSignature, recordResendEvent, recordUnsubscribe, recordBree
 import {
   owned, loadBreeder, requireApproved, requireDrafting, settings, auditStmt, dirtyStmt, checkVersion,
   littersWithPuppies, photoUrl, profileFields, profileStmt, profileBefore, noticeContactChange,
-  BRAND, extrasFields, profileMissing, breederBreeds, brandUrl, serveBrand, litterFields, puppyFields, currentTerms, termsNeedAccept,
+  BRAND, extrasFields, profileMissing, breederBreeds, brandUrl, serveBrand, litterFields, litterInput, puppyFields, currentTerms, termsNeedAccept,
   PUPPY_EDIT_COLS, puppySet, puppyValues, referenceFields, referenceStmt, loadReference, REFERENCE_ROLES, puppySlug, puppySlugStmts,
 } from '../lib/store.js';
 import { sendMail, noticeTo, noticeOps, alertOps, alertOnce, failTest } from '../lib/mail.js';
@@ -1385,15 +1385,77 @@ async function createLitter(request, env) {
   const breed = await env.DB.prepare('SELECT id FROM breeds WHERE id = ?').bind(f.breed_id).first();
   if (!breed) throw bad('Choose a breed from the list.');
   const id = ulid();
-  const t = now();
-  await env.DB.batch([
+  await env.DB.batch(newLitterStmts(env, breeder, id, f, now()));
+  return json({ id }, 201);
+}
+
+/** The new litter and its audit row. f is litterFields() already through checkLitterParents(). */
+function newLitterStmts(env, breeder, id, f, t) {
+  return [
     env.DB.prepare(
       `INSERT INTO litters (id, breeder_id, breed_id, born_on, ready_on, mom_weight_lb, dad_weight_lb, description, mom_id, dad_id, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, breeder.id, f.breed_id, f.born_on, f.ready_on, f.mom_weight_lb, f.dad_weight_lb, f.description, f.mom_id, f.dad_id, t, t),
     auditStmt(env, ...who(breeder), 'litter.create', 'litter', id, null, f),
-  ]);
-  return json({ id }, 201);
+  ];
+}
+
+/**
+ * Stops the whole batch when a row is no longer at the version the form started from. A D1 batch is
+ * one transaction, so breaking a NOT NULL rule here undoes every statement in it, and guarded()
+ * turns that into the usual 409. checkVersion() alone reads the result after the batch is saved,
+ * which is too late once a batch writes both a litter and a puppy.
+ */
+const GUARDS = { litter: ['litters', 'at'], puppy: ['puppies', 'actor'] };
+function versionGuard(env, kind, id, version) {
+  const [table, col] = GUARDS[kind];
+  return env.DB.prepare(
+    `INSERT INTO audit_log (at, actor_type, actor, action, entity, entity_id)
+     SELECT ${col === 'at' ? 'NULL' : "'guard'"}, 'system', ${col === 'actor' ? 'NULL' : "'guard'"}, 'guard', ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND version = ?)`,
+  ).bind(kind, id, id, Number.isFinite(version) ? version : -1);
+}
+async function guarded(env, stmts) {
+  try { return await env.DB.batch(stmts); } catch (e) {
+    for (const [kind, [, col]] of Object.entries(GUARDS)) {
+      if (String(e.message || e).includes(`audit_log.${col}`)) checkVersion({ meta: { changes: 0 } }, kind);
+    }
+    throw e;
+  }
+}
+
+/**
+ * Alex, 2026-12-23, from Hope and Mary. The mom and dad can be changed from a puppy. parents is
+ * { mom_id, dad_id, version }, the litter's version when the form opened. Only those two columns
+ * change, under the same rules as updateLitter. Returns no statements when nothing changed.
+ */
+async function litterParentStmts(env, breeder, litter, parents, t) {
+  if (!parents || typeof parents !== 'object') return [];
+  if (litter.archived_at) throw bad('That litter has been removed.');
+  const f = await checkLitterParents(env, breeder.id, { mom_id: clean(parents.mom_id, 40), dad_id: clean(parents.dad_id, 40) }, litter);
+  if (f.mom_id === (litter.mom_id || null) && f.dad_id === (litter.dad_id || null)) return [];
+  const stmts = [
+    versionGuard(env, 'litter', litter.id, Number(parents.version)),
+    env.DB.prepare('UPDATE litters SET mom_id = ?, dad_id = ?, updated_at = ?, version = version + 1 WHERE id = ? AND breeder_id = ?')
+      .bind(f.mom_id, f.dad_id, t, litter.id, breeder.id),
+    auditStmt(env, ...who(breeder), 'litter.update', 'litter', litter.id, litter, { ...litterInput(litter), ...f }),
+  ];
+  if (await hasPublic(env, 'litter_id = ?', litter.id)) stmts.push(dirtyStmt(env));
+  return stmts;
+}
+
+/**
+ * The id a repeated request also lands on. The form sends one request_id for as long as it is open,
+ * so a double press or a retry after a lost answer makes the same ids, and the second is recognized
+ * instead of saved again. The kennel is part of it, so one kennel's key never reaches another's row.
+ */
+async function requestedId(breeder, kind, key) {
+  if (key == null || key === '') return ulid();
+  if (!/^[\w-]{16,64}$/.test(String(key))) throw bad('That request was not valid. Reload and try again.');
+  const hex = await sha256hex(`${breeder.id}:${kind}:${key}`);
+  let out = '';
+  for (let i = 0; i < 26; i += 1) out += '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[parseInt(hex.slice(i * 2, i * 2 + 2), 16) % 32];
+  return out;
 }
 
 async function hasPublic(env, whereSql, bind) {
@@ -1436,26 +1498,53 @@ async function archiveLitter(request, env, ctx, id) {
   return json({ ok: true });
 }
 
+/**
+ * A puppy, in a litter the kennel already has (litter_id) or with a new one (new_litter), saved in
+ * one batch so a failure never leaves half of it (Alex, 2026-12-23, from Hope and Mary). With an
+ * existing litter, parents may also change its mom and dad in that batch.
+ */
 async function createPuppy(request, env) {
   requireSameOrigin(request);
   const { breeder } = await needSession(request, env);
   requireDrafting(breeder);
   const body = await readJson(request);
-  const litter = await owned(env, 'litter', String(body.litter_id || ''), breeder.id);
-  if (litter.archived_at) throw bad('That litter has been removed.');
-  const f = puppyFields(body, (await settings(env)).registries);
-  const breed = await env.DB.prepare('SELECT name FROM breeds WHERE id = ?').bind(litter.breed_id).first();
-  const id = ulid();
-  const slug = puppySlug(f.name, breed.name, id);
+  const id = await requestedId(breeder, 'puppy', body.request_id);
+  const saved = () => env.DB.prepare('SELECT id, litter_id FROM puppies WHERE id = ? AND breeder_id = ?').bind(id, breeder.id).first();
+  const again = (r) => json({ id: r.id, litter_id: r.litter_id, repeated: true });
+  if (body.request_id) { const had = await saved(); if (had) return again(had); }
   const t = now();
-  await env.DB.batch([
+  const stmts = [];
+  let litterId, breedId;
+  if (body.new_litter) {
+    if (typeof body.new_litter !== 'object' || body.litter_id) throw bad('Choose an existing litter or a new one.');
+    const lf = await checkLitterParents(env, breeder.id, litterFields(body.new_litter));
+    litterId = await requestedId(breeder, 'litter', body.request_id);
+    breedId = lf.breed_id;
+    stmts.push(...newLitterStmts(env, breeder, litterId, lf, t));
+  } else {
+    const litter = await owned(env, 'litter', String(body.litter_id || ''), breeder.id);
+    if (litter.archived_at) throw bad('That litter has been removed.');
+    litterId = litter.id;
+    breedId = litter.breed_id;
+    stmts.push(...(await litterParentStmts(env, breeder, litter, body.parents, t)));
+  }
+  const breed = await env.DB.prepare('SELECT name FROM breeds WHERE id = ?').bind(breedId).first();
+  if (!breed) throw bad('Choose a breed from the list.');
+  const f = puppyFields(body, (await settings(env)).registries);
+  stmts.push(
     env.DB.prepare(
       `INSERT INTO puppies (id, breeder_id, litter_id, slug, ${PUPPY_EDIT_COLS.join(', ')}, created_at, updated_at)
        VALUES (?, ?, ?, ?, ${PUPPY_EDIT_COLS.map(() => '?').join(', ')}, ?, ?)`,
-    ).bind(id, breeder.id, litter.id, slug, ...puppyValues(f), t, t),
+    ).bind(id, breeder.id, litterId, puppySlug(f.name, breed.name, id), ...puppyValues(f), t, t),
     auditStmt(env, ...who(breeder), 'puppy.create', 'puppy', id, null, f),
-  ]);
-  return json({ id }, 201);
+  );
+  try { await guarded(env, stmts); } catch (e) {
+    // Two of the same request at once: the first one saved it, and this batch changed nothing.
+    const had = body.request_id ? await saved() : null;
+    if (had) return again(had);
+    throw e;
+  }
+  return json({ id, litter_id: litterId }, 201);
 }
 
 // Plan P2.4. Faster entry for a whole litter.
@@ -1566,6 +1655,9 @@ async function updatePuppy(request, env, ctx, id) {
   const body = await readJson(request);
   // A registry since taken off the list stays valid on the puppy that already has it.
   const f = puppyFields(body, [...(await settings(env)).registries, before.registry]);
+  // The litter's mom and dad, when the form changed them. The puppy's own version is guarded too,
+  // so a conflict on either one saves neither.
+  const parents = body.parents ? await litterParentStmts(env, breeder, await owned(env, 'litter', before.litter_id, breeder.id), body.parents, now()) : [];
   const stmts = [
     env.DB.prepare(
       `UPDATE puppies SET ${puppySet()}, updated_at = ?, version = version + 1
@@ -1575,7 +1667,8 @@ async function updatePuppy(request, env, ctx, id) {
     ...(await puppySlugStmts(env, before, f.name)),
   ];
   if (await hasPublic(env, 'id = ?', id)) stmts.push(dirtyStmt(env));
-  checkVersion((await env.DB.batch(stmts))[0], 'puppy');
+  if (parents.length) await guarded(env, [versionGuard(env, 'puppy', id, Number(body.version)), ...parents, ...stmts]);
+  else checkVersion((await env.DB.batch(stmts))[0], 'puppy');
   return json({ ok: true });
 }
 
@@ -2203,7 +2296,9 @@ async function extractDocument(request, env) {
     ctx = { registries: s.registries, breeds: healthCatalog(site).map((b) => ({ slug: b.slug, name: b.name })), sex: sex === 'female' || sex === 'male' ? sex : null };
   } else {
     // The litter's breed gives the coat types and color suggestions the puppy form offers.
-    const breed = lit ? await env.DB.prepare('SELECT colors, coats FROM breeds WHERE id = ?').bind(lit.breed_id).first() : null;
+    // A puppy going into a new litter has no litter yet, so the form names the breed it picked.
+    const breedId = lit ? lit.breed_id : url.searchParams.get('breed');
+    const breed = breedId ? await env.DB.prepare('SELECT colors, coats FROM breeds WHERE id = ?').bind(breedId).first() : null;
     const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
     ctx = { registries: s.registries, colors: list(breed && breed.colors), coats: list(breed && breed.coats) };
   }

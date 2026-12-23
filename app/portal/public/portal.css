@@ -276,6 +276,8 @@ table.list tr.total-row td { background: var(--ground); }
 /* Alex, 2026-10-31. Type-to-search in front of a long select (combo.js), for about 330 breeds.
    The select stays in the form, hidden, and the box and its list carry the picking. */
 .combo { position: relative; min-width: 0; }
+/* The real list behind the search box is kept inside it, or it hangs past the edge of a phone. */
+.combo > select.sr { left: 0; min-width: 0; padding: 0; border: 0; }
 .combo input[role=combobox] { padding-right: 2.2rem; text-overflow: ellipsis;
   background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23414141' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right .8rem center; }
 .combo input[role=combobox]:disabled { background-color: var(--ground); color: var(--muted); }
@@ -1314,3 +1316,23 @@ button.doc-name:hover { border-bottom-color: var(--muted); }
 .pe-row > .field:has(> .seg) { display: flex; flex-direction: column; }
 .pe-row > .field > .seg { flex: 1 1 auto; }
 @media (max-width: 560px) { .pe-row .seg button { min-height: 42px; } }
+
+/* Alex, 2026-12-23, from Hope and Mary. The litter and its parents in the puppy editor, and the bar over a
+   mom or dad added from there. The rows follow the width of their own box, which is narrow beside photos. */
+.seg.seg-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: 100%; }
+.seg.seg-2 button { justify-content: center; text-align: center; min-height: 44px; }
+.lit-pn .field, .par-box .field { margin: 0; min-width: 0; }
+.lit-box, .par-box { container-type: inline-size; position: relative; min-width: 0; }
+.lit-box { z-index: 2; }
+.drawer-body .standing, .drawer-body .standing-pay { margin-bottom: 12px; }
+.lit3 { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: .6rem; }
+.par2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .6rem 1rem; }
+.pp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: end; }
+.pp .btn { white-space: nowrap; min-height: 44px; padding-inline: .75rem; font-size: .86rem; }
+@container (max-width: 459px) {
+  .lit3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .lit3 > :first-child { grid-column: 1 / -1; }
+  .par2 { grid-template-columns: minmax(0, 1fr); }
+}
+.lit-pn [hidden], .coat-slot:empty, [data-lit-parents]:empty { display: none; }
+.backbar { background: #fbf0d3; border: 1px solid #e6c264; border-radius: var(--radius); padding: .55rem .8rem; margin: 0 0 12px; font-size: .92rem; }

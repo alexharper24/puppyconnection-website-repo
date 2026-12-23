@@ -1398,11 +1398,15 @@ ${shownMates.length ? `<section class="band band-warm">
 `,
     };
   };
+  const LINK = /\[([^\]]+)\]\(([a-z0-9-]+\.html)\)/g;
+  // A guide can be unpublished and a state page goes when its last breeder does, so a sentence linking a page
+  // this build does not write drops out. A broken link would fail site-checks and stop the publish.
+  const linkBuilt = (file) => (/^guide-/.test(file) ? GUIDES.some((g) => pageFor.guide(g.slug) === file)
+    : /^puppies-for-sale-in-/.test(file) ? statesListed.some((st) => pageFor.statePuppies(st) === file) : true);
   const pushFill = (t, tokens) => String(t).replace(/\{\{(\w+)\}\}/g, (m, k) => {
     if (!(k in tokens)) throw new Error(`breed page: unknown figure ${m}`);
     return tokens[k];
-  }).replace(/\s+/g, ' ').trim();
-  const LINK = /\[([^\]]+)\]\(([a-z0-9-]+\.html)\)/g;
+  }).replace(/\s+/g, ' ').trim().split(/(?<=[.?!]) (?=[A-Z])/).filter((x) => [...x.matchAll(LINK)].every((m) => linkBuilt(m[2]))).join(' ');
   const pushHtml = (t, tokens) => { const s = esc(pushFill(t, tokens)).replace(LINK, '<a href="$2">$1</a>'); return s ? `<p>${s}</p>` : ''; };
   const pushText = (t, tokens) => pushFill(t, tokens).replace(LINK, '$1');
   for (const b of listedBreeds) {

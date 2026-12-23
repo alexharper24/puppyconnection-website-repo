@@ -250,6 +250,11 @@ node app/dev/link-check.mjs <built site>   # G1: every internal link and #anchor
 
 Before a full run on a fresh `setup.mjs --reset`, compare each `.dev.vars` with its `.dev.vars.example`, because the reset keeps an existing file and new keys such as `STREAM_MODE` and `PHOTO_CHECK_MODE` go missing (2026-10-20). Start the local site on 8791 for the link checks, and fire the 15-minute schedule once (`curl "http://localhost:8787/__scheduled?cron=*/15+*+*+*+*"`) and the daily one (`cron=0+13+*+*+*`) before `jobs-test.mjs`, which expects every job to have run, the inactivity schedule included (2026-10-20). On a fresh reset `portal-features-test.mjs` fails one check, the breed colors and coats, because those come only from migrations/0009 and a reset applies no migrations.
 
+Run the database suites one at a time. The portal, the admin and every `wrangler d1 execute` are separate
+processes on one SQLite file, so overlapping writes fail with "internal error" or "database is locked" and a
+suite stops partway with no fault in the code (2026-12-23). When that happens, start both Workers in one process
+with a small router Worker (`wrangler dev -c router -c portal -c admin`) and rerun.
+
 `publish-test.mjs` starts its own stand-in GitHub and a second admin on 8794 with `PUBLISH_MODE`
 portal, and needs the `GITHUB_*` lines from `portal/.dev.vars.example` in `portal/.dev.vars`.
 Its part 3 builds the pages from the local database into `app/.preview/static-site` and starts the

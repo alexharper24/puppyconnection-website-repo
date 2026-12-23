@@ -845,6 +845,34 @@ aside .guide-panel{margin-top:1rem}
 .bb-price{font-family:var(--cond);font-size:1.2rem;letter-spacing:.05em}
 .bb-note{font-size:.92rem;color:var(--muted);line-height:1.5;margin:.8rem 0 1.1rem}
 .bb-btn{display:block;width:100%;text-align:center}
+/* The breed push pages (Alex, 2026-12-23): live figures and the button to the puppies straight under the
+   heading, where an ad visitor lands, then the breed section and questions under the puppies. */
+.bf{margin-top:1.4rem;border:2px solid var(--ink);background:var(--paper);display:grid;grid-template-columns:minmax(0,1fr) auto}
+.bf-facts{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.bf-facts > div{padding:1.1rem 1.2rem;border-right:var(--rule)}
+.bf-facts dt{font-family:var(--cond);font-size:.82rem;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+.bf-facts dd{margin:.25rem 0 0}
+.bf-facts b{display:block;font-family:var(--serif);font-size:1.25rem;font-weight:600;line-height:1.25}
+.bf-facts span{display:block;margin-top:.25rem;font-size:.9rem;line-height:1.4;color:var(--muted)}
+.bf-go{padding:1.1rem 1.2rem;width:17rem;align-self:center}
+.bf-go .btn{display:block;text-align:center}
+.bf-go p{margin:.6rem 0 0;font-size:.86rem;line-height:1.4;color:var(--muted)}
+.bq{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:1.6rem clamp(1.5rem,4vw,3.4rem);align-items:start}
+.bq .guide-panel{margin-top:0}
+@media(max-width:1180px){
+  .bf{grid-template-columns:minmax(0,1fr)}
+  .bf-facts{border-bottom:var(--rule)}
+  .bf-facts > div:last-child{border-right:0}
+  .bf-go{width:auto;align-self:auto}
+}
+@media(max-width:940px){.bq{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+  .bf-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bf-facts > div,.bf-go{padding:.8rem .85rem}
+  .bf-facts > div:nth-child(2n){border-right:0}
+  .bf-facts > div:nth-child(n+3){border-top:var(--rule)}
+  .bf-facts b{font-size:1.1rem}
+}
 
 
 /* Buttons near the top of puppy and breeder pages, so a phone visitor reaches the breeder first (Alex, 2026-10-11) */

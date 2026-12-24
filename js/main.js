@@ -1106,7 +1106,9 @@
     }
     if (/furryfreight/i.test(href)) return send('delivery_quote_click', { link_url: href });
     if (/\/report\?/.test(href)) return send('report_listing_click', {});
-    if (/^https:\/\/portal\.puppy-connection\.com\/?(?:[?#]|$)/.test(href)) return send('list_with_us_click', {});
+    // Start listing and Create my breeder account carry ?signup=1 since 2026-12-24, and Sign in does not.
+    // The event name is unchanged, so its count carries on, and link_type says which of the two was pressed.
+    if (/^https:\/\/portal\.puppy-connection\.com\/?(?:[?#]|$)/.test(href)) return send('list_with_us_click', { link_type: /[?&]signup(?:[=&#]|$)/.test(href) ? 'create_account' : 'sign_in' });
   }, true);
   document.addEventListener('submit', function (e) {
     if (e.target.closest && e.target.closest('.foot-signup')) send('newsletter_signup', {});

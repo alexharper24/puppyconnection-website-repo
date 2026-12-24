@@ -447,7 +447,7 @@
         '<div class="field"><label for="bn">Business name</label><input id="bn" name="business_name" type="text" autocomplete="organization"></div>' +
         (c.turnstile_site_key ? '<div class="field"><div class="cf-turnstile" data-sitekey="' + esc(c.turnstile_site_key) + '" data-action="auth"></div></div>' : '') +
         '<button class="btn btn-primary" type="submit">Create my account</button></form>' +
-        '<p class="muted small">Already listed with us? <a href="/" data-mode="signin">Sign in</a>.</p>';
+        '<p class="small" id="have-account" style="margin-top:.9rem">Already have an account? <a href="/" data-mode="signin">Sign in</a></p>';
     } else {
       body = '<h1>Breeder portal</h1><p>List your litters and puppies on Puppy Connection.</p>' +
         (/google=failed/.test(location.search) ? '<p class="notice notice-alert">Google sign-in did not go through. Please try again, or use your email and password below.</p>' : '') +
@@ -3512,13 +3512,19 @@
   }
 
   // ------------------------------------------------------------ router
+  // Alex, 2026-12-24. Start listing and Create my breeder account on the site open the portal with
+  // ?signup=1, because most breeders who press them have no account yet, and they used to land on
+  // Sign in. It counts once, for whoever arrives signed out, so signing out later shows Sign in.
+  var startSignup = /[?&]signup(?:[=&#]|$)/.test(location.search);
   function render() {
     closeDrawer();
     state.route = (location.hash || '#/').replace(/^#\/?/, '');
+    var asSignup = startSignup && !state.me;
+    startSignup = false;
     if (!state.me) {
       // Workplan A12. An emailed Add a photo link opens the puppy after sign-in, in this browser.
       if (/^litters\?photos=/.test(state.route)) { try { localStorage.setItem('pc-next', state.route); } catch (e) { /* storage off */ } }
-      return renderSignIn();
+      return renderSignIn(asSignup ? 'signup' : undefined);
     }
     var next = null;
     try { next = localStorage.getItem('pc-next'); if (next) localStorage.removeItem('pc-next'); } catch (e) { next = null; }

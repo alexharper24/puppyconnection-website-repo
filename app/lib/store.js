@@ -382,10 +382,16 @@ export function isoDate(v) {
   return s;
 }
 
+export const READY_BEFORE_BORN = 'The go-home date is before the birth date. Check the year on both dates.';
+
 export function litterFields(body) {
   if (!body.breed_id) throw bad('Choose a breed.');
+  const born = isoDate(body.born_on), ready = isoDate(body.ready_on);
+  // 2026-12-24. Nine listed litters had a go-home date before the birth date, most from a wrong year,
+  // so every litter save refuses it: the portal, Add a puppy with a new litter, and the admin.
+  if (born && ready && ready < born) throw bad(READY_BEFORE_BORN);
   return {
-    breed_id: String(body.breed_id), born_on: isoDate(body.born_on), ready_on: isoDate(body.ready_on),
+    breed_id: String(body.breed_id), born_on: born, ready_on: ready,
     mom_weight_lb: num(body.mom_weight_lb, 300), dad_weight_lb: num(body.dad_weight_lb, 300),
     description: clean(body.description, 4000),
     // The saved mom and dad (migrations/0050), checked against the breeder by lib/parents.js checkLitterParents.

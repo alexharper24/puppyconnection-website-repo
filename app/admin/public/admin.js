@@ -1369,7 +1369,11 @@
       '<div class="grid-2">' + field('born_on', 'Born', l.born_on, { type: 'date' }) + field('ready_on', 'Ready to go home', l.ready_on, { type: 'date' }) + '</div>' +
       '<div class="grid-2">' + field('mom_weight_lb', 'Mother\'s weight (lb)', l.mom_weight_lb, { mode: 'decimal' }) + field('dad_weight_lb', 'Father\'s weight (lb)', l.dad_weight_lb, { mode: 'decimal' }) + '</div>' +
       field('description', 'About the litter', l.description, { textarea: true }),
-      function (body) { return api('PUT', '/api/litters/' + l.id, body); });
+      function (body) {
+        // The same rule the server holds (lib/store.js litterFields), said before the save is sent.
+        if (body.born_on && body.ready_on && body.ready_on < body.born_on) return Promise.reject(new Error('The go-home date is before the birth date. Check the year on both dates.'));
+        return api('PUT', '/api/litters/' + l.id, body);
+      });
   }
   function puppyEditor(data, p) {
     editorDrawer('Edit ' + p.name, data,

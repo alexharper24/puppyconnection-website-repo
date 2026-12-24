@@ -5,13 +5,24 @@
 (function () {
   // Amber, 2026-10-31. Ready now once the ready date is today or past, otherwise Ready and the date.
   // Takes "November 22, 2026" or "2026-11-22".
-  function readyText(when) {
-    var m = String(when).match(/^(\d{4})-(\d\d)-(\d\d)/), d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(when);
+  // 2026-12-24. A puppy under 49 days old is never Ready now. A ready date still ahead keeps its wording,
+  // and one that is today or past says nothing until the puppy is 49 days old. born is optional.
+  function dayOf(when) {
+    var m = String(when || '').match(/^(\d{4})-(\d\d)-(\d\d)/);
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(when || NaN);
+  }
+  function tooYoung(born) {
+    var b = dayOf(born), today = new Date(); today.setHours(0, 0, 0, 0);
+    return !isNaN(b) && Math.round((today - b) / 864e5) < 49;
+  }
+  function readyText(when, born) {
+    var d = dayOf(when);
     var today = new Date(); today.setHours(0, 0, 0, 0);
     if (isNaN(d)) return 'Ready ' + String(when).replace(/,? \d{4}$/, '');
-    return d <= today ? 'Ready now' : 'Ready ' + ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()] + ' ' + d.getDate();
+    if (d <= today) return tooYoung(born) ? '' : 'Ready now';
+    return 'Ready ' + ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()] + ' ' + d.getDate();
   }
-  document.querySelectorAll('.card-ready[data-ready]').forEach(function (el) { el.textContent = readyText(el.getAttribute('data-ready')); });
+  document.querySelectorAll('.card-ready[data-ready]').forEach(function (el) { el.textContent = readyText(el.getAttribute('data-ready'), el.getAttribute('data-born')); });
 
   'use strict';
 
@@ -140,7 +151,7 @@
           '<div class="card-breed">' + esc(l.breed || '') + '</div>' +
           '<div class="card-foot">' +
             '<span class="price">' + money(l.price) + '</span>' +
-            '<span class="card-ready">' + (l.ready_date ? esc(readyText(l.ready_date)) : '') + '</span>' +
+            '<span class="card-ready">' + (l.ready_date ? esc(readyText(l.ready_date, l.birthdate)) : '') + '</span>' +
           '</div>' +
         '</div>' +
       '</a>';
@@ -717,7 +728,7 @@
       : '';
 
     var facts = [
-      ['Breed', l.breed], ['Born', l.birthdate], ['Ready to go home', l.ready_date],
+      ['Breed', l.breed], ['Born', l.birthdate], ['Ready to go home', l.ready_date && dayOf(l.ready_date) <= new Date() && tooYoung(l.birthdate) ? null : l.ready_date],
       ['Deposit', l.deposit ? money(l.deposit) : null],
       ['Mother', l.mom_weight ? l.mom_weight + ' adult weight' : null],
       ['Father', l.dad_weight ? l.dad_weight + ' adult weight' : null],

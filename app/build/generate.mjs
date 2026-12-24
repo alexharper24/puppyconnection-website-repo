@@ -64,9 +64,18 @@ const longDate = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d\d)-(
 const shortDate = (iso) => (longDate(iso) || '').replace(/,? \d{4}$/, '');
 // Amber, 2026-10-31. A card says Ready now once the ready date is today or past, and the date while
 // it is still ahead. The site script redoes this on each visit, so a card never goes stale between builds.
-const readyLabel = (iso, nowMs) => {
-  const t = new Date(nowMs); const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-  return String(iso).slice(0, 10) <= today ? 'Ready now' : `Ready ${shortDate(iso)}`;
+// 2026-12-24. A puppy under 49 days old is never Ready now, whatever its ready date says. Twelve listed
+// puppies under seven weeks had a ready date already past, most from a wrong year. A ready date still
+// ahead keeps its wording, and one that is today or past says nothing until the puppy is 49 days old.
+const TOO_YOUNG_DAYS = 49;
+const localDay = (nowMs) => { const t = new Date(nowMs); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+const dayNumber = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : null; };
+const tooYoung = (born, nowMs) => { const b = dayNumber(born); return b != null && dayNumber(localDay(nowMs)) - b < TOO_YOUNG_DAYS; };
+/** True when the litter's ready date may be shown as it stands: ahead of today, or the puppy is 49 days old or more. */
+const readyHolds = (l, nowMs) => !!l.ready_on && (String(l.ready_on).slice(0, 10) > localDay(nowMs) || !tooYoung(l.born_on, nowMs));
+const readyLabel = (iso, nowMs, born) => {
+  if (String(iso).slice(0, 10) > localDay(nowMs)) return `Ready ${shortDate(iso)}`;
+  return tooYoung(born, nowMs) ? '' : 'Ready now';
 };
 // The three dots count toward n, so a clipped meta description stays within its limit (audit 2026-10-31).
 const clip = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length <= n ? t : `${t.slice(0, t.lastIndexOf(' ', n - 4) > 40 ? t.lastIndexOf(' ', n - 4) : n - 3)}...`; };
@@ -1135,7 +1144,7 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
       + (label ? `<span class="tag ${p.placed ? 'tag-sold' : 'tag-pending'}">${label}</span>` : '')
       + (p.mates > 1 ? `<span class="tag tag-litter">Litter of ${p.mates}</span>` : '')
       + `</div><div class="card-body"><div class="card-name">${esc(p.name)}</div><div class="card-breed">${esc(p.b.name)}</div>`
-      + `<div class="card-foot"><span class="price">${money(p.price)}</span><span class="card-ready"${p.l.ready_on && !p.placed ? ` data-ready="${esc(String(p.l.ready_on).slice(0, 10))}">${esc(readyLabel(p.l.ready_on, buildNow))}` : '>'}</span></div></div></a>`;
+      + `<div class="card-foot"><span class="price">${money(p.price)}</span><span class="card-ready"${p.l.ready_on && !p.placed ? ` data-ready="${esc(String(p.l.ready_on).slice(0, 10))}"${dayNumber(p.l.born_on) != null ? ` data-born="${esc(String(p.l.born_on).slice(0, 10))}"` : ''}>${esc(readyLabel(p.l.ready_on, buildNow, p.l.born_on))}` : '>'}</span></div></div></a>`;
   }
   // One photo in the puppy page's frame. A square or portrait photo stays whole over a blurred fill of
   // itself, as the cards do (Alex, 2026-11-01), and the fill of a later photo loads with that photo.
@@ -1248,7 +1257,7 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     const more = p.placed ? adoptedMore(p, b, mates) : { list: [] };
     const shownMates = p.placed ? mates.filter((x) => x.placed) : mates;
     const facts = [['Breed', p.b.name], ['Sex', p.sex ? p.sex[0].toUpperCase() + p.sex.slice(1) : null], ['Color', p.color], ['Coat type', p.coat],
-      ['Born', longDate(p.l.born_on)], ['Ready to go home', longDate(p.l.ready_on)], ['Deposit', p.deposit ? money(p.deposit) : null],
+      ['Born', longDate(p.l.born_on)], ['Ready to go home', p.placed || readyHolds(p.l, buildNow) ? longDate(p.l.ready_on) : null], ['Deposit', p.deposit ? money(p.deposit) : null],
       ['Mother', parentFact(p.l.mom, p.l.mom_weight_lb)], ['Father', parentFact(p.l.dad, p.l.dad_weight_lb)],
       ['Coat', p.hypoallergenic ? 'Hypoallergenic' : null, p.hypoallergenic && hypoGuide ? '<a href="guide-low-shedding-puppies.html">Hypoallergenic</a>' : null], ['Registration', p.registry], ['Markings', p.markings]].filter((f) => f[1]);
     // Workplan A3. The health details the breeder wrote, each optional, in one block.
@@ -1335,7 +1344,7 @@ ${shownMates.length ? `<section class="band band-warm">
 </section>` : ''}
 </main>`;
     const who = b ? ` from ${b.name}${place(b) ? ` in ${place(b)}` : ''}` : '';
-    const when = p.placed ? 'Adopted.' : p.l.ready_on ? `Ready to go home ${longDate(p.l.ready_on)}.` : 'Available now.';
+    const when = p.placed ? 'Adopted.' : readyHolds(p.l, buildNow) ? `Ready to go home ${longDate(p.l.ready_on)}.` : tooYoung(p.l.born_on, buildNow) ? '' : p.l.ready_on ? `Ready to go home ${longDate(p.l.ready_on)}.` : 'Available now.';
     write(pageFor.puppy(p.slug), {
       noindex: p.litterDone || (p.placed && !!p.unlist_after && Date.parse(p.unlist_after) <= now),
       // SEO plan P11. "for sale" only while the puppy is, since an adopted puppy's page stays up.

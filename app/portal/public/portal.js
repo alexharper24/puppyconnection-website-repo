@@ -1547,6 +1547,11 @@
     });
   }
 
+  // The same rule the server holds (lib/store.js litterFields), said before the save is sent.
+  function datesWrong(born, ready) {
+    return born && ready && ready < born ? 'The go-home date is before the birth date. Check the year on both dates.' : '';
+  }
+
   function litterDrawer(l) {
     var opts = state.breeds.map(function (b) { return '<option value="' + esc(b.id) + '"' + (l && l.breed_id === b.id ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('');
     openDrawer(l ? 'Edit litter' : 'Add a litter',
@@ -1570,6 +1575,8 @@
         form.addEventListener('submit', function (e) {
           e.preventDefault();
           var body = formData(form);
+          var wrong = datesWrong(body.born_on, body.ready_on);
+          if (wrong) { showError(form, new Error(wrong)); $('#l-ready', d).focus(); return; }
           (l ? api('PUT', '/api/litters/' + l.id, body) : api('POST', '/api/litters', body))
             .then(function () { drawerBack(); toast(l ? 'Litter saved' : 'Litter added'); litters(); })
             .catch(function (err) { showError(form, err); });
@@ -1975,7 +1982,10 @@
               });
               return;
             }
-            var lb = panel.body(); Object.keys(lb).forEach(function (k) { body[k] = lb[k]; });
+            var lb = panel.body();
+            var wrong = lb.new_litter ? datesWrong(lb.new_litter.born_on, lb.new_litter.ready_on) : '';
+            if (wrong) { showError(form, new Error(wrong)); $('#p-ready', d).focus(); return; }
+            Object.keys(lb).forEach(function (k) { body[k] = lb[k]; });
             // One key for as long as this form is open, so a repeated save is recognized (createPuppy in worker.js).
             body.request_id = form.requestKey = form.requestKey || requestKey();
           } else if (lit) {

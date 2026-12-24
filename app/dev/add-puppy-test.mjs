@@ -88,6 +88,7 @@ async function main() {
     ['a puppy with no price', { name: 'NoPrice', new_litter: fresh() }, 400],
     ['a puppy with no name', { price: '5', new_litter: fresh() }, 400],
     ['a new litter with no breed', { name: 'P', price: '5', new_litter: fresh({ breed_id: '' }) }, 400],
+    ['a new litter with a go-home date before the birth date', { name: 'P', price: '5', new_litter: fresh({ born_on: '2026-11-15', ready_on: '2026-01-10' }) }, 400],
     ['a breed that is not on the list', { name: 'P', price: '5', new_litter: fresh({ breed_id: 'breed-nope' }) }, 400],
     ['another breeder\'s mom on a new litter', { name: 'P', price: '5', new_litter: fresh({ mom_id: theirs }) }, 404],
     ['a dad picked as the mom', { name: 'P', price: '5', new_litter: fresh({ mom_id: dad }) }, 400],

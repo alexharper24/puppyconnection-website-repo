@@ -12,6 +12,7 @@
 import { now, ulid, addMinutes, bad, HttpError, timingSafeEqual } from './util.js';
 import { owned, settings, auditStmt, dirtyStmt } from './store.js';
 import { sendMail, alertOps, alertOnce } from './mail.js';
+import { handlePlanEvent } from './plans.js';
 
 const STRIPE_API = 'https://api.stripe.com/v1';
 const HOLD_MINUTES = 60;
@@ -492,7 +493,10 @@ export async function handleEvent(env, event, ctx, actor = { type: 'stripe', ema
 
   const obj = event.data?.object || {};
   let result = 'ignored';
-  switch (event.type) {
+  // Subscription plans (lib/plans.js). A plan event is handled there, and everything else as before.
+  const planResult = await handlePlanEvent(env, event, ctx);
+  if (planResult != null) result = planResult;
+  else switch (event.type) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
       result = (await fulfillCheckout(env, obj.id, 'webhook', ctx)).status;

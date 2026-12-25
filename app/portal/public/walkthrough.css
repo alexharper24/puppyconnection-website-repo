@@ -324,3 +324,11 @@
 .pc.phone .plain-card { padding: 0 1.2rem 1.5rem; }
 .pc.phone .plain-mark { margin: 0 -1.2rem 1.4rem; }
 .pc.phone .plain-site { position: static; display: block; text-align: right; margin: 0 0 .4rem; }
+
+/* The mom and dad pickers with Add a mom and Add a dad beside them, as in portal.css (2026-12-23). */
+.pc .par-box { container-type: inline-size; }
+.pc .par-box .field { margin: 0; min-width: 0; }
+.pc .par2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .6rem 1rem; }
+.pc .pp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: end; }
+.pc .pp .btn { white-space: nowrap; min-height: 44px; padding-inline: .75rem; font-size: .86rem; }
+@container (max-width: 459px) { .pc .par2 { grid-template-columns: minmax(0, 1fr); } }

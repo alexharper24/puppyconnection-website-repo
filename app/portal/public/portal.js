@@ -22,12 +22,13 @@
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
   /* Alex, 2026-12-19. A field can sit outside its form's box and still belong to it, through the
      form attribute, as the puppy editor's right-hand panels do. Asked of a form, these two also find
-     those fields, so every lookup, save and fill that starts from the form still sees them. */
+     those fields, so every lookup, save and fill that starts from the form still sees them. They are
+     looked for in the form's own tree, because a form set aside under another drawer is out of the page. */
   function $(sel, root) { return root && root.tagName === 'FORM' && root.id ? $$(sel, root)[0] || null : (root || document).querySelector(sel); }
   function $$(sel, root) {
     var a = Array.prototype.slice.call((root || document).querySelectorAll(sel));
     if (root && root.tagName === 'FORM' && root.id) {
-      Array.prototype.forEach.call(document.querySelectorAll('[form="' + root.id + '"]'), function (el) { if (a.indexOf(el) < 0 && el.matches(sel)) a.push(el); });
+      Array.prototype.forEach.call(root.getRootNode().querySelectorAll('[form="' + root.id + '"]'), function (el) { if (a.indexOf(el) < 0 && el.matches(sel)) a.push(el); });
     }
     return a;
   }
@@ -176,10 +177,13 @@
   }
 
   function showError(form, err) {
-    var box = $('.error', form);
+    // The line that says what a document filled in can also be marked as an error, and is not this one.
+    var box = $('.error:not([data-pf-status])', form);
     if (!box) { box = document.createElement('p'); box.className = 'error'; box.setAttribute('role', 'alert'); form.appendChild(box); }
     var extra = err.data && err.data.problems ? '<br>' + err.data.problems.map(function (p) { return esc(p.puppy) + ': ' + esc(p.reason); }).join('<br>') : '';
     box.innerHTML = esc(err.message) + extra;
+    // Save sits in a bar at the bottom of a record, so the message is brought into view.
+    if (form.closest('.drawer') && box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
   }
 
   // ------------------------------------------------------------ drawer
@@ -210,6 +214,10 @@
      Close, Escape and removing the record then go back one level with drawerBack(), to the drawer
      under it at the place it was scrolled to, or to the page when it was opened from the page. A
      drawer that redraws itself (a photo added, the puppy saved as new) stays on the same level. */
+  /* Alex, 2026-12-23, from Hope and Mary. opts.over opens a drawer on top of one with unsaved work, such
+     as Add a mom over a new puppy. The drawer underneath is set aside whole rather than opened again,
+     so everything typed, every held document and every file waiting to upload is there on return. Its
+     onReturn, when it has one, runs then. */
   var drawerStack = [], drawerReturn = null;
   function openDrawer(title, bodyHtml, onReady, opts) {
     opts = opts || {};
@@ -220,6 +228,11 @@
     var back = drawerReturn && Date.now() - drawerReturn.at < 20000 ? drawerReturn : null;
     drawerReturn = null;
     if (back) { again = true; keepTop = back.top; keepFocus = back.focus; }
+    else if (opts.over && old) {
+      again = false;
+      drawerStack.push({ node: old, scrim: $('#scrim'), top: $('.drawer-body', old).scrollTop, focus: lastFocus, at: document.activeElement });
+      lastFocus = null;
+    }
     else if (opts.from && old && !again) drawerStack.push({ reopen: opts.from, top: $('.drawer-body', old).scrollTop, focus: lastFocus });
     else if (!old) drawerStack = [];
     if (again) lastFocus = null;
@@ -233,8 +246,8 @@
       '<div class="drawer-body">' + bodyHtml + '</div>' + (opts.foot ? '<div class="drawer-foot">' + opts.foot + '</div>' : '');
     if (bodyHtml.indexOf(SPLIT) >= 0) { d.classList.add('wide'); splitColumns($('.drawer-body', d)); }
     document.body.appendChild(scrim); document.body.appendChild(d);
-    scrim.addEventListener('click', function () { drawerBack(); });
-    $$('[data-close]', d).forEach(function (c) { c.addEventListener('click', function () { drawerBack(); }); });
+    scrim.addEventListener('click', leaveDrawer);
+    $$('[data-close]', d).forEach(function (c) { c.addEventListener('click', leaveDrawer); });
     if (again) { d.classList.add('no-anim'); $('.drawer-body', d).scrollTop = keepTop; }
     else { var first = $('input, select, textarea, button:not([data-close])', d); if (first) first.focus(); }
     if (onReady) onReady(d);
@@ -251,8 +264,26 @@
   function drawerBack() {
     var e = drawerStack.pop();
     if (!e) return closeDrawer();
+    if (e.node) {
+      lastFocus = null; removeDrawer();
+      e.node.classList.add('no-anim');
+      document.body.appendChild(e.scrim); document.body.appendChild(e.node);
+      $('.drawer-body', e.node).scrollTop = e.top;
+      lastFocus = e.focus;
+      if (e.at && e.node.contains(e.at)) e.at.focus({ preventScroll: true });
+      if (e.node.onReturn) e.node.onReturn();
+      return;
+    }
     drawerReturn = { at: Date.now(), top: e.top, focus: e.focus };
     try { Promise.resolve(e.reopen()).catch(function () { closeDrawer(); }); } catch (err) { closeDrawer(); }
+  }
+
+  /* Close, Cancel, Escape or a press beside the drawer. A mom or dad being saved over a puppy is let
+     finish first, so it cannot be left half way. */
+  function leaveDrawer() {
+    var top = drawerStack[drawerStack.length - 1], f = $('#drawer form');
+    if (top && top.node && f && f.saving) return;
+    drawerBack();
   }
 
   /* Alex, 2026-12-06, from the puppy editor Amber approved on December 3, 2026. Each part of a
@@ -322,7 +353,7 @@
     if (b) b.focus();
   }, true);
   // A dialog over the drawer (Tap the face, a confirmation) takes its own Escape.
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('dialog[open]')) { if (tour) closeTour(); else if ($('#drawer')) drawerBack(); } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('dialog[open]')) { if (tour) closeTour(); else if ($('#drawer')) leaveDrawer(); } });
 
   /* Alex, 2026-11-01. The breeder walkthrough (walkthrough.js) in a panel over the portal. It opens by
      itself the first time a person is in an approved kennel, as its main contact or anyone managing
@@ -332,8 +363,8 @@
   function loadWalkthrough() {
     if (window.PCWalkthrough) return Promise.resolve();
     return new Promise(function (ok, fail) {
-      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/walkthrough.css?v=2'; document.head.appendChild(l);
-      var sc = document.createElement('script'); sc.src = '/walkthrough.js?v=5'; sc.onload = ok; sc.onerror = fail; document.head.appendChild(sc);
+      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/walkthrough.css?v=3'; document.head.appendChild(l);
+      var sc = document.createElement('script'); sc.src = '/walkthrough.js?v=6'; sc.onload = ok; sc.onerror = fail; document.head.appendChild(sc);
     });
   }
   function openTour(first) {
@@ -380,9 +411,50 @@
     var b = e.target.closest && e.target.closest('[data-relist], [data-checkout]');
     if (!b) return;
     b.disabled = true;
-    api('POST', '/api/checkouts', { puppy_ids: b.dataset.checkout ? b.dataset.checkout.split(',') : [b.dataset.relist] }).then(function (r) { location.href = r.url; })
+    var ids = b.dataset.checkout ? b.dataset.checkout.split(',') : [b.dataset.relist];
+    // Subscription plans. With room on the plan the puppies go live with no checkout.
+    if (planRoom(ids.length)) {
+      api('POST', '/api/listings/plan', { puppy_ids: ids }).then(function (r) { state.listings = null; toast(planListed(r)); render(); })
+        .catch(function (err) { b.disabled = false; toast(err.message); });
+      return;
+    }
+    api('POST', '/api/checkouts', { puppy_ids: ids }).then(function (r) { location.href = r.url; })
       .catch(function (err) { b.disabled = false; toast(err.message); });
   });
+  /* Subscription plans (lib/plans.js). The kennel's plan when it can list n more puppies with no
+     checkout, from the listings the screen already loaded. */
+  function planRoom(n) {
+    var p = (state.listings || {}).plan;
+    return p && p.plan && !p.reason && p.room >= (n || 1) ? p : null;
+  }
+  function planListed(r) {
+    return (r.listed === 1 ? '1 puppy is' : r.listed + ' puppies are') + ' listed on your plan, ' + r.in_use + ' of ' + r.limit + ' places in use. ' +
+      (r.listed === 1 ? 'It appears' : 'They appear') + ' on the site within a few minutes.';
+  }
+  /* The words on a button that lists n puppies: on the plan when it has room, or the single listing price. */
+  function listWords(n, name) {
+    var L = state.listings || {};
+    var what = n === 1 ? (name || '') : n === 2 ? 'both' : 'all ' + n;
+    if (planRoom(n)) return 'List ' + (what || 'it') + ' on your plan';
+    return 'Pay ' + money(n * L.fee_cents) + ' to list' + (what ? ' ' + what : '');
+  }
+  /* Where the plan stands, for the screens that list: the counter, a failed card, or the limit with the
+     single listing and the next plan up. */
+  /* For a breeder with no plan, one line that says a plan exists and where it is (Alex, 2026-12-24).
+     The Overview steps and the Pay to list screen spoke only of the single listing. */
+  function planOffer() {
+    var f = (state.config || {}).plan_from, p = (state.listings || {}).plan;
+    if (!f || (p && p.plan)) return '';
+    return 'Listing several puppies? A monthly plan starts at ' + esc(money(f.price_cents)) + ' a month for up to ' + f.limit + ' puppies. <a href="#/plan">See the plans</a>.';
+  }
+  function planLine() {
+    var p = (state.listings || {}).plan, L = state.listings || {};
+    if (!p || !p.plan) return planOffer() ? '<p class="notice">' + planOffer() + '</p>' : '';
+    var count = '<b>' + esc(p.plan.name) + ' plan, up to ' + p.limit + ' puppies.</b> ' + p.in_use + ' of ' + p.limit + ' places in use.';
+    if (p.reason === 'past_due') return '<p class="notice notice-alert">' + count + ' The last plan payment did not go through, so new plan listings are paused. <a href="#/plan">Update your card</a>. Your listings stay on the site.</p>';
+    if (p.room <= 0) return '<p class="notice">' + count + ' Every place is in use, so an extra puppy is ' + esc(money(L.fee_cents)) + ' as a single listing. Marking a puppy placed frees a place. <a href="#/plan">See when the next plan up costs less</a>.</p>';
+    return '<p class="notice notice-ok">' + count + ' A puppy lists with no checkout while the plan has room.</p>';
+  }
 
   // ------------------------------------------------------------ sign in
   /* Launch workplan A26. A password, with an authenticator app if the person set one up, or Google.
@@ -416,7 +488,7 @@
         '<div class="field"><label for="bn">Business name</label><input id="bn" name="business_name" type="text" autocomplete="organization"></div>' +
         (c.turnstile_site_key ? '<div class="field"><div class="cf-turnstile" data-sitekey="' + esc(c.turnstile_site_key) + '" data-action="auth"></div></div>' : '') +
         '<button class="btn btn-primary" type="submit">Create my account</button></form>' +
-        '<p class="muted small">Already listed with us? <a href="/" data-mode="signin">Sign in</a>.</p>';
+        '<p class="small" id="have-account" style="margin-top:.9rem">Already have an account? <a href="/" data-mode="signin">Sign in</a></p>';
     } else {
       body = '<h1>Breeder portal</h1><p>List your litters and puppies on Puppy Connection.</p>' +
         (/google=failed/.test(location.search) ? '<p class="notice notice-alert">Google sign-in did not go through. Please try again, or use your email and password below.</p>' : '') +
@@ -529,6 +601,8 @@
   function nav(me) {
     var status = me.status;
     var listing = [['', 'Overview'], ['litters', 'Litters and puppies'], ['parents', 'Moms and dads'], ['pay', 'Pay to list'], ['stats', 'Views and clicks']];
+    // Subscription plans, once the plan prices are set (lib/plans.js).
+    if ((state.config || {}).plans) listing.splice(4, 0, ['plan', 'Plan']);
     var account = [['profile', 'Profile'], ['payments', 'Payments'], ['account', 'Account'], ['help', 'Help']];
     // Alex, 2026-11-09. A kennel added in the portal drafts its listings while it waits, with no paying yet.
     if (status === 'pending' && me.drafts_ok) return [['Your listings', listing.slice(0, 3)], ['Account', [['profile', 'Profile'], ['account', 'Account'], ['help', 'Help']]]];
@@ -832,8 +906,7 @@
         (due.length === 1 ? esc(due[0].name) + ' is not on the site yet.' : due.length + ' puppies are not on the site yet.') +
         '</b> Families cannot see ' + (due.length === 1 ? 'it' : 'them') + ' until ' + (due.length === 1 ? 'it is' : 'they are') + ' listed.' +
         (due.length > 1 ? ' <a href="#/pay">Choose which to list</a>' : '') + '</p>' +
-        '<button type="button" class="btn btn-gold" data-checkout="' + esc(due.map(function (x) { return x.id; }).join(',')) + '">Pay ' + esc(money(due.length * L.fee_cents)) + ' to list ' +
-        (due.length === 1 ? esc(due[0].name) : due.length === 2 ? 'both' : 'all ' + due.length) + '</button></div>' : '';
+        '<button type="button" class="btn btn-gold" data-checkout="' + esc(due.map(function (x) { return x.id; }).join(',')) + '">' + esc(listWords(due.length, due[0].name)) + '</button></div>' : '';
       shell(html + dueNote + firstSteps(L, all, live) + '<div class="stats">' +
         '<a class="stat" href="#/litters"><b>' + live + '</b><span>Live on the site</span></a>' +
         '<a class="stat" href="#/litters"><b>' + drafts + '</b><span>Drafts</span></a>' +
@@ -847,28 +920,24 @@
   }
 
   /* Alex, 2026-11-01. Until a breeder has a puppy on the site, the Overview leads them through the
-     order the portal needs: a mom or dad can only be picked on a litter once it is saved under Moms
-     and dads, so the parents come first, then the litter, the puppies and paying to list. Each step
-     is ticked from what the breeder has saved, and the first one not done carries the button. */
+     order most breeders work: a puppy with its litter, then the mom and dad, which are optional and can
+     be added at any point (Alex, 2026-12-23), then paying to list. Each step is ticked from what the
+     breeder has saved, and the button is on the next one that listing a puppy needs. */
   function firstSteps(L, all, live) {
     if (live) return '';
-    var parents = (L.parents || []).filter(function (p) { return !p.archived_at; });
-    var moms = parents.filter(function (p) { return p.sex === 'female'; }).length, dads = parents.length - moms;
     var litters = L.litters.filter(function (l) { return !l.archived_at; });
-    var picked = litters.some(function (l) { return l.mom_id || l.dad_id; });
+    var picked = litters.some(function (l) { return l.mom_id && l.dad_id; });
     var priced = all.filter(function (x) { return x.price_cents != null; }).length;
     var steps = [
-      { done: moms > 0 && dads > 0, title: 'Add the mom and the dad', text: 'Save each parent once under Moms and dads, with a photo and their health testing. You pick them on the litter next, so they come first.', href: '#/parents', btn: 'Moms and dads' },
-      { done: picked, title: 'Start a litter', text: 'Choose the breed, the birth date and the date the puppies can go home, and pick the mom and dad you saved.', href: '#/litters', btn: 'Add a litter' },
-      { done: priced > 0, title: 'Add the puppies', text: 'Add each puppy to the litter with its price and at least ' + plural(L.min_photos || 1, 'photo') + '.', href: '#/litters', btn: 'Litters and puppies' },
-      { done: false, title: 'Pay to list', text: 'Pay ' + money(L.fee_cents) + ' per puppy to list it ' + term(L) + '. Finish the litter first and pay for all its puppies together.', href: '#/pay', btn: 'Pay to list' },
+      { done: priced > 0, title: 'Add a puppy and its litter', text: 'Press Add a puppy, give the litter its breed and dates, and give the puppy its price and at least ' + plural(L.min_photos || 1, 'photo') + '. Add the rest of the litter the same way, or all at once with Add several.', href: '#/litters', btn: 'Litters and puppies' },
+      { done: picked, title: 'Add the mom and the dad', text: 'Optional. Press Add a mom or Add a dad beside the litter, or save them at any time under Moms and dads. Families see both parents on every puppy page.' },
+      { done: false, title: 'Pay to list', text: 'Pay ' + money(L.fee_cents) + ' per puppy to list it ' + term(L) + '. Finish the litter first and pay for all its puppies together.', href: '#/pay', btn: 'Pay to list', more: planOffer() },
     ];
-    var now = -1;
-    steps.forEach(function (s, i) { if (now < 0 && !s.done) now = i; });
+    var now = priced > 0 ? 2 : 0;
     return '<div class="card"><h2>Your first listing</h2><ol class="steps">' + steps.map(function (s, i) {
       return '<li class="' + (s.done ? 'done' : i === now ? 'now' : '') + '"><span class="dot">' + (i + 1) + '</span><div><b>' + esc(s.title) + '</b>' +
-        '<div class="muted small">' + esc(s.text) + '</div>' +
-        (i === now ? '<a class="btn btn-sm' + (i === 3 ? ' btn-gold' : '') + '" href="' + s.href + '" style="margin-top:.4rem">' + esc(s.btn) + '</a>' : '') + '</div></li>';
+        '<div class="muted small">' + esc(s.text) + (s.more ? ' ' + s.more : '') + '</div>' +
+        (i === now ? '<a class="btn btn-sm' + (i === 2 ? ' btn-gold' : '') + '" href="' + s.href + '" style="margin-top:.4rem">' + esc(s.btn) + '</a>' : '') + '</div></li>';
     }).join('') + '</ol><p class="small" style="margin:.6rem 0 0"><a href="#/help" data-tour>See how it works, in three minutes</a></p></div>';
   }
 
@@ -1254,7 +1323,7 @@
     }
     if (x.publication_state === 'expired') return { tone: 'warn', text: 'The listing ended' + (x.expires_at ? ' on ' + day(x.expires_at) : '') + '. Renew it for ' + fee + ' to put it back on the site.', renew: !x.pay_block };
     if (x.publication_state === 'published') return { tone: 'warn', text: 'Paid for, but not showing on the site right now, because your account is paused.' };
-    if (!x.pay_block) return { tone: 'gold', text: 'Ready to list for ' + fee + '.' + place, pay: true };
+    if (!x.pay_block) return { tone: 'gold', text: (planRoom(1) ? 'Ready to list on your plan.' : 'Ready to list for ' + fee + '.') + place, pay: true };
     var needs = (x.needs && x.needs.length) ? 'Before it can be paid for, it needs ' + x.needs.join(' and ') + '.' : x.pay_block;
     return { tone: '', text: needs };
   }
@@ -1264,16 +1333,20 @@
     var here = findLitter(x.litter_id);
     if (!here) return '';
     var others = (state.listings.litters || []).filter(function (l) { return !l.archived_at && l.id !== here.id && l.breed_id === here.breed_id; });
-    var label = function (l) {
-      var mom = l.mom_id ? parentName(l.mom_id) : '', dad = l.dad_id ? parentName(l.dad_id) : '';
-      return (l.born_on ? 'Born ' + day(l.born_on) : 'No birth date') + (mom || dad ? ', ' + [mom, dad].filter(Boolean).join(' and ') : ', no parents picked') + ', ' + plural(l.puppies.filter(function (p) { return p.publication_state !== 'archived'; }).length, 'puppy', 'puppies');
-    };
     return '<details class="move-litter"><summary>Not in the right litter?</summary>' +
       '<form id="move-litter" class="dsec-line" novalidate><div class="field" style="margin:0"><label for="move-to">Move ' + esc(x.name) + ' to</label><select id="move-to"><option value="">Choose a litter</option>' +
-      others.map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(label(l)) + '</option>'; }).join('') +
+      others.map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(litterLabel(l)) + '</option>'; }).join('') +
       '<option value="new">A new litter of its own (same breed and dates)</option></select></div>' +
       '<button class="btn btn-sm btn-act" type="submit">Move</button></form>' +
       '<p class="hint">Littermates share a mom, a dad and a birth date. Photos and documents move with the puppy.</p></details>';
+  }
+  function pupCount(l) { return (l.puppies || []).filter(function (p) { return p.publication_state !== 'archived'; }).length; }
+  /* One litter in a list, by its birth date, parents and puppies, with the breed first where it varies. */
+  function litterLabel(l, breed) {
+    var mom = l.mom_id ? parentName(l.mom_id) : '', dad = l.dad_id ? parentName(l.dad_id) : '';
+    var born = l.born_on ? 'Born ' + day(l.born_on) : 'No birth date';
+    return (breed ? l.breed_name + ', ' + born.charAt(0).toLowerCase() + born.slice(1) : born) +
+      (mom || dad ? ', ' + [mom, dad].filter(Boolean).join(' and ') : ', no parents picked') + ', ' + plural(pupCount(l), 'puppy', 'puppies');
   }
   /* Alex, 2026-10-31. The next step for a saved puppy that can be listed, at the foot of its form. */
   function payNext(x) {
@@ -1281,7 +1354,7 @@
     if (!s.pay && !s.renew) return '';
     return '<div class="pay-next"><p><b>' + esc(x.name) + (s.renew ? ' can be renewed.' : ' is ready to list.') + '</b> ' +
       (s.renew ? 'Renew to keep the listing on the site.' : 'Pay now, or add the rest of the litter first and pay for them together.') + '</p>' +
-      '<a class="btn btn-gold" data-pay-next href="#/pay?p=' + esc(x.id) + '">' + (s.renew ? 'Renew ' : 'Pay to list ') + esc(x.name) + (fee ? ', ' + esc(fee) : '') + '</a></div>';
+      '<a class="btn btn-gold" data-pay-next href="#/pay?p=' + esc(x.id) + '">' + (s.renew ? 'Renew ' : planRoom(1) ? 'List ' : 'Pay to list ') + esc(x.name) + (planRoom(1) ? ' on your plan' : fee ? ', ' + esc(fee) : '') + '</a></div>';
   }
   function standingLine(x) {
     var s = standing(x);
@@ -1292,7 +1365,7 @@
       var fee = money((state.listings || {}).fee_cents);
       var canPay = state.me && state.me.status === 'approved';
       return '<div class="standing-pay"><p><b>Not on the site yet.</b> Families cannot see ' + esc(x.name) + ' until it is listed.</p>' +
-        (canPay ? '<button type="button" class="btn btn-sm btn-gold" data-checkout="' + esc(x.id) + '">Pay ' + esc(fee) + ' to list</button>'
+        (canPay ? '<button type="button" class="btn btn-sm btn-gold" data-checkout="' + esc(x.id) + '">' + (planRoom(1) ? 'List on your plan' : 'Pay ' + esc(fee) + ' to list') + '</button>'
           : '<a class="btn btn-sm btn-gold" href="#/pay?p=' + esc(x.id) + '">Pay to list</a>') + '</div>';
     }
     return '<div class="standing' + (s.tone ? ' standing-' + s.tone : '') + '">' + esc(s.text) +
@@ -1307,12 +1380,11 @@
     Promise.all([loadListings(), loadBreeds()]).then(function (res) {
       var L = res[0];
       var active = L.litters.filter(function (l) { return !l.archived_at; });
-      var html = head('Litters and puppies', 'Each litter holds its puppies. Add photos to a puppy, then pay to list it.', canEdit ? '<button class="btn btn-primary" id="add-litter">Add a litter</button>' : '');
+      var html = head('Litters and puppies', 'Each litter holds its puppies. Add photos to a puppy, then pay to list it.', canEdit ? '<button class="btn btn-primary" data-new-puppy>Add a puppy</button><button class="btn" id="add-litter">Add a litter</button>' : '');
       if (!canEdit) html += '<p class="notice">' + (me.status === 'suspended' ? 'Your account is paused, so this is read only.' : 'Litters open once your account is approved.') + '</p>';
-      var hasParents = (L.parents || []).some(function (p) { return !p.archived_at; });
-      // Alex, 2026-11-01. A litter picks its mom and dad from Moms and dads, so with none saved the first step is there.
-      if (!active.length) html += '<div class="card">' + empty('No litters yet', canEdit ? (hasParents ? 'Add a litter and pick its mom and dad, then add each puppy to it.' : 'Save the mom and dad under Moms and dads first, so you can pick them on the litter. Then add the litter and each puppy.') : '',
-        canEdit ? '<div class="btn-row" style="justify-content:center">' + (hasParents ? '' : '<a class="btn btn-primary" href="#/parents">Add the mom and dad</a>') + '<button class="btn' + (hasParents ? ' btn-primary' : '') + '" data-first-litter>Add a litter</button></div>' : '') + '</div>';
+      // Alex, 2026-12-23, from Hope and Mary. A puppy makes its litter as it is added, and the mom and dad can be added there too.
+      if (!active.length) html += '<div class="card">' + empty('No litters yet', canEdit ? 'Add a puppy and its litter together. You can add the mom and dad there too, now or later.' : '',
+        canEdit ? '<div class="btn-row" style="justify-content:center"><button class="btn btn-primary" data-new-puppy>Add a puppy</button><button class="btn" data-first-litter>Add a litter</button></div>' : '') + '</div>';
       // Alex, 2026-10-31. Find a puppy by name, breed, color or sex, and narrow by status, for kennels with many puppies.
       var total = active.reduce(function (n, l) { return n + l.puppies.filter(function (x) { return x.publication_state !== 'archived'; }).length; }, 0);
       if (total > 1) html += '<div class="pup-search"><label class="sr" for="pup-q">Find a puppy</label><input id="pup-q" type="search" placeholder="Find a puppy by name, breed, color or sex" autocomplete="off">' +
@@ -1329,8 +1401,8 @@
           (function () {
             var due = pups.filter(function (x) { return standing(x).pay; });
             if (due.length < 2 || me.status !== 'approved') return '';
-            return '<div class="litter-pay"><p><b>' + due.length + ' puppies in this litter are not on the site yet.</b> List them together in one payment.</p>' +
-              '<button type="button" class="btn btn-gold" data-checkout="' + esc(due.map(function (x) { return x.id; }).join(',')) + '">Pay ' + esc(money(due.length * L.fee_cents)) + ' to list ' + (due.length === 2 ? 'both' : 'all ' + due.length) + '</button></div>';
+            return '<div class="litter-pay"><p><b>' + due.length + ' puppies in this litter are not on the site yet.</b> ' + (planRoom(due.length) ? 'List them together on your plan.' : 'List them together in one payment.') + '</p>' +
+              '<button type="button" class="btn btn-gold" data-checkout="' + esc(due.map(function (x) { return x.id; }).join(',')) + '">' + esc(listWords(due.length)) + '</button></div>';
           })() +
           (pups.length ? '<div class="puppy-grid">' + pups.map(function (x) {
             var img = x.photos[0] ? '<img class="thumb" src="' + esc(cardUrl(x.photos[0].url)) + '" alt="">' : '<div class="thumb-empty">No photo</div>';
@@ -1380,6 +1452,7 @@
         pq.addEventListener('input', findPups); pst.addEventListener('change', findPups);
       }
       $$('#add-litter, [data-first-litter]').forEach(function (b) { b.addEventListener('click', function () { litterDrawer(null); }); });
+      $$('[data-new-puppy]').forEach(function (b) { b.addEventListener('click', function () { puppyDrawer(null); }); });
       $$('[data-edit-litter]').forEach(function (b) { b.addEventListener('click', function () { litterDrawer(findLitter(b.dataset.editLitter)); }); });
       $$('[data-add-puppy]').forEach(function (b) { b.addEventListener('click', function () { puppyDrawer(null, b.dataset.addPuppy); }); });
       $$('[data-edit-puppy]').forEach(function (b) { b.addEventListener('click', function () { puppyDrawer(findPuppy(b.dataset.editPuppy)); }); });
@@ -1400,7 +1473,7 @@
           var x = findPuppy(b.dataset.avail);
           b.disabled = true;
           api('PUT', '/api/puppies/' + x.id + '/availability', { availability: b.dataset.to, version: x.version })
-            .then(function () { toast(x.name + (b.dataset.to === 'placed' ? ' marked placed' : ' marked available')); litters(); })
+            .then(function (r) { toast((r && r.message) || x.name + (b.dataset.to === 'placed' ? ' marked placed' : ' marked available')); litters(); })
             .catch(function (err) { b.disabled = false; toast(err.message); });
         });
       });
@@ -1467,16 +1540,58 @@
 
   // Workplan A19. The saved moms and dads to pick from. A removed one stays on a litter that has it.
   function parentName(id) { var p = ((state.listings && state.listings.parents) || []).filter(function (x) { return x.id === id; })[0]; return p ? p.name : ''; }
-  function parentPickers(l) {
+  /* Alex, 2026-12-23, from Hope and Mary. Mom and Dad, each with a button that adds a missing one
+     without leaving the form. The parents are optional everywhere. */
+  function parentPickers(l, canEdit) {
     var all = (state.listings && state.listings.parents) || [];
     function pick(col, sex, label) {
-      var cur = l ? l[col] : '';
+      var cur = (l && l[col]) || '';
       var opts = all.filter(function (p) { return p.sex === sex && (!p.archived_at || p.id === cur); });
-      return '<div class="field"><label for="l-' + col + '">' + label + '</label><select id="l-' + col + '" name="' + col + '"><option value="">Not chosen</option>' +
-        opts.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></div>';
+      return '<div class="pp"><div class="field"><label for="l-' + col + '">' + label + '</label><select id="l-' + col + '" name="' + col + '" data-was="' + esc(cur) + '"' + (canEdit ? '' : ' disabled') + '><option value="">Not chosen</option>' +
+        opts.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></div>' +
+        (canEdit ? '<button type="button" class="btn" data-add-parent="' + sex + '">Add a ' + label.toLowerCase() + '</button>' : '') + '</div>';
     }
-    return '<div class="grid-2">' + pick('mom_id', 'female', 'Mom') + pick('dad_id', 'male', 'Dad') + '</div>' +
-      '<p class="hint" style="margin:-.4rem 0 1rem">' + (all.length ? 'Families see both parents on every puppy page. ' : 'Save each mom and dad once, then pick them here. ') + '<a href="#/parents">Moms and dads</a></p>';
+    return '<div class="par-box"><div class="par2">' + pick('mom_id', 'female', 'Mom') + pick('dad_id', 'male', 'Dad') + '</div></div>';
+  }
+  var PARENTS_HINT = 'Parents are optional, and you can add them later. Families see both on every puppy page.';
+  /* The breed to start a new parent on: the litter's, only when it is one breed. A cross has parents of
+     other breeds, and a breed with no test program on file could be either, so both stay blank. */
+  function parentBreed(br) {
+    var c = br && catalogFor(br.slug);
+    return c && !c.general && c.sources.length === 1 ? c.slug : '';
+  }
+  /* Add a mom and Add a dad, on the form's own pickers. info() says, at the time of the press, which
+     litter it is for and where saving goes back to: { litter, back, breed }. */
+  function wireParentAdds(d, form, info) {
+    // Fetched now, so the first press opens the form at once.
+    if (!state.parents) loadParents().catch(function () { /* the press tries again and says why */ });
+    d.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-add-parent]');
+      if (!b) return;
+      var sex = b.dataset.addParent, col = sex === 'female' ? 'mom_id' : 'dad_id';
+      (state.parents ? Promise.resolve() : loadParents()).then(function () {
+        if (!form.isConnected) return;
+        var at = info();
+        parentDrawer(null, sex, { litter: at.litter, back: at.back, breed: parentBreed(at.breed),
+          // True while this form is the one waiting underneath.
+          here: function () { var t = drawerStack[drawerStack.length - 1]; return !!t && !!t.node && t.node.contains(form); },
+          pick: function (p) {
+            var list = (state.listings && state.listings.parents) || [], had = list.filter(function (q) { return q.id === p.id; })[0];
+            if (had) had.name = p.name;
+            else { list.push({ id: p.id, name: p.name, sex: sex, archived_at: null }); list.sort(function (a, c) { return a.name < c.name ? -1 : a.name > c.name ? 1 : 0; }); }
+            var sel = $('[name=' + col + ']', form), o = $$('option', sel).filter(function (q) { return q.value === p.id; })[0];
+            if (!o) { o = document.createElement('option'); o.value = p.id; sel.appendChild(o); }
+            o.textContent = p.name;
+            sel.value = p.id;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+          } });
+      }).catch(function (err) { toast(err.message); });
+    });
+  }
+
+  // The same rule the server holds (lib/store.js litterFields), said before the save is sent.
+  function datesWrong(born, ready) {
+    return born && ready && ready < born ? 'The go-home date is before the birth date. Check the year on both dates.' : '';
   }
 
   function litterDrawer(l) {
@@ -1488,16 +1603,22 @@
       '<div class="field"><label for="l-ready">Ready to go home</label><input id="l-ready" name="ready_on" type="date" value="' + esc(l ? l.ready_on : '') + '"></div></div>' +
       '<div class="grid-2"><div class="field"><label for="l-mom">Mom\'s weight (lb)</label><input id="l-mom" name="mom_weight_lb" type="number" min="0" step="0.1" value="' + esc(l ? l.mom_weight_lb : '') + '"></div>' +
       '<div class="field"><label for="l-dad">Dad\'s weight (lb)</label><input id="l-dad" name="dad_weight_lb" type="number" min="0" step="0.1" value="' + esc(l ? l.dad_weight_lb : '') + '"></div></div>' +
-      parentPickers(l) +
+      parentPickers(l, drafting(state.me)) + '<p class="hint" style="margin:.5rem 0 1rem">' + PARENTS_HINT + '</p>' +
       '<div class="field"><label for="l-desc">About this litter</label><textarea id="l-desc" name="description">' + esc(l ? l.description : '') + '</textarea></div>' +
       '<div class="btn-row"><button class="btn btn-primary" type="submit">' + (l ? 'Save litter' : 'Add litter') + '</button></div></form>' +
       (l ? litterPups(l, drafting(state.me)) + dangerZone('archive-litter', 'Remove litter') : ''),
       function (d) {
         var form = $('#litter', d);
         breedSearch($('#l-breed', d));
+        wireParentAdds(d, form, function () {
+          var b = breedById($('#l-breed', d).value);
+          return { litter: (l ? 'the ' : 'the new ') + (b ? b.name + ' ' : '') + 'litter' + (l && l.born_on ? ' born ' + day(l.born_on) : ''), back: 'the litter', breed: b };
+        });
         form.addEventListener('submit', function (e) {
           e.preventDefault();
           var body = formData(form);
+          var wrong = datesWrong(body.born_on, body.ready_on);
+          if (wrong) { showError(form, new Error(wrong)); $('#l-ready', d).focus(); return; }
           (l ? api('PUT', '/api/litters/' + l.id, body) : api('POST', '/api/litters', body))
             .then(function () { drawerBack(); toast(l ? 'Litter saved' : 'Litter added'); litters(); })
             .catch(function (err) { showError(form, err); });
@@ -1527,8 +1648,9 @@
   // can still type any color; the coat choice appears only for breeds with more than one coat.
   function breedOfLitter(id) {
     var lit = ((state.listings && state.listings.litters) || []).filter(function (l) { return l.id === id; })[0];
-    return lit ? state.breeds.filter(function (b) { return b.id === lit.breed_id; })[0] || null : null;
+    return lit ? breedById(lit.breed_id) : null;
   }
+  function breedById(id) { return state.breeds.filter(function (b) { return b.id === id; })[0] || null; }
   function colorField(idp, value, br, dis, hint) {
     var opts = br && br.colors && br.colors.length ? br.colors : [];
     return '<div class="field"><label for="' + idp + '-color">Color</label><input id="' + idp + '-color" name="color" type="text" autocomplete="off"' +
@@ -1552,14 +1674,17 @@
      order. When the fields a save needs are filled, choosing one saves the record and uploads it.
      Until then the files wait on the record, a note says so, and they upload with the first save,
      whichever button makes it. A save that fails keeps them waiting. */
-  var pendingUpload = null;
+  /* Alex, 2026-12-23. The waiting files stay on their own form (form.queued) until its save has worked,
+     and are handed to the saved record by name, so a mom's files can never land on the puppy under her. */
   function missingFields(form) {
     return $$('[required]', form).filter(function (el) { return !String(el.value || '').trim(); }).map(function (el) {
-      var l = el.id ? $('label[for="' + el.id + '"]', form) : null;
+      // A breed box is searched by typing, which moves its label to the search field (combo.js).
+      var l = (el.id ? $('label[for="' + el.id + '"]', form) : null) || (el.closest('.field') && $('label', el.closest('.field')));
       return l ? l.textContent.trim() : el.name;
     });
   }
-  function saveFirstUploads(d, form) {
+  /* wait(), when given, says the files should wait for the save button even with every field filled. */
+  function saveFirstUploads(d, form, wait) {
     form.queued = [];
     var note = $('.new-upload-held', d);
     function show() {
@@ -1571,8 +1696,6 @@
         (miss.length ? '. Still needed to save: ' + miss.join(', ') + '.' : '.') : '';
     }
     form.addEventListener('input', show);
-    // Runs after the record's own submit handler starts its save, so the waiting files go with it.
-    form.addEventListener('submit', function () { pendingUpload = form.queued.length ? form.queued.slice() : null; });
     $$('.d-side input[type=file], .new-uploads input[type=file]', d).forEach(function (input) {
       input.addEventListener('change', function () {
         var files = Array.prototype.slice.call(input.files || []);
@@ -1580,20 +1703,20 @@
         var own = input.closest('form'), fields = {};
         if (own && own !== form) $$('select, input[type=text], input[type=radio]:checked', own).forEach(function (el) { if (el.name) fields[el.name] = el.value; });
         var sel = '#' + input.id, q = form.queued.filter(function (e) { return e.sel === sel; })[0];
-        if (q) { q.files = q.files.concat(files); Object.keys(fields).forEach(function (k) { q.fields[k] = fields[k]; }); }
+        // A field that takes one file keeps the last one chosen.
+        if (q) { q.files = input.multiple ? q.files.concat(files) : files; Object.keys(fields).forEach(function (k) { q.fields[k] = fields[k]; }); }
         else form.queued.push({ sel: sel, files: files, fields: fields });
         try { input.value = ''; } catch (e) { /* the same file can still be chosen again */ }
         show();
-        if (!missingFields(form).length) { if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true })); }
+        if (!missingFields(form).length && !(wait && wait())) { if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true })); }
       });
     });
   }
-  function carryUpload(d) {
-    var list = pendingUpload; pendingUpload = null;
-    if (!list) return;
-    (Array.isArray(list) ? list : [list]).forEach(function (p) {
+  /* Resolves when every file is up, with a line for each that was not. */
+  function carryUpload(d, list) {
+    return Promise.all((list || []).map(function (p) {
       var input = $(p.sel, d);
-      if (!input) return;
+      if (!input) return '';
       var own = input.closest('form');
       if (own) Object.keys(p.fields).forEach(function (k) {
         $$('[name="' + k + '"]', own).forEach(function (el) { if (el.type === 'radio') el.checked = el.value === p.fields[k]; else el.value = p.fields[k]; });
@@ -1601,9 +1724,11 @@
       try {
         var dt = new DataTransfer(); p.files.forEach(function (f) { dt.items.add(f); });
         input.files = dt.files;
+        input.work = null;
         input.dispatchEvent(new Event('change'));
-      } catch (e) { toast('Saved. Choose the file again to upload it.'); }
-    });
+      } catch (e) { toast('Saved. Choose the file again to upload it.'); return 'Choose the file again to upload it.'; }
+      return input.work;
+    })).then(function (said) { return said.filter(Boolean); });
   }
   var NEW_UPLOAD_NOTE = '<p class="hint new-upload-note">You can choose photos, a video or documents at any point. They upload as soon as the record is saved.</p>' +
     '<p class="hint new-upload-held" role="status" hidden></p>';
@@ -1620,14 +1745,18 @@
     $$('input, select, textarea', form).forEach(function (el) {
       if (!el.name || el.type === 'file' || el.name === 'version') return;
       if (el.type === 'hidden' && el.name !== 'availability') return;
+      // A mom or dad counts as typed only when it was changed here, so a redraw shows the litter as it is now.
+      if (el.dataset.was != null && el.value === el.dataset.was) return;
       var check = el.type === 'checkbox' || el.type === 'radio';
       vals.push({ name: el.name, value: el.value, check: check, on: check && el.checked, tag: el.tagName,
         marked: check ? !!el.closest('.prefilled-check') : !!el.closest('.prefilled') });
     });
-    return { sel: sel, id: String(id), vals: vals, held: form.heldDocs || [] };
+    return { sel: sel, id: String(id), litter: form.dataset.litter, vals: vals, held: form.heldDocs || [] };
   }
   function restoreEdits(d, form, kept) {
     if (!kept || !form || form.dataset.rec !== kept.id) return;
+    // A puppy moved to another litter leaves unsaved parent picks behind with the old one.
+    if (kept.litter !== form.dataset.litter) kept.vals = kept.vals.filter(function (v) { return v.name !== 'mom_id' && v.name !== 'dad_id'; });
     var find = function (v) { return $$('[name="' + v.name + '"]', form).filter(function (el) { return !v.check || el.value === v.value; })[0]; };
     // The breed first, because choosing it redraws the health test list the tests are ticked in.
     kept.vals.sort(function (a, b) { return (b.name === 'breed') - (a.name === 'breed'); }).forEach(function (v) {
@@ -1680,7 +1809,100 @@
   }
   var INCLUDE_SHORT = { 'Available for on-site pickup': 'On-site pickup', 'Available for local delivery': 'Local delivery', 'Available for shipping': 'Shipping' };
 
-  function puppyDrawer(x, litterId, from) {
+  /* Alex, 2026-12-23, from Hope and Mary. The first panel of the puppy editor. A new puppy goes in a
+     litter the kennel has or a new one made with it, and a saved puppy shows the litter it is in.
+     Both pick the mom and dad here, and a missing one is added without leaving the puppy. */
+  function litterPanel(x, lit, canEdit) {
+    if (x) {
+      if (!lit) return '';
+      var n = pupCount(lit);
+      return pn('Litter and parents', '<p>' + esc(lit.breed_name) + ' litter, ' + (lit.born_on ? 'born ' + esc(day(lit.born_on)) : 'with no birth date yet') + ', with ' + plural(n, 'puppy', 'puppies') + '.</p>' +
+        parentPickers(lit, canEdit) + '<p class="hint">' + (n > 1 ? 'Littermates share their parents, so a change here shows on all ' + n + ' puppies in this litter.' : PARENTS_HINT) + '</p>', '', 'lit-pn');
+    }
+    var active = state.listings.litters.filter(function (l) { return !l.archived_at; });
+    var isNew = !active.length;
+    var only = lit || (active.length === 1 ? active[0] : null);
+    return pn('Litter',
+      (active.length ? '<div class="seg seg-2" role="group" aria-label="Which litter">' + [['old', 'Existing litter'], ['new', 'New litter']].map(function (o) {
+        return '<button type="button" data-lit-mode="' + o[0] + '" class="' + (o[0] === 'old' ? 'on' : '') + '" aria-pressed="' + (o[0] === 'old') + '">' + o[1] + '</button>';
+      }).join('') + '</div>' : '') +
+      '<div data-lit="old"' + (isNew ? ' hidden' : '') + '><div class="field"><label for="p-lit">Which litter</label><select id="p-lit" name="litter_id"><option value="">Choose a litter</option>' +
+        active.map(function (l) { return '<option value="' + esc(l.id) + '"' + (l === only ? ' selected' : '') + '>' + esc(litterLabel(l, true)) + '</option>'; }).join('') + '</select></div></div>' +
+      '<div class="lit-box" data-lit="new"' + (isNew ? '' : ' hidden') + '><div class="lit3">' +
+        '<div class="field"><label for="p-breed">Breed</label><select id="p-breed" name="breed_id"><option value="">Choose a breed</option>' +
+          state.breeds.map(function (b) { return '<option value="' + esc(b.id) + '">' + esc(b.name) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field"><label for="p-born">Born</label><input id="p-born" name="born_on" type="date"></div>' +
+        '<div class="field"><label for="p-ready">Ready to go home</label><input id="p-ready" name="ready_on" type="date"></div></div></div>' +
+      '<div data-lit-parents></div><p class="hint" data-lit-hint></p>', '', 'lit-pn');
+  }
+  /* Runs the panel for a new puppy. changed() is called whenever the litter or its breed changes. */
+  function wireLitterPanel(d, form, changed) {
+    var old = $('#p-lit', form), breed = $('#p-breed', form), slot = $('[data-lit-parents]', form), hint = $('[data-lit-hint]', form);
+    var mode = $('[data-lit-mode]', form) ? 'old' : 'new', shown = null, picks = {};
+    function lit() { return mode === 'old' ? findLitter(old.value) || null : null; }
+    function val(col) { var s = $('[name=' + col + ']', slot); return s ? s.value : ''; }
+    var P = {
+      mode: function () { return mode; },
+      lit: lit,
+      breed: function () { var l = lit(); return mode === 'new' ? breedById(breed.value) : l ? breedById(l.breed_id) : null; },
+      // The litter as the form has it now, for the prompts.
+      now: function () {
+        var l = lit();
+        if (mode === 'old' && !l) return null;
+        return { mom_id: val('mom_id'), dad_id: val('dad_id'), born_on: l ? l.born_on : $('#p-born', form).value };
+      },
+      // Whether saving does more than add this puppy, so a chosen photo waits for Add puppy.
+      more: function () { return mode === 'new' || $$('select', slot).some(function (s) { return s.value !== s.dataset.was; }); },
+      body: function () {
+        var l = lit(), p = { mom_id: val('mom_id'), dad_id: val('dad_id') };
+        if (mode === 'new') return { new_litter: { breed_id: breed.value, born_on: $('#p-born', form).value, ready_on: $('#p-ready', form).value, mom_id: p.mom_id, dad_id: p.dad_id } };
+        if (P.more()) { p.version = l.version; return { litter_id: l.id, parents: p }; }
+        return { litter_id: l ? l.id : '' };
+      },
+      // The kennel's litters of the same breed and birth date as the new one.
+      same: function () {
+        var born = $('#p-born', form).value;
+        return mode === 'new' && born && breed.value ? state.listings.litters.filter(function (l) { return !l.archived_at && l.breed_id === breed.value && l.born_on === born; }) : [];
+      },
+      // To a litter already there. Parents picked for the new one fill only what that litter lacks.
+      use: function (l) {
+        var p = { mom_id: val('mom_id'), dad_id: val('dad_id') };
+        if (l) { picks[l.id] = { mom_id: l.mom_id || p.mom_id, dad_id: l.dad_id || p.dad_id }; }
+        old.value = l ? l.id : '';
+        set('old');
+        old.focus();
+      }
+    };
+    function sync() {
+      var l = lit(), key = mode === 'new' ? 'new' : l ? l.id : '';
+      if (key !== shown) {
+        if (shown) picks[shown] = { mom_id: val('mom_id'), dad_id: val('dad_id') };
+        shown = key;
+        slot.innerHTML = key ? parentPickers(l, true) : '';
+        if (key && picks[key]) ['mom_id', 'dad_id'].forEach(function (c) { $('[name=' + c + ']', slot).value = picks[key][c]; });
+        var n = l ? pupCount(l) : 0;
+        hint.textContent = !key ? 'Choose the litter this puppy is in, or press New litter to add one.'
+          : n ? 'Littermates share their parents, so a change here also shows on the ' + (n === 1 ? 'puppy' : n + ' puppies') + ' already in this litter.' : PARENTS_HINT;
+      }
+      old.required = mode === 'old'; breed.required = mode === 'new';
+      $$('[data-lit]', form).forEach(function (el) { el.hidden = el.dataset.lit !== mode; });
+      $$('[data-lit-mode]', form).forEach(function (b) { var on = b.dataset.litMode === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+      changed();
+      form.dispatchEvent(new Event('input'));
+    }
+    function set(m) { mode = m; sync(); }
+    $$('[data-lit-mode]', form).forEach(function (b) { b.addEventListener('click', function () { set(b.dataset.litMode); }); });
+    old.addEventListener('change', sync); breed.addEventListener('change', sync);
+    breedSearch(breed);
+    P.start = sync;
+    return P;
+  }
+  function requestKey() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+
+  function puppyDrawer(x, litterId, from, carry) {
     var canEdit = drafting(state.me);
     var dis = canEdit ? '' : ' disabled';
     var br = breedOfLitter(x ? x.litter_id : litterId);
@@ -1700,7 +1922,7 @@
         : 'Families can pay the deposit from the puppy\'s page once Take payments online is on, on your Account page.';
     };
     var okNow = canEdit && x && !qualityGaps(x, lit, null).length;
-    var head = '<div class="dh-who"><span class="dh-k">' + esc([br && br.name, x && x.sex ? (x.sex === 'female' ? 'Female' : 'Male') : ''].filter(Boolean).join(' · ') || (x ? 'Puppy' : 'New puppy')) + '</span>' +
+    var head = '<div class="dh-who"><span class="dh-k">' + esc([x && br && br.name, x && x.sex ? (x.sex === 'female' ? 'Female' : 'Male') : ''].filter(Boolean).join(' · ') || (x ? 'Puppy' : 'New puppy')) + '</span>' +
         '<h2>' + esc(x ? x.name : 'Add a puppy') + '</h2></div>' +
       (x ? '<span class="dh-pills">' + puppyChips(x) + '<span class="pill pill-good" id="q-pill"' + (okNow ? '' : ' hidden') + '>Has what families look for</span></span>' : '') + PN_SP +
       (x && x.site_url ? '<a class="dh-link" href="' + esc(x.site_url) + '" target="_blank" rel="noopener">View on the site</a>' : '') +
@@ -1711,13 +1933,16 @@
       : '<span class="pn-sp"></span><button class="btn" type="button" data-close>Close</button>';
     openDrawer(x ? x.name : 'Add a puppy',
       (x ? standingLine(x) : '') +
-      '<form id="puppy" novalidate data-rec="' + esc(x ? x.id : '') + '">' + (x ? '<input type="hidden" name="version" value="' + esc(x.version) + '">' : '') +
+      // Automated listing (migrations/0130). This puppy came from the kennel's own website editor.
+      (x && x.source_id ? '<p class="hint" id="auto-note">This puppy was listed from your website editor. Its price, its photos and whether it has gone home follow the editor, so change those there. Everything else is yours to edit here.</p>' : '') +
+      '<form id="puppy" novalidate data-rec="' + esc(x ? x.id : '') + '" data-litter="' + esc(x ? x.litter_id : '') + '">' + (x ? '<input type="hidden" name="version" value="' + esc(x.version) + '">' : '') +
+      litterPanel(x, lit, canEdit) +
       // A saved puppy fills its fields from Upload documents, beside its documents.
       (canEdit && !x ? prefillBox('puppy', 'puppy') : '') +
       pn('The puppy',
         '<div class="pe-row pe-rs"><div class="field"><label for="p-name">Name</label><input id="p-name" name="name" type="text" value="' + esc(x ? x.name : '') + '" required' + dis + '></div>' +
         '<div class="field"><label for="p-sex">Sex</label><select id="p-sex" name="sex"' + dis + '><option value="">Not set</option><option value="female"' + (x && x.sex === 'female' ? ' selected' : '') + '>Female</option><option value="male"' + (x && x.sex === 'male' ? ' selected' : '') + '>Male</option></select></div>' +
-        colorField('p', x ? x.color : '', br, dis) + '</div>' + coatField(x ? x.coat : '', br, dis) +
+        colorField('p', x ? x.color : '', br, dis) + '</div><div class="coat-slot">' + coatField(x ? x.coat : '', br, dis) + '</div>' +
         '<div class="pe-row pe-rs"><div class="field"><label id="p-st-l">Status</label>' + seg() + '</div>' +
         '<div class="field"><label for="p-price">Price</label><span class="money"><input id="p-price" name="price" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.price_cents) : '') + '" required' + dis + '></span></div>' +
         '<div class="field"><label for="p-dep">Deposit</label><span class="money"><input id="p-dep" name="deposit" type="text" inputmode="decimal" value="' + esc(x ? dollars(x.deposit_cents) : '') + '"' + dis + '></span></div></div>' +
@@ -1742,7 +1967,33 @@
         : canEdit ? NEW_UPLOAD_NOTE + photoSection({ photos: [], name: 'this puppy' }, true) + videoSection({ videos: [], name: 'this puppy' }, true) + docSection([], true, 'puppy') : '') +
       '<div class="pf-ext">' + linkFields(x, dis + ' form="puppy"') + detailFields(x, dis + ' form="puppy"') + '</div>',
       function (d) {
-        var form = $('#puppy', d);
+        var form = $('#puppy', d), prefillOpts = { litter: x ? x.litter_id : litterId }, panel = null;
+        if (!x && canEdit) {
+          /* The color suggestions, the coat type and what a document can fill follow the litter's breed. */
+          var shownBreed, coatPick = '';
+          panel = wireLitterPanel(d, form, function () {
+            var b = panel.breed(), id = b ? b.id : '', l = panel.lit();
+            prefillOpts.litter = l ? l.id : ''; prefillOpts.breed = l ? '' : id;
+            if (id === shownBreed) return;
+            shownBreed = id;
+            var kick = $('.dh-k', d); if (kick) kick.textContent = b ? 'New puppy \u00b7 ' + b.name : 'New puppy';
+            var box = document.createElement('div'), c = $('#p-color', d), f = c.closest('.field'), marked = f.classList.contains('prefilled');
+            box.innerHTML = colorField('p', c.value, b, '');
+            f.replaceWith(box.firstChild);
+            if (marked) markFilled($('#p-color', d));
+            var coat = $('#p-coat', d); if (coat) coatPick = coat.value;
+            $('.coat-slot', d).innerHTML = coatField(b && b.coats && b.coats.indexOf(coatPick) >= 0 ? coatPick : '', b, '');
+          });
+          panel.start();
+          // The litter is picked already, so typing starts at the name.
+          if (panel.lit()) $('#p-name', d).focus({ preventScroll: true });
+        }
+        if (x && d.contains(document.activeElement)) $('#p-name', d).focus({ preventScroll: true });
+        if (canEdit && (!x || lit)) wireParentAdds(d, form, function () {
+          var l = x ? lit : panel.lit(), b = x ? br : panel.breed();
+          return { litter: (l ? 'the ' : 'the new ') + (b ? b.name + ' ' : '') + 'litter' + (l && l.born_on ? ' born ' + day(l.born_on) : ''),
+            back: String($('#p-name', d).value || '').trim() || 'the puppy', breed: b };
+        });
         $$('[data-av]', d).forEach(function (b) {
           b.addEventListener('click', function () {
             $$('[data-av]', d).forEach(function (o) { o.classList.remove('on'); o.setAttribute('aria-pressed', 'false'); });
@@ -1761,22 +2012,47 @@
           body.includes = $$('[name=inc]:checked', form).map(function (c) { return c.value; })
             .concat(String(body.includes || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean));
           delete body.inc;
-          if (!x) body.litter_id = litterId;
+          ['litter_id', 'breed_id', 'born_on', 'ready_on', 'mom_id', 'dad_id'].forEach(function (k) { delete body[k]; });
+          if (form.saving) return;
+          if (panel) {
+            if (panel.mode() === 'old' && !panel.lit()) { showError(form, new Error('Choose which litter this puppy is in, or press New litter.')); $('#p-lit', d).focus(); return; }
+            var same = panel.same(), sameKey = same.length ? same[0].breed_id + same[0].born_on : '';
+            if (form.anotherLitter === sameKey) same = [];
+            if (same.length) {
+              pcChoose('You already have a ' + same[0].breed_name + ' litter born ' + day(same[0].born_on) + (same.length === 1 ? ', with ' + plural(pupCount(same[0]), 'puppy', 'puppies') : '') + '. Is this puppy in it?',
+                [['old', 'Use that litter'], ['new', 'Make a new litter']], { no: 'Go back' }).then(function (v) {
+                if (v === 'old') { panel.use(same.length === 1 ? same[0] : null); toast(same.length === 1 ? 'That litter is picked. Check it, then press Add puppy.' : 'Choose which of your litters it is, then press Add puppy.'); }
+                if (v === 'new') { form.anotherLitter = sameKey; form.requestSubmit($('button[type=submit][form=puppy]', d)); }
+              });
+              return;
+            }
+            var lb = panel.body();
+            var wrong = lb.new_litter ? datesWrong(lb.new_litter.born_on, lb.new_litter.ready_on) : '';
+            if (wrong) { showError(form, new Error(wrong)); $('#p-ready', d).focus(); return; }
+            Object.keys(lb).forEach(function (k) { body[k] = lb[k]; });
+            // One key for as long as this form is open, so a repeated save is recognized (createPuppy in worker.js).
+            body.request_id = form.requestKey = form.requestKey || requestKey();
+          } else if (lit) {
+            var mom = $('#l-mom_id', d), dad = $('#l-dad_id', d);
+            if (mom.value !== mom.dataset.was || dad.value !== dad.dataset.was) body.parents = { mom_id: mom.value, dad_id: dad.value, version: lit.version };
+          }
+          form.saving = true;
           (x ? api('PUT', '/api/puppies/' + x.id, body) : api('POST', '/api/puppies', body))
             .then(function (r) {
               form.dataset.saved = '1';
               return attachHeld(form, '/api/puppies/' + (x ? x.id : r.id) + '/documents').then(function (n) {
-                toast((x ? 'Puppy saved' : pendingUpload || n ? 'Puppy added' : 'Puppy added. Now add photos.') + (n ? ', with the document kept as private' : ''));
+                var files = form.queued || [];
+                toast((x ? 'Puppy saved' : r.repeated ? 'This puppy was already saved. Check the details' : files.length || n ? 'Puppy added' : 'Puppy added. Now add photos.') + (n ? ', with the document kept as private' : ''));
                 // Alex, 2026-12-11, from Hope. A saved puppy goes back to where it was opened from. A new
                 // one stays open as the saved puppy, so its photos can go on next.
                 if (x) { litters(); return drawerBack(); }
-                return loadListings().then(function () { puppyDrawer(findPuppy(r.id)); litters(); });
+                return loadListings().then(function () { puppyDrawer(findPuppy(r.id), null, null, files); litters(); });
               });
             })
-            .catch(function (err) { pendingUpload = null; showError(form, err); });
+            .catch(function (err) { form.saving = false; showError(form, err); });
         });
-        if (!x && canEdit) saveFirstUploads(d, form);
-        if (canEdit) wirePrefill(d, form, 'puppy', { litter: x ? x.litter_id : litterId });
+        if (!x && canEdit) saveFirstUploads(d, form, function () { return panel.more(); });
+        if (canEdit) wirePrefill(d, form, 'puppy', prefillOpts);
         var ar = $('#archive-puppy', d);
         if (ar) ar.addEventListener('click', function () {
           if (!pcConfirm(ar, 'Remove ' + x.name + ' from your listings?', { yes: 'Remove', danger: true })) return;
@@ -1786,7 +2062,12 @@
           wireSigning(d, x, canEdit); wirePhotos(d, x, canEdit); wireVideos(d, x, canEdit);
           wireDocs(d, canEdit, '/api/puppies/' + x.id + '/documents', function () { return loadListings().then(function () { if (isOpen('#puppy', x.id)) puppyDrawer(findPuppy(x.id)); litters(); }); },
             function (files) { return fillFrom(d, form, 'puppy', { litter: x.litter_id }, files, false); });
-          carryUpload(d);
+          if (carry) carryUpload(d, carry);
+          // Back from Add a mom or Add a dad: an upload may have finished meanwhile, so draw what is new.
+          d.onReturn = function () {
+            var fresh = findPuppy(x.id);
+            if (fresh && (JSON.stringify(fresh) !== JSON.stringify(x) || $('.video[data-status=processing], .video[data-status=uploading]', d))) puppyDrawer(fresh);
+          };
         }
         restoreEdits(d, form, kept);
         countInc();
@@ -1807,10 +2088,12 @@
         // what would make it stronger shows under the form only while something is missing.
         var qbox = $('#quality', d), qpill = $('#q-pill', d);
         function requality() {
+          if (panel) lit = panel.now();
+          else if (lit && canEdit) lit = Object.assign({}, lit, { mom_id: $('#l-mom_id', d).value, dad_id: $('#l-dad_id', d).value });
           if (qbox) qbox.innerHTML = gapsBox(x, lit, form);
           if (qpill) qpill.hidden = !!qualityGaps(x, lit, form).length;
         }
-        if (qbox) { form.addEventListener('input', requality); requality(); }
+        if (qbox) { form.addEventListener('input', requality); form.addEventListener('change', requality); requality(); }
         // The right-hand fields sit outside the form's box, so their typing is passed on to it.
         $$('.pf-ext', d).forEach(function (p) {
           ['input', 'change'].forEach(function (t) { p.addEventListener(t, function () { form.dispatchEvent(new Event(t)); }); });
@@ -2193,6 +2476,8 @@
   function findParent(id) { return ((state.parents && state.parents.parents) || []).filter(function (p) { return p.id === id; })[0]; }
   function catalogFor(slug) { return ((state.parents && state.parents.breeds) || []).filter(function (b) { return b.slug === slug; })[0] || null; }
 
+  /* The Moms and dads page is redrawn after a change only while it is the page underneath. */
+  function parentsBehind() { if (state.route.split('?')[0] === 'parents') parentsView(); }
   function parentsView() {
     var canEdit = drafting(state.me);
     loadParents().then(function (P) {
@@ -2218,7 +2503,7 @@
           (p.litters ? 'On ' + plural(p.litters, 'litter') + '.' : 'Not on a litter yet.') + '</p></div>';
       }
       html += '<section class="card" aria-label="Your moms and dads">' + (live.length ? '<div class="puppy-grid">' + live.map(card).join('') + '</div>'
-        : empty('No moms or dads yet', canEdit ? 'Add each mom and dad once, then choose them when you add or edit a litter.' : '', '')) + '</section>';
+        : empty('No moms or dads yet', canEdit ? 'Add each mom and dad once, then choose them when you add a puppy or a litter. You can also add them from there.' : '', '')) + '</section>';
       if (gone.length) html += '<section class="card" aria-label="Removed moms and dads"><div class="card-head"><h2>Removed</h2></div><p class="muted small">These are off the litter picker. Litters that already name them still show them.</p><div class="puppy-grid">' + gone.map(card).join('') + '</div></section>';
       shell(html);
       $$('[data-new-parent]').forEach(function (b) { b.addEventListener('click', function () { parentDrawer(null, b.dataset.newParent); }); });
@@ -2245,7 +2530,10 @@
       }).join('') + '</fieldset>';
   }
 
-  function parentDrawer(p, sex) {
+  /* back is given when the form opens over a litter or a puppy (wireParentAdds): { litter, back, breed,
+     here, pick }. Saving then picks the parent there and goes back to it, with nothing else touched.
+     carry is the photo and documents chosen before the first save. */
+  function parentDrawer(p, sex, back, carry) {
     var P = state.parents;
     var canEdit = drafting(state.me);
     var dis = canEdit ? '' : ' disabled';
@@ -2266,21 +2554,24 @@
         (p.litters ? '<span class="pill">On ' + plural(p.litters, 'litter') + '</span>' : '') +
         (p.photo_url && p.focus_x == null ? '<span class="pill pill-gold">Face not set</span>' : '') + '</span>' : '') + PN_SP +
       '<button class="dh-close" type="button" data-close>Close</button>';
-    var foot = canEdit ? (p ? '<button class="' + (p.archived_at ? 'btn' : 'btn-x') + '" type="button" id="archive-parent">' + (p.archived_at ? 'Put back on the litter picker' : 'Remove from the litter picker') + '</button>' : '') + PN_SP +
-        '<button class="btn" type="button" data-close>Cancel</button><button class="btn btn-primary" type="submit" form="parent">' + (p ? 'Save' : 'Add ' + word) + '</button>'
+    var foot = canEdit ? (p && !back ? '<button class="' + (p.archived_at ? 'btn' : 'btn-x') + '" type="button" id="archive-parent">' + (p.archived_at ? 'Put back on the litter picker' : 'Remove from the litter picker') + '</button>' : '') + PN_SP +
+        '<button class="btn" type="button" data-close>' + (p && back ? 'Go back' : 'Cancel') + '</button><button class="btn btn-primary" type="submit" form="parent">' + (p ? 'Save' : 'Add ' + word) + (back ? ' and go back' : '') + '</button>'
       : PN_SP + '<button class="btn" type="button" data-close>Close</button>';
+    var her = sex === 'female' ? 'her' : 'him', start = p ? p.breed : back ? back.breed : '';
     openDrawer(p ? p.name : 'Add a ' + word,
+      (back ? '<div class="backbar">' + (p ? '<b>' + esc(p.name) + ' is saved and picked as the ' + word + '.</b> Go back to ' + esc(back.back) + ' when you are ready.'
+        : '<b>Adding a ' + word + ' for ' + esc(back.litter) + '.</b> Saving takes you back to ' + esc(back.back) + ' with ' + her + ' picked.') + '</div>' : '') +
       '<form id="parent" novalidate data-rec="' + esc(p ? p.id : '') + '">' + (p ? '<input type="hidden" name="version" value="' + esc(p.version) + '">' : '') +
       '<input type="hidden" name="sex" value="' + esc(sex) + '">' + (canEdit ? prefillBox('parent', word) : '') +
       pn('The ' + word,
         '<div class="pe-row pe-r2"><div class="field"><label for="pa-name">Name</label><input id="pa-name" name="name" type="text" value="' + esc(p ? p.name : '') + '" placeholder="Call name or registered name" required' + dis + '></div>' +
         '<div class="field"><label for="pa-breed">Breed</label><select id="pa-breed" name="breed"' + dis + '><option value="">Choose a breed</option>' +
-          P.breeds.map(function (b) { return '<option value="' + esc(b.slug) + '"' + (p && p.breed === b.slug ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select></div></div>' +
+          P.breeds.map(function (b) { return '<option value="' + esc(b.slug) + '"' + (start === b.slug ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select></div></div>' +
         '<div class="pe-row pe-r2"><div class="field"><label for="pa-reg">Registration</label><select id="pa-reg" name="registry"' + dis + '><option value="">Not registered or not set</option>' +
           regs.map(function (r) { return '<option' + (p && r === p.registry ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></div>' +
         '<div class="field"><label for="pa-regno">Registration number</label><input id="pa-regno" name="registration" type="text" value="' + esc(p ? p.registration : '') + '"' + dis + '></div></div>') +
       pn('Health testing',
-        '<div id="pa-tests-slot">' + testPicks(p ? p.breed : '', p ? p.health_tests : [], dis) + '</div>' +
+        '<div id="pa-tests-slot">' + testPicks(start, p ? p.health_tests : [], dis) + '</div>' +
         '<div class="field"><label for="pa-other">Other health testing</label><textarea id="pa-other" name="health_other" style="min-height:70px"' + dis + '>' + esc(p ? p.health_other : '') + '</textarea><div class="hint">Any test not on the list, and results if you want families to see them.</div></div>',
         PN_SP + '<span class="hint" id="pa-tests-n"></span>', 'pa-health') +
       pn('Pedigree',
@@ -2303,30 +2594,56 @@
           e.preventDefault();
           var body = formData(form);
           delete body.test;
+          if (form.saving) return;
+          form.saving = true;
           body.health_tests = $$('[name=test]:checked', form).map(function (c) { return c.value; });
           (p ? api('PUT', '/api/parents/' + p.id, body) : api('POST', '/api/parents', body))
             .then(function (r) {
               form.dataset.saved = '1';
               return attachHeld(form, '/api/parents/' + (p ? p.id : r.id) + '/documents').then(function (n) {
-                toast((p ? 'Saved' : pendingUpload || n ? 'Added' : 'Added. Add a photo next.') + (n ? ', with the document kept as private' : ''));
-                if (p) { parentsView(); return drawerBack(); }
-                return loadParents().then(function () { parentsView(); parentDrawer(findParent(r.id)); });
+                var files = form.queued || [], id = p ? p.id : r.id, name = String(body.name).trim();
+                if (back && back.here()) {
+                  back.pick({ id: id, name: name });
+                  if (!files.length) {
+                    toast(p ? name + ' saved' : name + ' added and picked as the ' + word + (n ? ', with the document kept as private' : ''));
+                    return drawerBack();
+                  }
+                  toast(name + ' added and picked as the ' + word);
+                  return loadParents().then(function () { if (back.here()) parentDrawer(findParent(id), null, back, files); });
+                }
+                toast((p ? 'Saved' : files.length || n ? 'Added' : 'Added. Add a photo next.') + (n ? ', with the document kept as private' : ''));
+                if (p) { parentsBehind(); return drawerBack(); }
+                return loadParents().then(function () { parentsBehind(); parentDrawer(findParent(id), null, null, files); });
               });
             })
-            .catch(function (err) { pendingUpload = null; showError(form, err); });
+            .catch(function (err) { form.saving = false; showError(form, err); });
         });
-        if (!p && canEdit) saveFirstUploads(d, form);
+        // Over a puppy or a litter, choosing a photo waits for the button, because saving goes back.
+        if (!p && canEdit) saveFirstUploads(d, form, function () { return !!back; });
         if (canEdit) wirePrefill(d, form, 'parent', { sex: sex });
         var ar = $('#archive-parent', d);
         if (ar) ar.addEventListener('click', function () {
-          api('POST', '/api/parents/' + p.id + '/archive', { archived: !p.archived_at }).then(function () { drawerBack(); toast(p.archived_at ? 'Back on the litter picker' : 'Removed from the litter picker'); parentsView(); })
+          api('POST', '/api/parents/' + p.id + '/archive', { archived: !p.archived_at }).then(function () { drawerBack(); toast(p.archived_at ? 'Back on the litter picker' : 'Removed from the litter picker'); parentsBehind(); })
             .catch(function (err) { showError(form, err); });
         });
-        if (p) { wireParentPhoto(d, p, canEdit); wireDocs(d, canEdit, '/api/parents/' + p.id + '/documents', function () { return loadParents().then(function () { parentsView(); if (isOpen('#parent', p.id)) parentDrawer(findParent(p.id)); }); }); carryUpload(d); }
+        if (p) {
+          wireParentPhoto(d, p, canEdit, back);
+          wireDocs(d, canEdit, '/api/parents/' + p.id + '/documents', function () { return loadParents().then(function () { parentsBehind(); if (isOpen('#parent', p.id)) parentDrawer(findParent(p.id), null, back); }); });
+          if (carry) carryUpload(d, carry).then(function (bad) {
+            if (!back) return;
+            // Every file is up, so back to the puppy. One that was not stays here, saying why.
+            var there = back.here() && isOpen('#parent', p.id);
+            if (!bad.length) { if (there && !back.touched) drawerBack(); return; }
+            var box = there && $('#pa-photo-error');
+            if (box) { box.hidden = false; box.textContent = bad.join(' '); box.scrollIntoView({ block: 'nearest' }); } else toast(p.name + ': ' + bad.join(' '));
+          });
+        }
+        // Typing on the saved parent while its files go up keeps it open for Save and go back.
+        if (p && back) form.addEventListener('input', function (e) { if (e.isTrusted) back.touched = true; });
         restoreEdits(d, form, kept);
         countTests();
         form.addEventListener('input', countTests);
-      }, { head: head, foot: foot, cls: 'rec' });
+      }, { head: head, foot: foot, cls: 'rec', over: !!back && !p });
   }
 
   /* Alex, 2026-12-07. The photo in a panel like the puppy's: Add or Replace on the band, and Set the
@@ -2347,15 +2664,17 @@
   /* The parent card on a puppy page is 4:3 at every width (css/style.css .parent-card img), so Face
      previews that one shape (Alex, 2026-11-10). */
   var PARENT_CARDS = [{ label: 'Card on the puppy page', ratio: 4 / 3 }];
-  function wireParentPhoto(d, p, canEdit) {
+  function wireParentPhoto(d, p, canEdit, back) {
     if (!canEdit) return;
-    function reopen() { return loadParents().then(function () { parentsView(); if (isOpen('#parent', p.id)) parentDrawer(findParent(p.id)); }); }
+    function reopen() { return loadParents().then(function () { parentsBehind(); if (isOpen('#parent', p.id)) parentDrawer(findParent(p.id), null, back); }); }
     var input = $('#pa-photo', d), errBox = $('#pa-photo-error', d);
     /* Tap the face. Opens by itself after a new photo, and from Face. */
     function pickFace(fresh) {
       var q = findParent(p.id);
       if (!q || !q.photo_url || !window.pcFacePick) return;
-      pcFacePick({ src: q.photo_url, name: q.name, what: 'dog', fx: q.focus_x, fy: q.focus_y, cards: PARENT_CARDS }).then(function (r) {
+      // Gone back to the puppy while the photo went up, so the face can be set later from Moms and dads.
+      if (back && !(back.here() && isOpen('#parent', p.id))) return;
+      return pcFacePick({ src: q.photo_url, name: q.name, what: 'dog', fx: q.focus_x, fy: q.focus_y, cards: PARENT_CARDS }).then(function (r) {
         if (!r) return;
         return api('PUT', '/api/parents/' + p.id + '/photo/focus', r).then(function () { toast(fresh ? 'Photo framed' : 'Face saved'); return reopen(); });
       }).catch(function (err) { var box = $('#pa-photo-error'); if (box) { box.hidden = false; box.textContent = err.message; } });
@@ -2368,17 +2687,19 @@
       errBox.hidden = true;
       // The same size floor as puppy photos here, and the server checks the photo before it saves it.
       var fb = fileBusy(input, 'Checking photo…');
-      screen(file, 'dog').then(function () { return shrink(file); }).then(function (s) {
+      // Resolves with what went wrong, or nothing, for a photo carried over from a first save (carryUpload).
+      input.work = screen(file, 'dog').then(function () { return shrink(file); }).then(function (s) {
         var up = function (q) { return api('POST', '/api/parents/' + p.id + '/photo' + q, undefined, s.full); };
         return up('').catch(function (err) {
           // Alex, 2026-11-27. Staff acting for the breeder are asked whether to keep it anyway.
           if (!(err.status === 422 && err.data && err.data.can_override)) throw err;
           return pcAsk(err.message + ' Use it anyway?', { yes: 'Use anyway' }).then(function (ok) { if (!ok) throw new Error('skip'); return up('?override=1'); });
         }).then(function () { return s.card ? api('POST', '/api/parents/' + p.id + '/photo/card', undefined, s.card).catch(function () {}) : null; });
-      }).then(function () { fb.done(); toast('Photo added'); return reopen().then(function () { pickFace(true); }); }).catch(function (err) {
+      }).then(function () { fb.done(); toast('Photo added'); return reopen().then(function () { return pickFace(true); }).then(function () { return ''; }); }).catch(function (err) {
         fb.done(); input.value = '';
-        if (err.message === 'skip') return;
+        if (err.message === 'skip') return 'The photo was not added. Choose another one, or go back.';
         errBox.hidden = false; errBox.textContent = err.message;
+        return err.message;
       });
     });
     var rm = $('#pa-photo-remove', d);
@@ -2473,7 +2794,7 @@
      from a document box on a new record and by Upload documents on a saved puppy (Alex, 2026-12-06). */
   function fillFrom(d, form, owner, opts, files, replace, say) {
     var max = (state.listings && state.listings.max_doc_bytes) || (state.parents && state.parents.max_doc_bytes) || 10485760;
-    var q = '?form=' + owner + (opts.sex ? '&sex=' + encodeURIComponent(opts.sex) : '') + (opts.litter ? '&litter=' + encodeURIComponent(opts.litter) : '');
+    var q = '?form=' + owner + (opts.sex ? '&sex=' + encodeURIComponent(opts.sex) : '') + (opts.litter ? '&litter=' + encodeURIComponent(opts.litter) : opts.breed ? '&breed=' + encodeURIComponent(opts.breed) : '');
     var filled = 0, kept = 0, read = [], notes = [], bad = false, done = 0;
     // Alex, 2026-12-18, from Mary. Three documents are read at once, which is what made four take
     // minutes, and each fills the form in the order chosen, so the first document still wins a field.
@@ -2673,7 +2994,7 @@
       var fb = fileBusy(input, go.length > 1 ? 'Uploading ' + go.length + ' files…' : 'Uploading…');
       // The fields fill first, while the form is on the screen, and then each file goes up.
       if (filling) fb.set(go.length > 1 ? 'Reading the documents…' : 'Reading the document…');
-      (filling ? fill(go) : Promise.resolve(null)).then(function (said) {
+      input.work = (filling ? fill(go) : Promise.resolve(null)).then(function (said) {
         // Alex, 2026-12-18, from Mary. A file the fill has just read goes up with the kind and name
         // that read gave it, so it is not read a second time, and three go up at once.
         var known = (said && said.read) || [], sent = 0;
@@ -2692,13 +3013,13 @@
         var added = go.length - failed.length;
         var notes = failed.concat(big.map(function (b) { return b.name + ' is larger than 10 MB. A scan at a lower resolution, or one page per file, will fit.'; }))
           .concat(over.length ? [plural(over.length, 'file') + ' did not fit, as each record holds up to ' + (room + $$('.doc', sec).length) + ' documents.'] : []);
-        if (!added) { errBox.hidden = false; errBox.textContent = notes.join(' '); return; }
+        if (!added) { errBox.hidden = false; errBox.textContent = notes.join(' '); return notes.join(' '); }
         toast((added === 1 ? 'Document added, for Puppy Connection staff only' : added + ' documents added, for Puppy Connection staff only') + (notes.length ? '. ' + notes.join(' ') : ''));
         // The drawer redraws with the new documents, and edits not yet saved, filled ones included, come back with it.
         return Promise.resolve(reopen()).then(function () {
-          if (!said) return;
-          var st = $('.docs [data-doc-status]');
+          var st = said && $('.docs [data-doc-status]');
           if (st) { st.hidden = false; st.textContent = said.text; st.classList.toggle('error', !!said.bad); }
+          return notes.join(' ');
         });
       });
     });
@@ -2768,8 +3089,8 @@
     if (site && !v('breeder_url')) gaps.push(['link', 'No link to ' + (x && x.name ? x.name + '\'s' : 'the puppy\'s') + ' page on your website. Families who apply on your site get there from this link, so add it under On your website.']);
     var healthDoc = x && (x.documents || []).some(function (d) { return d.kind === 'health'; });
     if (!v('health_notes') && !v('vaccinations') && !v('deworming') && !healthDoc) gaps.push(['health', 'No health details yet. Add vaccinations, deworming or health notes, or upload a health record.']);
-    if (!litter || (!litter.mom_id && !litter.dad_id)) gaps.push(['parents', 'No mom or dad is picked on the litter. Families like to see both parents, so pick them when you edit the litter.']);
-    else if (!litter.mom_id || !litter.dad_id) gaps.push(['parents', 'Only the ' + (litter.mom_id ? 'mom' : 'dad') + ' is picked on the litter. Pick the ' + (litter.mom_id ? 'dad' : 'mom') + ' too, so families see both parents.']);
+    if (!litter || (!litter.mom_id && !litter.dad_id)) gaps.push(['parents', 'No mom or dad yet. They are optional, and families like to see both parents, so pick or add them in the puppy\'s ' + (x ? 'Litter and parents' : 'Litter') + ' panel.']);
+    else if (!litter.mom_id || !litter.dad_id) gaps.push(['parents', 'Only the ' + (litter.mom_id ? 'mom' : 'dad') + ' is picked. Pick the ' + (litter.mom_id ? 'dad' : 'mom') + ' too, so families see both parents.']);
     var photos = x ? x.photos.filter(function (ph) { return ph.quality !== 'sent_back' && ph.quality !== 'review'; }).length : 0;
     if (photos < GOOD_PHOTOS) gaps.push(['photos', (x ? (photos ? 'Only ' + plural(photos, 'photo') + '.' : 'No photos yet.') : 'Add photos once the puppy is saved.') + ' At least ' + GOOD_PHOTOS + ' clear photos from different angles show families the puppy well.']);
     if (litter && !litter.born_on) gaps.push(['born', 'The litter has no birth date, so families cannot see the puppy\'s age.']);
@@ -2798,7 +3119,9 @@
         if (litterIds.indexOf(r.l.id) < 0) { litterIds.push(r.l.id); litterName[r.l.id] = r.breed + ': ' + r.x.name; } else litterName[r.l.id] += ', ' + r.x.name;
       });
       var blocked = rows.filter(function (r) { return r.x.pay_block && !r.x.is_public; });
-      var html = head('Pay to list', 'Each puppy costs ' + esc(money(L.fee_cents)) + ' to list ' + term(L) + '. Pay for a whole litter at once.') +
+      var onPlan = L.plan && L.plan.plan;
+      var html = head('Pay to list', onPlan ? 'Your plan lists a puppy with no checkout while it has room. Past the limit, each extra puppy costs ' + esc(money(L.fee_cents)) + ' to list ' + term(L) + '.'
+        : 'Each puppy costs ' + esc(money(L.fee_cents)) + ' to list ' + term(L) + '. Pay for a whole litter at once.') + planLine() +
         (q.indexOf('canceled=1') >= 0 ? '<p class="notice">Payment canceled. Nothing was charged, and the puppies are free to pay for again.</p>' : '') +
         '';
       if (me.status !== 'approved') html += '<p class="notice">Payments open once your account is approved and active.</p>';
@@ -2825,11 +3148,17 @@
       }
       shell(html, true);
       var form = $('#payform');
+      // Subscription plans. The plan takes as many of the ticked puppies as it has room for, and the rest are single listings.
+      var room = L.plan && L.plan.plan && !L.plan.reason ? L.plan.room : 0;
       function update() {
         var n = $$('input[name=p]:checked', form).length;
-        $('#total').textContent = money(n * L.fee_cents) || '$0';
+        var free = Math.min(n, room), paid = n - free;
+        $('#total').textContent = money(paid * L.fee_cents) || '$0';
         $('#paybtn').disabled = !n;
-        $('#paybtn').textContent = n ? 'Pay ' + money(n * L.fee_cents) + ' for ' + n + ' listing' + (n === 1 ? '' : 's') : 'Continue to payment';
+        $('#paybtn').textContent = !n ? (room ? 'List on your plan' : 'Continue to payment')
+          : !paid ? 'List ' + (n === 1 ? '1 puppy' : n + ' puppies') + ' on your plan'
+          : free ? 'List ' + free + ' on your plan and pay ' + money(paid * L.fee_cents) + ' for ' + paid + ' more'
+          : 'Pay ' + money(n * L.fee_cents) + ' for ' + n + ' listing' + (n === 1 ? '' : 's');
         var cb = $('#compbtn'); if (cb) { cb.disabled = !n; cb.textContent = n ? 'List ' + n + ' without payment' : 'List without payment'; }
       }
       $$('[data-pick-litter]', form).forEach(function (b) {
@@ -2857,10 +3186,117 @@
         e.preventDefault();
         var ids = $$('input[name=p]:checked', form).map(function (c) { return c.value; });
         $('#paybtn').disabled = true;
-        api('POST', '/api/checkouts', { puppy_ids: ids }).then(function (r) { location.href = r.url; })
-          .catch(function (err) { $('#paybtn').disabled = false; showError(form, err); });
+        var free = ids.slice(0, room), paid = ids.slice(room);
+        var listed = free.length ? api('POST', '/api/listings/plan', { puppy_ids: free }) : Promise.resolve(null);
+        listed.then(function (r) {
+          if (!paid.length) { state.listings = null; toast(planListed(r)); pay(); return null; }
+          return api('POST', '/api/checkouts', { puppy_ids: paid }).then(function (c) { location.href = c.url; });
+        }).catch(function (err) { $('#paybtn').disabled = false; state.listings = null; showError(form, err); });
       });
     });
+  }
+
+  // ------------------------------------------------------------ plan (lib/plans.js)
+  /* Subscription plans (Amber, 2026-12-24). The plan a kennel is on, its places in use, the plans it can
+     choose, and a calculator that puts single listings beside each plan. Premier is in P.plans only
+     where Puppy Connection turned it on for the kennel. */
+  function planCost(P, n) {
+    var rows = [{ key: 'single', name: 'Single listings', cents: n * P.fee_cents, note: money(P.fee_cents) + ' each, paid once per puppy' }];
+    P.plans.forEach(function (p) {
+      /* Past a plan's limit each extra puppy is a single listing, counted as if all were on the site together. */
+      var extra = Math.max(0, n - p.limit);
+      rows.push({ key: p.key, name: p.name + ', up to ' + p.limit + ' puppies', cents: p.price_cents + extra * P.fee_cents,
+        note: extra ? money(p.price_cents) + ' a month, and ' + extra + ' single listing' + (extra === 1 ? '' : 's') + ' past its limit if all are on the site together' : 'a month, however many you list' });
+    });
+    var best = rows.reduce(function (a, b) { return b.cents < a.cents ? b : a; });
+    return { rows: rows, best: best };
+  }
+  /* From how many puppies a month a price costs less than paying the single listing for each. */
+  function paysFrom(P, cents) { return Math.floor(cents / P.fee_cents) + 1; }
+  function calculator(P, n) {
+    var c = planCost(P, n);
+    return '<div class="table-wrap"><table class="list plan-calc"><thead><tr><th>Way to list</th><th class="num">Cost for the month</th></tr></thead><tbody>' +
+      c.rows.map(function (r) {
+        return '<tr' + (r === c.best ? ' class="total-row"' : '') + '><td><b>' + esc(r.name) + '</b>' + (r === c.best ? ' <span class="pill pill-ok">Costs least</span>' : '') +
+          '<br><span class="muted small">' + esc(r.note) + '</span></td><td class="num">' + esc(money(r.cents) || '$0') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function planScreen() {
+    var me = state.me, q = state.route.split('?')[1] || '';
+    api('GET', '/api/plan').then(function (P) {
+      var cur = P.current;
+      var html = head('Plan', 'A plan lists every puppy you add, up to its limit of puppies on the site at the same time, for one price a month.') +
+        (P.practice ? '<p class="notice notice-sim">Practice plans. No card is charged.</p>' : '') +
+        (q.indexOf('started=1') >= 0 ? '<p class="notice notice-ok">Your plan has started. Add a puppy and press List, and it goes on the site with no checkout.</p>' : '') +
+        (q.indexOf('pending=1') >= 0 ? '<p class="notice">Your payment is being confirmed. The plan shows here as soon as it is.</p>' : '') +
+        (q.indexOf('canceled=1') >= 0 ? '<p class="notice">Nothing was charged and no plan was started.</p>' : '');
+      if (!P.on) { shell(html + '<p class="notice">Plans are not open yet.</p>', true); return; }
+      if (me.status !== 'approved') html += '<p class="notice">Plans open once your account is approved and active.</p>';
+      if (cur) {
+        var pct = Math.min(100, Math.round(100 * cur.in_use / cur.limit));
+        html += '<section class="card" id="plan-current"><h2>' + esc(cur.name) + ', up to ' + cur.limit + ' puppies</h2>' +
+          '<p class="plan-count"><b>' + cur.in_use + ' of ' + cur.limit + '</b> places in use</p>' +
+          '<div class="plan-meter" role="img" aria-label="' + cur.in_use + ' of ' + cur.limit + ' places in use"><span style="width:' + pct + '%"></span></div>' +
+          '<p class="muted">' + esc(money(cur.price_cents)) + ' a month. A place is used by a puppy listed on the plan that is still available or pending. Marking a puppy placed frees its place.</p>' +
+          (cur.status === 'past_due' ? '<p class="notice notice-alert"><b>The last payment did not go through.</b> Stripe tries the card again over the next days. Your listings stay on the site, and new plan listings are paused until it is paid. Update your card to put it right.</p>' : '') +
+          (cur.stopping ? '<p class="notice"><b>This plan stops on ' + esc(day(cur.current_period_end)) + '.</b> Until then it works as usual. On that day the puppies listed on the plan come off the site, and each can be listed again for ' + esc(money(P.fee_cents)) + '. Puppies you paid a single listing for stay up.</p>'
+            : cur.current_period_end && cur.status === 'active' ? '<p class="muted small">Next payment on ' + esc(day(cur.current_period_end)) + '.</p>' : '') +
+          (cur.room <= 0 && cur.status === 'active' ? '<p class="notice"><b>Every place is in use.</b> An extra puppy is ' + esc(money(P.fee_cents)) + ' as a single listing on the Pay to list screen.' + nextUp(P) + '</p>' : '') +
+          '<div class="btn-row">' + (P.practice ? '' : '<button class="btn" type="button" id="plan-card">Update card</button>') +
+          (cur.stopping ? '<button class="btn btn-primary" type="button" id="plan-keep">Keep my plan</button>' : '<button class="btn btn-danger" type="button" id="plan-stop">Stop plan</button>') + '</div></section>';
+      }
+      html += '<section class="card"><h2>' + (cur ? 'Change plan' : 'Choose a plan') + '</h2><div class="plan-grid">' + P.plans.map(function (p) {
+        var mine = cur && cur.key === p.key;
+        return '<div class="plan-card' + (mine ? ' plan-mine' : '') + '"><h3>' + esc(p.name) + '</h3><p class="plan-limit">Up to ' + p.limit + ' puppies</p>' +
+          '<p class="plan-price"><b>' + esc(money(p.price_cents)) + '</b> a month</p>' +
+          '<p class="muted small">Costs less than single listings from ' + paysFrom(P, p.price_cents) + ' new puppies a month.</p>' +
+          (mine ? '<span class="pill pill-ok">Your plan</span>'
+            : me.status !== 'approved' ? ''
+            : '<button class="btn ' + (cur ? '' : 'btn-gold') + '" type="button" data-plan="' + esc(p.key) + '" data-name="' + esc(p.name) + '" data-limit="' + p.limit + '" data-price="' + p.price_cents + '">' +
+              (cur ? (p.limit > cur.limit ? 'Move up to ' : 'Move down to ') + esc(p.name) : 'Choose ' + esc(p.name)) + '</button>') + '</div>';
+      }).join('') + '</div>' +
+        '<p class="muted small">Plans run month to month and you can stop at any time. The single listing at ' + esc(money(P.fee_cents)) + ' stays available, with or without a plan.</p>' +
+        (P.premier ? '' : '<p class="plan-more">Have more than 50 puppies? ' + (P.contact_email ? '<a href="mailto:' + esc(P.contact_email) + '?subject=' + encodeURIComponent('Premium options for ' + (me.profile.business_name || 'my kennel')) + '">Ask about our premium options</a>.' : 'Ask about our premium options.') + '</p>') +
+        '</section>';
+      html += '<section class="card" id="plan-calc"><h2>Which costs less for you?</h2>' +
+        '<div class="field" style="max-width:16rem"><label for="calc-n">Puppies you list in a month</label><input id="calc-n" type="number" inputmode="numeric" min="0" max="200" step="1" value="5"></div>' +
+        '<div id="calc-out">' + calculator(P, 5) + '</div>' +
+        '<p class="muted small">A single listing is paid once and stays up while you keep its photos current. A plan is paid every month and covers every puppy you list, up to its limit on the site at the same time. If you list a litter or two a year, single listings usually cost less.</p></section>';
+      shell(html, true);
+      var n = $('#calc-n');
+      n.addEventListener('input', function () { $('#calc-out').innerHTML = calculator(P, Math.max(0, Math.min(200, Math.floor(Number(n.value) || 0)))); });
+      var busy = function (b, promise, done) {
+        b.disabled = true;
+        promise.then(done).catch(function (err) { b.disabled = false; showError(b.closest('.card'), err); });
+      };
+      $$('[data-plan]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var d = b.dataset, label = d.name + ', up to ' + d.limit + ' puppies, ' + money(Number(d.price)) + ' a month';
+          if (!cur) { busy(b, api('POST', '/api/plan/checkout', { plan: d.plan }), function (r) { location.href = r.url; }); return; }
+          var up = Number(d.limit) > cur.limit;
+          if (!pcConfirm(b, up ? 'Move up to ' + label + '? Your card is charged the difference for the rest of this month now, and the new limit starts straight away.'
+            : 'Move down to ' + label + '? The lower price starts with your next payment, and what you already paid for this month is credited to it.', { yes: up ? 'Move up' : 'Move down' })) return;
+          busy(b, api('POST', '/api/plan/change', { plan: d.plan }), function () { toast('You are now on ' + d.name); planScreen(); });
+        });
+      });
+      var stop = $('#plan-stop');
+      if (stop) stop.addEventListener('click', function () {
+        if (!pcConfirm(stop, 'Stop your ' + cur.name + ' plan? It runs until ' + day(cur.current_period_end) + '. On that day the ' + plural(cur.in_use, 'puppy', 'puppies') + ' listed on the plan come off the site. Puppies you paid a single listing for stay up.', { yes: 'Stop plan', danger: true })) return;
+        busy(stop, api('POST', '/api/plan/stop', {}), function () { toast('Your plan stops on ' + day(cur.current_period_end)); planScreen(); });
+      });
+      var keep = $('#plan-keep');
+      if (keep) keep.addEventListener('click', function () { busy(keep, api('POST', '/api/plan/keep', {}), function () { toast('Your plan carries on'); planScreen(); }); });
+      var card = $('#plan-card');
+      if (card) card.addEventListener('click', function () { busy(card, api('POST', '/api/plan/card', {}), function (r) { location.href = r.url; }); });
+    });
+  }
+  /* At the limit: when the next plan up would cost less than paying for extra puppies one at a time. */
+  function nextUp(P) {
+    var cur = P.current, next = null;
+    P.plans.forEach(function (p) { if (p.limit > cur.limit && p.price_cents > cur.price_cents && (!next || p.limit < next.limit)) next = p; });
+    if (!next) return '';
+    var diff = next.price_cents - cur.price_cents;
+    return ' ' + next.name + ' lists up to ' + next.limit + ' puppies for ' + money(diff) + ' more a month, which costs less than single listings from ' + paysFrom(P, diff) + ' extra puppies a month.';
   }
 
   // ------------------------------------------------------------ payments
@@ -3217,11 +3653,14 @@
       : 'You pay once, and the listing stays up with no end date while you add a new photo of the puppy at least every four weeks. There is nothing to renew.';
     function q(title, body) { return '<section class="card help"><h2>' + esc(title) + '</h2>' + body + '</section>'; }
     shell(head('Help', 'Short answers to the questions breeders ask most.') +
-      q('How it works, in three minutes', '<p>A short walkthrough shows each step on these screens with a sample kennel, from adding the mom and dad to paying to list.</p>' +
+      q('How it works, in three minutes', '<p>A short walkthrough shows each step on these screens with a sample kennel, from its mom and dad to paying to list.</p>' +
         '<button class="btn btn-sm" type="button" data-tour>Watch the walkthrough</button>') +
       q('How do I get approved?', '<p>Fill in your profile with your business name, a phone or email buyers can use, and your town and state. Then name one reference who can confirm you are a real breeder, such as your veterinarian, another respected breeder, an AKC representative or a board member of your local animal welfare council. Accept the listing terms and submit. Puppy Connection looks over every new breeder once before they can list, and emails you when your account is approved. After that your listings go live without waiting.</p><p>Until then you can still edit your profile, and the menu shows only what you can use.</p>') +
-      q('How does listing work?', '<p>Save the mom and dad first under Moms and dads, because a litter picks its parents from there. Then add the litter, with the breed and the dates, and pick them. Then add each puppy to it with a price and ' + photos + '. If a litter has several puppies, use Add several to put them all in at once, then rename each one and add its photos.</p><p>A puppy stays a draft, which only you can see, until you pay to list it. The Litters and puppies screen says what each draft still needs.</p>') +
+      q('How does listing work?', '<p>On Litters and puppies, press Add a puppy. Choose the litter it is in, or New litter to add one with its breed and dates, and give the puppy a price and ' + photos + '. If a litter has several puppies, use Add several on the litter to put the rest in at once, then rename each one and add its photos.</p><p>The mom and dad are optional. Press Add a mom or Add a dad beside the litter to add one without losing what you have typed, or save them at any time under Moms and dads.</p><p>A puppy stays a draft, which only you can see, until you pay to list it. The Litters and puppies screen says what each draft still needs.</p>') +
       q('What does it cost?', '<p>Listing costs ' + esc(fee) + ' per puppy. ' + esc(lasts) + '</p><p>You can pay for a whole litter in one go on the Pay to list screen. Payment is by card through Stripe, and Stripe emails your receipt. Puppy Connection never sees your card number.</p>') +
+      (c.plans ? q('Should I choose a plan?', '<p>A plan lists every puppy you add for one price a month, up to its limit of puppies on the site at the same time. Starter lists up to 20 puppies for $49 a month and Plus lists up to 50 for $99 a month. With a plan you add a puppy and press List, with no checkout.</p>' +
+        '<p>Count the puppies you list in a usual month. Starter costs less than single listings from 4 new puppies a month, and Plus from 7. If you list a litter or two a year, paying ' + esc(fee) + ' once per puppy usually costs less, and that stays available.</p>' +
+        '<p>Only puppies still available or pending use a place, so marking a puppy placed frees its place for the next one. If every place is in use you can pay ' + esc(fee) + ' for an extra puppy or move up a plan. You can change plan, update your card or stop on the <a href="#/plan">Plan</a> screen, and the calculator there shows what each way costs for your numbers. When a plan stops, the puppies listed on it come off the site at the end of the month already paid for.</p>') : '') +
       q('How do I keep a listing on the site?', '<p>Add a new photo of the puppy at least every four weeks. A listing kept current this way stays up with no end date until you remove it. A puppy marked placed stays on the site, shown as placed, and needs no new photos. Puppies change fast, and families get in touch far more often when the photos show the puppy as it looks today. Only a new photo counts, so changing the price or saying the puppy is still available does not.</p>' +
         '<p>After four weeks with no new photo we email you that the listing goes offline in two weeks, and after five weeks that it goes offline the next week. Each email links straight to the puppy\'s photos, and the top of the portal lists every listing that needs one and by when.</p>' +
         '<p>At six weeks the listing comes off the site. Add a new photo within the next six weeks and it goes straight back, free. After twelve weeks it is removed, but everything is kept in Litters and puppies, and you can relist it for ' + esc(fee) + ' without entering it again.</p>') +
@@ -3235,13 +3674,19 @@
   }
 
   // ------------------------------------------------------------ router
+  // Alex, 2026-12-24. Start listing and Create my breeder account on the site open the portal with
+  // ?signup=1, because most breeders who press them have no account yet, and they used to land on
+  // Sign in. It counts once, for whoever arrives signed out, so signing out later shows Sign in.
+  var startSignup = /[?&]signup(?:[=&#]|$)/.test(location.search);
   function render() {
     closeDrawer();
     state.route = (location.hash || '#/').replace(/^#\/?/, '');
+    var asSignup = startSignup && !state.me;
+    startSignup = false;
     if (!state.me) {
       // Workplan A12. An emailed Add a photo link opens the puppy after sign-in, in this browser.
       if (/^litters\?photos=/.test(state.route)) { try { localStorage.setItem('pc-next', state.route); } catch (e) { /* storage off */ } }
-      return renderSignIn();
+      return renderSignIn(asSignup ? 'signup' : undefined);
     }
     var next = null;
     try { next = localStorage.getItem('pc-next'); if (next) localStorage.removeItem('pc-next'); } catch (e) { next = null; }
@@ -3256,7 +3701,7 @@
     var allowed = drafting(state.me) && state.me.status === 'pending' ? DRAFTS_OPEN_TO : OPEN_TO[state.me.status];
     if (allowed && allowed.indexOf(r) < 0) { if (r) { location.replace('#/'); return; } }
     window.scrollTo(0, 0);
-    ({ '': overview, profile: profile, litters: litters, parents: parentsView, pay: pay, payments: payments, stats: stats, account: accountScreen, help: help, 'add-kennel': addKennelScreen }[r] || overview)();
+    ({ '': overview, profile: profile, litters: litters, parents: parentsView, pay: pay, plan: planScreen, payments: payments, stats: stats, account: accountScreen, help: help, 'add-kennel': addKennelScreen }[r] || overview)();
     if (state.me.walkthrough && !tourAuto) { tourAuto = true; openTour(true); }
   }
 

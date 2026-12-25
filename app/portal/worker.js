@@ -14,7 +14,7 @@ import { verifyResendSignature, recordResendEvent, recordUnsubscribe, recordBree
 import {
   owned, loadBreeder, requireApproved, requireDrafting, settings, auditStmt, dirtyStmt, checkVersion,
   littersWithPuppies, photoUrl, profileFields, profileStmt, profileBefore, noticeContactChange,
-  BRAND, extrasFields, profileMissing, breederBreeds, brandUrl, serveBrand, litterFields, puppyFields, currentTerms, termsNeedAccept,
+  BRAND, extrasFields, profileMissing, breederBreeds, brandUrl, serveBrand, litterFields, litterInput, puppyFields, currentTerms, termsNeedAccept,
   PUPPY_EDIT_COLS, puppySet, puppyValues, referenceFields, referenceStmt, loadReference, REFERENCE_ROLES, puppySlug, puppySlugStmts,
 } from '../lib/store.js';
 import { sendMail, noticeTo, noticeOps, alertOps, alertOnce, failTest } from '../lib/mail.js';
@@ -26,6 +26,10 @@ import { exportSite } from '../lib/shape.js';
 import {
   provider, sim, createCheckout, releaseCheckout, fulfillCheckout, handleEvent, verifyStripe, payability,
 } from '../lib/payments.js';
+import {
+  plansOn, canPublishWithoutCheckout, publishOnPlan, placeGuard, planOverview, startPlan, finishPlanCheckout, changePlan, setPlanStopping, planCardUrl,
+  simPlans, planRow, PLANS,
+} from '../lib/plans.js';
 import {
   connectStatus, startLink, finishLink, startNew, afterOnboarding, unlink, reserveTarget, reserveProblem, startDeposit, startPayment, releaseOwnHold, payChoices, balanceTarget, balanceProblem, balanceDue, startBalance,
   kennelPayments, issueBalanceLink, kindWord, saveKennelPaySettings,
@@ -48,6 +52,7 @@ import { extractFromDocument, extractRefusal, nameDocument, tidyFileName } from 
 import { rotatePdf } from '../lib/pdfrotate.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
+import { autoListings, autoPuppy, autoPublish, autoUnlist, autoCheckout, autoPhoto, autoParentPhoto, autoParentDocument } from '../lib/autolist.js';
 import { serveParentPhoto, serveDocument, serveEmailPicture, serveGuarantee } from '../lib/media.js';
 import {
   loadGuarantee, guaranteeView, storeGuarantee, guaranteeFile, visibilityOf, MAX_GUARANTEE_BYTES, SIGN_DAYS,
@@ -372,7 +377,7 @@ const siteLink = () => (PAGE_SITE ? `<a class="plain-site" href="${esc(PAGE_SITE
 export function page(title, inner, { wide = false } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><meta name="robots" content="noindex,nofollow">
-<title>${esc(title)} | Puppy Connection</title><link rel="icon" href="/favicon.ico?v=1" sizes="any"><link rel="icon" type="image/png" href="/favicon-32.png?v=1"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1"><link rel="stylesheet" href="/portal.css?v=62"></head>
+<title>${esc(title)} | Puppy Connection</title><link rel="icon" href="/favicon.ico?v=1" sizes="any"><link rel="icon" type="image/png" href="/favicon-32.png?v=1"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1"><link rel="stylesheet" href="/portal.css?v=64"></head>
 <body class="plain">${siteLink()}<main class="plain-card${wide ? ' plain-wide' : ''}"><a class="plain-mark" href="/"><img src="/logo-white.webp?v=1" alt="Puppy Connection" width="420" height="203"></a>${inner}</main>
 <footer class="plain-foot"><a href="/privacy">Privacy</a><a href="/terms">Listing terms</a></footer><script src="/show-password.js?v=1"></script></body></html>`;
 }
@@ -1385,15 +1390,77 @@ async function createLitter(request, env) {
   const breed = await env.DB.prepare('SELECT id FROM breeds WHERE id = ?').bind(f.breed_id).first();
   if (!breed) throw bad('Choose a breed from the list.');
   const id = ulid();
-  const t = now();
-  await env.DB.batch([
+  await env.DB.batch(newLitterStmts(env, breeder, id, f, now()));
+  return json({ id }, 201);
+}
+
+/** The new litter and its audit row. f is litterFields() already through checkLitterParents(). */
+function newLitterStmts(env, breeder, id, f, t) {
+  return [
     env.DB.prepare(
       `INSERT INTO litters (id, breeder_id, breed_id, born_on, ready_on, mom_weight_lb, dad_weight_lb, description, mom_id, dad_id, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, breeder.id, f.breed_id, f.born_on, f.ready_on, f.mom_weight_lb, f.dad_weight_lb, f.description, f.mom_id, f.dad_id, t, t),
     auditStmt(env, ...who(breeder), 'litter.create', 'litter', id, null, f),
-  ]);
-  return json({ id }, 201);
+  ];
+}
+
+/**
+ * Stops the whole batch when a row is no longer at the version the form started from. A D1 batch is
+ * one transaction, so breaking a NOT NULL rule here undoes every statement in it, and guarded()
+ * turns that into the usual 409. checkVersion() alone reads the result after the batch is saved,
+ * which is too late once a batch writes both a litter and a puppy.
+ */
+const GUARDS = { litter: ['litters', 'at'], puppy: ['puppies', 'actor'] };
+function versionGuard(env, kind, id, version) {
+  const [table, col] = GUARDS[kind];
+  return env.DB.prepare(
+    `INSERT INTO audit_log (at, actor_type, actor, action, entity, entity_id)
+     SELECT ${col === 'at' ? 'NULL' : "'guard'"}, 'system', ${col === 'actor' ? 'NULL' : "'guard'"}, 'guard', ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND version = ?)`,
+  ).bind(kind, id, id, Number.isFinite(version) ? version : -1);
+}
+async function guarded(env, stmts) {
+  try { return await env.DB.batch(stmts); } catch (e) {
+    for (const [kind, [, col]] of Object.entries(GUARDS)) {
+      if (String(e.message || e).includes(`audit_log.${col}`)) checkVersion({ meta: { changes: 0 } }, kind);
+    }
+    throw e;
+  }
+}
+
+/**
+ * Alex, 2026-12-23, from Hope and Mary. The mom and dad can be changed from a puppy. parents is
+ * { mom_id, dad_id, version }, the litter's version when the form opened. Only those two columns
+ * change, under the same rules as updateLitter. Returns no statements when nothing changed.
+ */
+async function litterParentStmts(env, breeder, litter, parents, t) {
+  if (!parents || typeof parents !== 'object') return [];
+  if (litter.archived_at) throw bad('That litter has been removed.');
+  const f = await checkLitterParents(env, breeder.id, { mom_id: clean(parents.mom_id, 40), dad_id: clean(parents.dad_id, 40) }, litter);
+  if (f.mom_id === (litter.mom_id || null) && f.dad_id === (litter.dad_id || null)) return [];
+  const stmts = [
+    versionGuard(env, 'litter', litter.id, Number(parents.version)),
+    env.DB.prepare('UPDATE litters SET mom_id = ?, dad_id = ?, updated_at = ?, version = version + 1 WHERE id = ? AND breeder_id = ?')
+      .bind(f.mom_id, f.dad_id, t, litter.id, breeder.id),
+    auditStmt(env, ...who(breeder), 'litter.update', 'litter', litter.id, litter, { ...litterInput(litter), ...f }),
+  ];
+  if (await hasPublic(env, 'litter_id = ?', litter.id)) stmts.push(dirtyStmt(env));
+  return stmts;
+}
+
+/**
+ * The id a repeated request also lands on. The form sends one request_id for as long as it is open,
+ * so a double press or a retry after a lost answer makes the same ids, and the second is recognized
+ * instead of saved again. The kennel is part of it, so one kennel's key never reaches another's row.
+ */
+async function requestedId(breeder, kind, key) {
+  if (key == null || key === '') return ulid();
+  if (!/^[\w-]{16,64}$/.test(String(key))) throw bad('That request was not valid. Reload and try again.');
+  const hex = await sha256hex(`${breeder.id}:${kind}:${key}`);
+  let out = '';
+  for (let i = 0; i < 26; i += 1) out += '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[parseInt(hex.slice(i * 2, i * 2 + 2), 16) % 32];
+  return out;
 }
 
 async function hasPublic(env, whereSql, bind) {
@@ -1436,26 +1503,53 @@ async function archiveLitter(request, env, ctx, id) {
   return json({ ok: true });
 }
 
+/**
+ * A puppy, in a litter the kennel already has (litter_id) or with a new one (new_litter), saved in
+ * one batch so a failure never leaves half of it (Alex, 2026-12-23, from Hope and Mary). With an
+ * existing litter, parents may also change its mom and dad in that batch.
+ */
 async function createPuppy(request, env) {
   requireSameOrigin(request);
   const { breeder } = await needSession(request, env);
   requireDrafting(breeder);
   const body = await readJson(request);
-  const litter = await owned(env, 'litter', String(body.litter_id || ''), breeder.id);
-  if (litter.archived_at) throw bad('That litter has been removed.');
-  const f = puppyFields(body, (await settings(env)).registries);
-  const breed = await env.DB.prepare('SELECT name FROM breeds WHERE id = ?').bind(litter.breed_id).first();
-  const id = ulid();
-  const slug = puppySlug(f.name, breed.name, id);
+  const id = await requestedId(breeder, 'puppy', body.request_id);
+  const saved = () => env.DB.prepare('SELECT id, litter_id FROM puppies WHERE id = ? AND breeder_id = ?').bind(id, breeder.id).first();
+  const again = (r) => json({ id: r.id, litter_id: r.litter_id, repeated: true });
+  if (body.request_id) { const had = await saved(); if (had) return again(had); }
   const t = now();
-  await env.DB.batch([
+  const stmts = [];
+  let litterId, breedId;
+  if (body.new_litter) {
+    if (typeof body.new_litter !== 'object' || body.litter_id) throw bad('Choose an existing litter or a new one.');
+    const lf = await checkLitterParents(env, breeder.id, litterFields(body.new_litter));
+    litterId = await requestedId(breeder, 'litter', body.request_id);
+    breedId = lf.breed_id;
+    stmts.push(...newLitterStmts(env, breeder, litterId, lf, t));
+  } else {
+    const litter = await owned(env, 'litter', String(body.litter_id || ''), breeder.id);
+    if (litter.archived_at) throw bad('That litter has been removed.');
+    litterId = litter.id;
+    breedId = litter.breed_id;
+    stmts.push(...(await litterParentStmts(env, breeder, litter, body.parents, t)));
+  }
+  const breed = await env.DB.prepare('SELECT name FROM breeds WHERE id = ?').bind(breedId).first();
+  if (!breed) throw bad('Choose a breed from the list.');
+  const f = puppyFields(body, (await settings(env)).registries);
+  stmts.push(
     env.DB.prepare(
       `INSERT INTO puppies (id, breeder_id, litter_id, slug, ${PUPPY_EDIT_COLS.join(', ')}, created_at, updated_at)
        VALUES (?, ?, ?, ?, ${PUPPY_EDIT_COLS.map(() => '?').join(', ')}, ?, ?)`,
-    ).bind(id, breeder.id, litter.id, slug, ...puppyValues(f), t, t),
+    ).bind(id, breeder.id, litterId, puppySlug(f.name, breed.name, id), ...puppyValues(f), t, t),
     auditStmt(env, ...who(breeder), 'puppy.create', 'puppy', id, null, f),
-  ]);
-  return json({ id }, 201);
+  );
+  try { await guarded(env, stmts); } catch (e) {
+    // Two of the same request at once: the first one saved it, and this batch changed nothing.
+    const had = body.request_id ? await saved() : null;
+    if (had) return again(had);
+    throw e;
+  }
+  return json({ id, litter_id: litterId }, 201);
 }
 
 // Plan P2.4. Faster entry for a whole litter.
@@ -1547,14 +1641,17 @@ async function setAvailability(request, env, ctx, id) {
   const body = await readJson(request);
   const availability = String(body.availability || '');
   if (!['available', 'pending', 'placed'].includes(availability)) throw bad('Status is available, pending or placed.');
+  // Subscription plans. A placed puppy takes no place on the plan, so making it available again needs one.
+  const guard = await placeGuard(env, before, availability);
   const stmts = [
     env.DB.prepare('UPDATE puppies SET availability = ?, updated_at = ?, version = version + 1 WHERE id = ? AND breeder_id = ? AND version = ?')
       .bind(availability, now(), id, breeder.id, Number(body.version)),
     auditStmt(env, ...who(breeder), 'puppy.availability', 'puppy', id, { availability: before.availability }, { availability }),
   ];
   if (await hasPublic(env, 'id = ?', id)) stmts.push(dirtyStmt(env));
+  stmts.push(...guard.stmts);
   checkVersion((await env.DB.batch(stmts))[0], 'puppy');
-  return json({ ok: true });
+  return json({ ok: true, message: guard.message });
 }
 
 async function updatePuppy(request, env, ctx, id) {
@@ -1566,6 +1663,10 @@ async function updatePuppy(request, env, ctx, id) {
   const body = await readJson(request);
   // A registry since taken off the list stays valid on the puppy that already has it.
   const f = puppyFields(body, [...(await settings(env)).registries, before.registry]);
+  // The litter's mom and dad, when the form changed them. The puppy's own version is guarded too,
+  // so a conflict on either one saves neither.
+  const parents = body.parents ? await litterParentStmts(env, breeder, await owned(env, 'litter', before.litter_id, breeder.id), body.parents, now()) : [];
+  const guard = await placeGuard(env, before, f.availability);
   const stmts = [
     env.DB.prepare(
       `UPDATE puppies SET ${puppySet()}, updated_at = ?, version = version + 1
@@ -1575,8 +1676,10 @@ async function updatePuppy(request, env, ctx, id) {
     ...(await puppySlugStmts(env, before, f.name)),
   ];
   if (await hasPublic(env, 'id = ?', id)) stmts.push(dirtyStmt(env));
-  checkVersion((await env.DB.batch(stmts))[0], 'puppy');
-  return json({ ok: true });
+  stmts.push(...guard.stmts);
+  if (parents.length) await guarded(env, [versionGuard(env, 'puppy', id, Number(body.version)), ...parents, ...stmts]);
+  else checkVersion((await env.DB.batch(stmts))[0], 'puppy');
+  return json({ ok: true, message: guard.message });
 }
 
 async function archivePuppy(request, env, ctx, id) {
@@ -2203,7 +2306,9 @@ async function extractDocument(request, env) {
     ctx = { registries: s.registries, breeds: healthCatalog(site).map((b) => ({ slug: b.slug, name: b.name })), sex: sex === 'female' || sex === 'male' ? sex : null };
   } else {
     // The litter's breed gives the coat types and color suggestions the puppy form offers.
-    const breed = lit ? await env.DB.prepare('SELECT colors, coats FROM breeds WHERE id = ?').bind(lit.breed_id).first() : null;
+    // A puppy going into a new litter has no litter yet, so the form names the breed it picked.
+    const breedId = lit ? lit.breed_id : url.searchParams.get('breed');
+    const breed = breedId ? await env.DB.prepare('SELECT colors, coats FROM breeds WHERE id = ?').bind(breedId).first() : null;
     const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
     ctx = { registries: s.registries, colors: list(breed && breed.colors), coats: list(breed && breed.coats) };
   }
@@ -2265,7 +2370,9 @@ async function listings(request, env) {
       p.clicks = counts[p.id]?.clicks || 0;
     }
   }
-  return json({ litters, fee_cents: s.feeCents, listing_days: s.listingDays, warn_days: s.warnDays, min_photos: s.minPhotos,
+  // Subscription plans. Whether this kennel can list with no checkout, and how many places are in use.
+  const plan = plansOn(env) ? await canPublishWithoutCheckout(env, breeder.id) : null;
+  return json({ litters, plan, fee_cents: s.feeCents, listing_days: s.listingDays, warn_days: s.warnDays, min_photos: s.minPhotos,
     registries: s.registries, videos: { on: !!streamMode(env), max: s.maxVideos, max_seconds: s.videoMaxSeconds, max_bytes: MAX_UPLOAD_BYTES },
     parents, doc_kinds: DOC_KINDS, max_doc_bytes: MAX_DOC_BYTES, max_docs: MAX_DOCS, guarantee, sign_days: SIGN_DAYS });
 }
@@ -2290,6 +2397,114 @@ async function compListings(request, env) {
   const body = await readJson(request);
   const ids = body.litter_id ? await litterCompIds(env, String(body.litter_id), s.breeder.id) : body.puppy_ids;
   return json({ ok: true, ...(await listWithoutPayment(env, ids, { type: 'operator', email: s.operator.email }, body.basis, s.breeder.id)) });
+}
+
+// ------------------------------------------------------------------ subscription plans (lib/plans.js)
+
+async function planGet(request, env) {
+  const { breeder } = await needSession(request, env);
+  return json(await planOverview(env, breeder));
+}
+
+/** List puppies on the kennel's plan, with no checkout. A litter lists its drafts and ended listings. */
+async function planList(request, env) {
+  requireSameOrigin(request);
+  const s = await needSession(request, env);
+  requireApproved(s.breeder);
+  const body = await readJson(request);
+  const out = await publishOnPlan(env, s.breeder.id, body.puppy_ids, s.operator ? { type: 'operator', email: s.operator.email } : { type: 'breeder', email: s.email });
+  return json({ ok: true, ...out });
+}
+
+async function planStart(request, env) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  requireApproved(breeder);
+  const body = await readJson(request);
+  return json(await startPlan(env, breeder, body.plan, new URL(request.url).origin), 201);
+}
+
+async function planChange(request, env, ctx) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  requireApproved(breeder);
+  return json(await changePlan(env, breeder, (await readJson(request)).plan, ctx));
+}
+
+async function planStop(request, env, ctx, stop) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  return json(await setPlanStopping(env, breeder, stop, ctx));
+}
+
+async function planCard(request, env) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  return json({ url: await planCardUrl(env, breeder, new URL(request.url).origin) });
+}
+
+/** Stripe returns here after the plan is paid for. The plan is read from Stripe now, not left to the webhook. */
+async function planSuccess(request, env, ctx) {
+  const s = await currentSession(request, env);
+  if (!s) return redirect('/');
+  let ok = false;
+  try { ok = /active/.test(await finishPlanCheckout(env, s.breeder, new URL(request.url).searchParams.get('session_id') || '', ctx)); } catch (e) { console.error('plan success page', e); }
+  return redirect(`/#/plan?${ok ? 'started=1' : 'pending=1'}`);
+}
+
+// The practice checkout for a plan, and the events Stripe would send later. Local simulation only.
+async function simPlanSession(request, env, id) {
+  if (env.PAYMENTS_MODE !== 'sim' || !isLocal(request, env)) throw notFound();
+  const s = await currentSession(request, env);
+  const cs = await simPlans.retrieveSession(env, id);
+  if (!s || !cs.client_reference_id.startsWith(`plan:${s.breeder.id}:`)) throw notFound();
+  return cs;
+}
+
+async function simPlanPage(request, env, ctx, id) {
+  const cs = await simPlanSession(request, env, id);
+  if (cs.status !== 'open') return html(page('Checkout closed', `<h1>This checkout is ${esc(cs.status)}</h1><p><a href="/#/plan">Back to your plan</a></p>`));
+  return html(page('Practice checkout', `<p class="sim-flag">Practice checkout. No card is charged.</p>
+<h1>${esc(usd(cs.amount_total))} a month</h1><p class="muted">Billed to ${esc(cs.customer_email)} each month until the plan is stopped.</p>
+<form method="post" action="/sim/plan/${esc(cs.id)}/pay"><button class="btn btn-gold" type="submit">Pay ${esc(usd(cs.amount_total))} and start the plan</button></form>
+<p><a href="${esc(cs.cancel_url)}">Cancel and go back</a></p>`));
+}
+
+async function simPlanPay(request, env, ctx, id) {
+  await simPlanSession(request, env, id);
+  requireSameOrigin(request);
+  const event = await simPlans.pay(env, id);
+  await handleEvent(env, event, ctx);
+  const row = await planRow(env, event.data.object.client_reference_id.split(':')[1]);
+  await handleEvent(env, simInvoiceEvent('invoice.paid', row, event.data.object.amount_total), ctx);
+  return redirect(event.data.object.success_url.replace('{CHECKOUT_SESSION_ID}', encodeURIComponent(id)));
+}
+
+function simSubOf(row, status) {
+  return { id: row.stripe_subscription_id, object: 'subscription', livemode: false, status, cancel_at_period_end: !!row.cancel_at_period_end,
+    metadata: { breeder_id: row.breeder_id },
+    items: { data: [{ id: 'si_sim', price: { id: `price_sim_plan_${row.plan_key}` }, current_period_end: Math.floor(new Date(row.current_period_end).getTime() / 1000) }] } };
+}
+function simInvoiceEvent(type, row, amount, status = 'active') {
+  return { id: `evt_sim_${ulid()}`, type, livemode: false, data: { object: { id: `in_sim_${ulid()}`, object: 'invoice', livemode: false,
+    amount_paid: type === 'invoice.paid' ? amount : 0, status_transitions: { paid_at: Math.floor(Date.now() / 1000) },
+    parent: { type: 'subscription_details', subscription_details: { subscription: row.stripe_subscription_id } }, sim_subscription: simSubOf(row, status) } } };
+}
+
+/** What Stripe would send later: the card failing, the card being paid, or the paid month ending. */
+async function simPlanEvent(request, env, ctx) {
+  if (env.PAYMENTS_MODE !== 'sim' || !isLocal(request, env)) throw notFound();
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  const row = await planRow(env, breeder.id);
+  if (!row?.stripe_subscription_id || row.status === 'canceled') throw bad('This kennel has no plan.');
+  const what = String((await readJson(request)).what || '');
+  let event;
+  if (what === 'fail') event = simInvoiceEvent('invoice.payment_failed', row, 0, 'past_due');
+  else if (what === 'paid') event = simInvoiceEvent('invoice.paid', row, (await planOverview(env, breeder)).current.price_cents);
+  else if (what === 'end') event = { id: `evt_sim_${ulid()}`, type: 'customer.subscription.deleted', livemode: false, data: { object: simSubOf(row, 'canceled') } };
+  else throw bad('what is fail, paid or end.');
+  return json({ ok: true, result: await handleEvent(env, event, ctx) });
 }
 
 async function myCheckouts(request, env) {
@@ -2728,6 +2943,10 @@ function config(request, env) {
     turnstile_site_key: env.TURNSTILE_SITE_KEY || null,
     // Workplan A11. The public site, for the Visit site link. SITE_ORIGIN in config, never in code.
     site_origin: siteOrigin(env) || null,
+    // Subscription plans show once the three plan prices are set (lib/plans.js).
+    plans: plansOn(env),
+    // The lowest advertised plan, for the line that points a breeder with no plan at the Plan page.
+    plan_from: plansOn(env) ? PLANS.filter((p) => p.public).map(({ limit, price_cents }) => ({ limit, price_cents }))[0] : null,
     google: googleEnabled(env),
     local: isLocal(request, env),
     // Plan P7.3. notices is whether to say this is a test copy. mailbox is whether the test
@@ -3325,8 +3544,29 @@ const ROUTES = [
   // A picture in a list email, at the full address mail clients load (lib/campaigns.js).
   ['GET', /^\/email-image\/([0-9A-Za-z]+)$/, async (r, e, c, id) => (await serveEmailPicture(e, id)) || new Response('Not found', { status: 404 })],
   ['GET', /^\/media\/([\w-]+)\/card$/, (r, e, c, id) => media(r, e, c, id, true)],
+  // Automated listing (lib/autolist.js, migrations/0130). A kennel's owner editor calls these with the kennel's
+  // key and no session, so none of them asks for the same origin. A local test may choose the photo verdict.
+  ['GET', /^\/api\/auto\/listings$/, autoListings],
+  ['PUT', /^\/api\/auto\/puppies\/([\w-]+)$/, autoPuppy],
+  ['POST', /^\/api\/auto\/puppies\/([\w-]+)\/publish$/, autoPublish],
+  ['POST', /^\/api\/auto\/puppies\/([\w-]+)\/unlist$/, autoUnlist],
+  ['POST', /^\/api\/auto\/checkout$/, autoCheckout],
+  ['POST', /^\/api\/auto\/puppies\/([\w-]+)\/photos$/, (r, e, c, id) => autoPhoto(r, e, c, id, { sim: isLocal(r, e) ? r.headers.get('x-sim-photo-check') : null })],
+  ['POST', /^\/api\/auto\/parents\/([\w-]+)\/photo$/, (r, e, c, id) => autoParentPhoto(r, e, c, id, { sim: isLocal(r, e) ? r.headers.get('x-sim-photo-check') : null })],
+  ['POST', /^\/api\/auto\/parents\/([\w-]+)\/documents$/, autoParentDocument],
   ['POST', /^\/api\/checkouts$/, startCheckout],
   ['POST', /^\/api\/listings\/comp$/, compListings],
+  ['GET', /^\/api\/plan$/, planGet],
+  ['POST', /^\/api\/listings\/plan$/, planList],
+  ['POST', /^\/api\/plan\/checkout$/, planStart],
+  ['POST', /^\/api\/plan\/change$/, planChange],
+  ['POST', /^\/api\/plan\/stop$/, (r, e, c) => planStop(r, e, c, true)],
+  ['POST', /^\/api\/plan\/keep$/, (r, e, c) => planStop(r, e, c, false)],
+  ['POST', /^\/api\/plan\/card$/, planCard],
+  ['GET', /^\/plan\/success$/, planSuccess],
+  ['GET', /^\/sim\/plan\/([\w-]+)$/, simPlanPage],
+  ['POST', /^\/sim\/plan\/([\w-]+)\/pay$/, simPlanPay],
+  ['POST', /^\/sim\/plan-event$/, simPlanEvent],
   ['GET', /^\/api\/checkouts$/, myCheckouts],
   ['GET', /^\/checkout\/success$/, checkoutSuccess],
   ['GET', /^\/checkout\/cancel$/, checkoutCancel],

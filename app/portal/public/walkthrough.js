@@ -19,7 +19,7 @@
     var BREED = 'Mini Bernedoodle';
     var FEE = 14.99;
     var CHAPTERS = ['Sign in', 'Moms and dads', 'Start a litter', 'Add the puppies', 'Pay to list'];
-    var WELCOME = ['With your email and password, or with Google.', 'Save each parent once, with a photo and their health testing.',
+    var WELCOME = ['With your email and password, or with Google.', 'Optional. Save each parent once, with a photo and their health testing.',
       'Choose the breed and the dates, and pick the mom and dad.', 'Add each puppy with its price and photos.', 'Pay $14.99 per puppy, and it appears on the site within a few minutes.'];
     // Health tests the portal lists for a Mini Bernedoodle, from the Bernese and Miniature Poodle lists in lib/healthtests.js.
     var TESTS = ['AKC DNA profile', 'Hips (x-ray evaluation)', 'Elbows (OFA)', 'Eyes (exam by a board-certified ophthalmologist)', 'Heart (cardiac exam)',
@@ -258,9 +258,8 @@
     // The Your first listing card the Overview shows until a breeder has a puppy on the site (portal.js firstSteps).
     function firstSteps() {
       var steps = [
-        ['Add the mom and the dad', 'Save each parent once under Moms and dads, with a photo and their health testing. You pick them on the litter next, so they come first.', 'Moms and dads'],
-        ['Start a litter', 'Choose the breed, the birth date and the date the puppies can go home, and pick the mom and dad you saved.'],
-        ['Add the puppies', 'Add each puppy to the litter with its price and at least 1 photo.'],
+        ['Add a puppy and its litter', 'Press Add a puppy, give the litter its breed and dates, and give the puppy its price and at least 1 photo. Add the rest of the litter the same way, or all at once with Add several.', 'Litters and puppies'],
+        ['Add the mom and the dad', 'Optional. Press Add a mom or Add a dad beside the litter, or save them at any time under Moms and dads. Families see both parents on every puppy page.'],
         ['Pay to list', 'Pay $14.99 per puppy to list it once, and it stays up for as long as you add a new photo at least every four weeks. Finish the litter first and pay for all its puppies together.']
       ];
       return '<div class="card"><h2>Your first listing</h2><ol class="steps">' + steps.map(function (s, i) {
@@ -276,7 +275,7 @@
         return '<div class="puppy-row wt-fade"><img class="thumb" src="' + p.img + '" alt=""><div class="meta"><b>' + p.name + '</b><span class="muted small">' + p.role + ', ' + BREED + '. 4 health tests</span></div>' +
           '<button class="btn btn-sm" type="button">Edit</button></div>';
       }).join('') + '</div>' :
-        '<div class="panel"><div class="empty"><b>No moms or dads yet</b>Add each mom and dad once, then choose them when you add or edit a litter.</div></div>';
+        '<div class="panel"><div class="empty"><b>No moms or dads yet</b>Add each mom and dad once, then choose them when you add a puppy or a litter. You can also add them from there.</div></div>';
       return '<div class="page-head"><div><h1>Moms and dads</h1><p class="lede">Save each mom and dad once, with their health testing, then pick them on each litter. Families see both parents on every puppy page.</p></div>' +
         '<div class="head-actions"><button class="btn btn-primary" type="button" data-add="mom">Add a mom</button><button class="btn btn-primary" type="button" data-add="dad">Add a dad</button></div></div>' + body;
     }
@@ -322,8 +321,8 @@
     }
     function littersPage(litter, pups) {
       var head = '<div class="page-head"><div><h1>Litters and puppies</h1><p class="lede">Each litter holds its puppies. Add photos to a puppy, then pay to list it.</p></div>' +
-        '<div class="head-actions"><button class="btn btn-primary" type="button" data-addlitter>Add a litter</button></div></div>';
-      if (!litter) return head + '<div class="card"><div class="empty"><b>No litters yet</b>Add a litter and pick its mom and dad, then add each puppy to it.<br><button class="btn btn-primary" type="button">Add a litter</button></div></div>';
+        '<div class="head-actions"><button class="btn btn-primary" type="button">Add a puppy</button><button class="btn" type="button" data-addlitter>Add a litter</button></div></div>';
+      if (!litter) return head + '<div class="card"><div class="empty"><b>No litters yet</b>Add a puppy and its litter together. You can add the mom and dad there too, now or later.<br><button class="btn btn-primary" type="button">Add a puppy</button> <button class="btn" type="button">Add a litter</button></div></div>';
       return head + '<section class="card" data-litter><div class="card-head"><div><h2>' + BREED + '</h2><div class="muted small">' + litter.meta + '</div></div>' +
         '<div class="btn-row" style="margin:0"><button class="btn btn-sm" type="button">Edit litter</button><button class="btn btn-sm" type="button" data-many>Add several</button>' +
         '<button class="btn btn-sm btn-primary" type="button">Add a puppy</button></div></div>' +
@@ -333,8 +332,9 @@
       return '<form>' + field('Breed', '<div class="combo">' + text('breed', '', ' placeholder="Choose a breed"') + '<ul class="combo-list" hidden><li>Mini Bernedoodle</li><li>Munchkin Bernedoodle</li></ul></div>') +
         '<div class="grid-2">' + field('Born', text('born', '', ' placeholder="mm/dd/yyyy"')) + field('Ready to go home', text('ready', '', ' placeholder="mm/dd/yyyy"')) + '</div>' +
         '<div class="grid-2">' + field('Mom\'s weight (lb)', text('momw')) + field('Dad\'s weight (lb)', text('dadw')) + '</div>' +
-        '<div class="grid-2">' + field('Mom', select('mom', ['Not chosen', 'Hazel'], 'Not chosen')) + field('Dad', select('dad', ['Not chosen', 'Bramble'], 'Not chosen')) + '</div>' +
-        '<p class="small" style="margin-top:-.4rem"><a>Moms and dads</a></p>' +
+        '<div class="par-box"><div class="par2"><div class="pp">' + field('Mom', select('mom', ['Not chosen', 'Hazel'], 'Not chosen')) + '<button class="btn" type="button">Add a mom</button></div>' +
+        '<div class="pp">' + field('Dad', select('dad', ['Not chosen', 'Bramble'], 'Not chosen')) + '<button class="btn" type="button">Add a dad</button></div></div></div>' +
+        '<p class="hint" style="margin:.5rem 0 1rem">Parents are optional, and you can add them later. Families see both on every puppy page.</p>' +
         field('About this litter', '<textarea data-k="about"></textarea>') +
         '<div class="btn-row"><button class="btn btn-primary" type="button" data-save>Add litter</button></div></form>';
     }
@@ -436,11 +436,9 @@
       { ch: 1,
         setup: function () { shell('overview', overview()); },
         run: async function () {
-          cap('Start with the parents, under Moms and dads.');
+          cap('The parents are optional. Here they are saved first, under Moms and dads.');
           await wait(1400);
-          await click($('[data-first]'));
-          setView('parents', parentsPage([]));
-          await wait(600);
+          await navTo('parents', parentsPage([]));
           cap('Save each mom and dad once, with their photo and health testing.');
           await wait(1200);
           await click($('[data-add="mom"]'));
@@ -517,7 +515,7 @@
           await fillField($('[data-k="ready"]'), '12/06/2026');
           await fillField($('[data-k="momw"]'), '30');
           await fillField($('[data-k="dadw"]'), '24');
-          cap('Pick the mom and dad you saved.');
+          cap('Pick the mom and dad you saved, or press Add a mom or Add a dad to add one here.');
           await pick($('[data-k="mom"]'), 'Hazel');
           await pick($('[data-k="dad"]'), 'Bramble');
           await fillField($('[data-k="about"]'), 'Raised in our home with children.');

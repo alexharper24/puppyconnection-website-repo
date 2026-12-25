@@ -71,6 +71,9 @@
     "STRIPE_MODE": "live",
     "STRIPE_API_VERSION": "2026-09-30.endive",
     "STRIPE_PRICE_ID": "price_1UT6ZpCVXPZ95g1DE73UUTSC",
+    "STRIPE_PRICE_STARTER": "price_1UqOy8CVXPZ95g1DiURaODZ2",
+    "STRIPE_PRICE_PLUS": "price_1UqOyYCVXPZ95g1DJIQRWHvL",
+    "STRIPE_PRICE_PREMIER": "price_1UqOz1CVXPZ95g1DxTztlNtK",
     // Stripe Connect (lib/connect.js). The live OAuth client id, a public identifier, not a secret, with
     // redirect URI https://portal.puppy-connection.com/stripe/connect/oauth-return in Stripe (2026-11-27).
     // Deposits also need the STRIPE_CONNECT_WEBHOOK_SECRET secret, from a Connect webhook endpoint in Stripe.

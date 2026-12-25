@@ -53,6 +53,9 @@
     "STRIPE_MODE": "live",
     "STRIPE_API_VERSION": "2026-09-30.endive",
     "STRIPE_PRICE_ID": "price_1UT6ZpCVXPZ95g1DE73UUTSC",
+    "STRIPE_PRICE_STARTER": "price_1UqOy8CVXPZ95g1DiURaODZ2",
+    "STRIPE_PRICE_PLUS": "price_1UqOyYCVXPZ95g1DJIQRWHvL",
+    "STRIPE_PRICE_PREMIER": "price_1UqOz1CVXPZ95g1DxTztlNtK",
     "ACCESS_TEAM_DOMAIN": "dry-snowflake-0e9c",
     "ACCESS_AUD": "ed2540a85f73e26cbd10f0ab48a416aac70dad4ffecf8cc5f01f8553643debfa",
     // Puppy videos (workplan A3, lib/stream.js). Videos stay off until Stream is subscribed on

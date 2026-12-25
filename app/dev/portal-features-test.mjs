@@ -113,12 +113,12 @@ async function main() {
 
   // ---------------------------------------------------------------- P2.1 where a puppy stands
   const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
-  // Alex, 2026-11-01. The Overview's first-run steps lead with the mom and dad, because a litter
-  // picks them from Moms and dads, then the litter, the puppies and paying to list.
+  // Alex, 2026-12-23. The Overview's first-run steps lead with a puppy and its litter, because the mom
+  // and dad are optional and can be added beside the litter, then paying to list.
   const pjs = await (await fetch(`${PORTAL}/portal.js`)).text();
   const at = (t) => pjs.indexOf(`title: '${t}'`);
-  check('the first-run steps run mom and dad, litter, puppies, pay to list',
-    at('Add the mom and the dad') > 0 && at('Add the mom and the dad') < at('Start a litter') && at('Start a litter') < at('Add the puppies') && at('Add the puppies') < at('Pay to list') && !/Add your first litter/.test(pjs));
+  check('the first-run steps run a puppy and its litter, then the mom and dad, then pay to list',
+    at('Add a puppy and its litter') > 0 && at('Add a puppy and its litter') < at('Add the mom and the dad') && at('Add the mom and the dad') < at('Pay to list') && !/they come first/.test(pjs));
   // Alex, 2026-11-01. A puppy cannot be paid for without a price, so a save without one is refused,
   // except for a puppy marked placed, which is no longer offered.
   const noPrice = await A.c.post('/api/puppies', { litter_id: litter, name: 'Pepper' });

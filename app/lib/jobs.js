@@ -15,6 +15,7 @@
 // 13:00 UTC is 8 or 9 in the morning in Indiana, so warnings arrive at the start of the day.
 // Each job records its last run in job_runs, which the admin shows.
 
+import { reconcilePlans } from './plans.js';
 import { now } from './util.js';
 import { runCampaigns } from './campaigns.js';
 import { settings, auditStmt, dirtyStmt } from './store.js';
@@ -131,7 +132,9 @@ async function reconcile(env) {
     if (r && r.won) fulfilled += 1;
   }
   if (fulfilled) await alertOps(env, 'Reconciliation published paid listings', `${fulfilled} paid checkout(s) had no live listing and were fulfilled by the reconciliation job.`);
-  return { closed: stale.length, fulfilled };
+  // Subscription plans. A plan whose paid month ended with no word from Stripe is read again.
+  const plans = await reconcilePlans(env);
+  return { closed: stale.length, fulfilled, plans };
 }
 
 // Every table as JSON, gzipped, one file per day in the photo bucket under backups/. The

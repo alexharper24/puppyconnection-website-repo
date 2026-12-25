@@ -227,10 +227,17 @@ node app/dev/add-breeder-test.mjs       # Add a breeder from the admin (2026-11-
 node app/dev/breeder-email-test.mjs [--http]  # Named mailing lists (migrations/0109, parts 3 and 4): a send to one list never reaches another, the move, the import choice, the unsubscribe. Breeder emails (migrations/0108): who they reach (approved kennels only, one copy per address, nobody who turned announcements off), the kennel-name greeting, the stop link, staff kept to breeder emails, moving a Mailing list draft between the list, every breeder and one kennel, Activity and history
 node app/dev/email-results-test.mjs [--http]  # Email results (migrations/0111): Resend's signed notices, each kind counted once per message, a permanent bounce or spam report taking the address off, an unsubscribe counted against the email it came in. --http needs the portal started with RESEND_WEBHOOK_SECRET set to the same test value
 node app/dev/publish-test.mjs   # plan P4.3 and P4.4: the publish against a stand-in GitHub on 8798, the generator, the binding, the cron, CPU, and the generated site's Worker on 8795
+node app/dev/plans-test.mjs          # subscription plans, no server: places in use, the publish check the Automated Listing work calls, listing on a plan up to the limit
+node app/dev/plans-billing-test.mjs  # subscription plans, no server: a subscription's whole life as Stripe reports it, a failed card, a plan ending, a closed kennel, plan income
+node app/dev/plans-http-test.mjs     # subscription plans over HTTP in practice mode: subscribe, list with no checkout, reach the limit, pay for an extra puppy, change plan, a failed card, stop, the plan ending, Amber's admin. Set PORTAL and ADMIN
+node app/dev/plans-stripe-test.mjs   # subscription plans against a Stripe sandbox on the local Workers, with test keys only. See "Subscription plans"
+node app/dev/plans-fixture.mjs       # two practice kennels for looking at the Plan page by hand, one with no plan and one at its limit
 node app/dev/puppy-address-test.mjs   # a puppy's address follows her name, old addresses forward with a 301 (Amber, 2026-12-11), no server
 node app/dev/draft-reminder-test.mjs [--http]   # draft reminder emails (migrations/0115, Amber 2026-12-12): first after 2 days, none within 7, weekly after, stops once listed or removed, the opt-out, never to suspended, pending or closed kennels
 node app/dev/breeder-report-test.mjs  # the monthly breeder report (Amber, 2026-12-12): the month's views and clicks, the month before, listed puppies, Could do more, the printed page, Print all in five queries, owners and staff only, no family details, no server
 node app/dev/adopted-more-test.mjs    # an adopted puppy's page leads on to puppies still available (Alex, 2026-12-12): littermates, the breeder's own, the same breed by state, then a state fallback, no server
+node app/dev/ready-date-test.mjs      # impossible listing dates (Alex, 2026-12-24): a go-home date before the birth date is refused on every litter save, and a puppy under 49 days old never says Ready now on a card, its page, its description or in the site script, no server
+node app/dev/start-listing-test.mjs   # Start listing opens account creation (Alex, 2026-12-24): the two buttons on List with us carry ?signup=1 and Sign in does not, the list_with_us_click count still covers all three and says which was pressed, the portal reads it once for a signed-out visitor, no server
 node app/dev/puppy-link-check.mjs --site https://www.puppy-connection.com --data https://portal.puppy-connection.com/data/export.json   # every puppy link names the puppy it opens; the site build runs it on the built pages
 node app/dev/wix-import-test.mjs        # plan P4.7: the Wix import into a copy, with a made-up pairing and a stand-in Wix on 8797
 node app/dev/restore-test.mjs   # plan P4.8: the nightly backup restored into a fresh local database, table by table
@@ -241,6 +248,8 @@ node app/dev/focus-test.mjs     # the photo focus rule, from the dog detector's 
 node app/dev/checklist-test.mjs # docs/launch-workplan.md A17: the launch checklist seed, every checklist route, and the areas with By area and Asks for Amber, in this process with no server
 node app/dev/email-html-test.mjs # the branded HTML part of every email on Node, no server: logo, button, footer, escaping, the opening lines, and every text part unchanged from origin/main. Writes dev/email-samples/*.html to open
 node app/dev/alerts-test.mjs    # launch workplan B10 and C5 on Node, no server: each failure alert forced, the hour's quiet window, and a send to subscribers or to all contacts
+node app/dev/add-puppy-test.mjs     # Add a puppy with its litter and parents in one save (2026-12-23): both or neither, a repeated request makes one litter, changing parents from a puppy, and no reach into another kennel
+node app/dev/autolist-test.mjs      # Automated listing from a kennel's website editor (2026-12-24): the key is stored hashed and can be replaced and switched off, a puppy is listed once however often it is sent, a later send changes only the price and whether it has gone home, a hand-typed listing is joined, going live is lib/plans.js's call, and one kennel's key reaches nothing of another's
 node app/dev/parents-docs-test.mjs   # launch workplan A19 to A21: the health test lists, saved moms and dads on a litter and a puppy page, public and private documents, the site Worker over a stand-in D1, and the listing quality prompts
 node app/dev/doc-prefill-test.mjs    # fill from a document and Rotate on Node, no server: how the model's answer is cleaned, and made-up sample PDFs turned and read back with pdf.js
 node app/dev/photo-check/eval.mjs      # the photo check against Alex's 100-photo test set on real Workers AI, with the cost per photo (not part of the pre-commit run)
@@ -248,6 +257,11 @@ node app/dev/link-check.mjs <built site>   # G1: every internal link and #anchor
 ```
 
 Before a full run on a fresh `setup.mjs --reset`, compare each `.dev.vars` with its `.dev.vars.example`, because the reset keeps an existing file and new keys such as `STREAM_MODE` and `PHOTO_CHECK_MODE` go missing (2026-10-20). Start the local site on 8791 for the link checks, and fire the 15-minute schedule once (`curl "http://localhost:8787/__scheduled?cron=*/15+*+*+*+*"`) and the daily one (`cron=0+13+*+*+*`) before `jobs-test.mjs`, which expects every job to have run, the inactivity schedule included (2026-10-20). On a fresh reset `portal-features-test.mjs` fails one check, the breed colors and coats, because those come only from migrations/0009 and a reset applies no migrations.
+
+Run the database suites one at a time. The portal, the admin and every `wrangler d1 execute` are separate
+processes on one SQLite file, so overlapping writes fail with "internal error" or "database is locked" and a
+suite stops partway with no fault in the code (2026-12-23). When that happens, start both Workers in one process
+with a small router Worker (`wrangler dev -c router -c portal -c admin`) and rerun.
 
 `publish-test.mjs` starts its own stand-in GitHub and a second admin on 8794 with `PUBLISH_MODE`
 portal, and needs the `GITHUB_*` lines from `portal/.dev.vars.example` in `portal/.dev.vars`.
@@ -538,6 +552,10 @@ settings, terms and operators are not touched. The audit log and email log are k
 - **Wix form labels are split out of imported descriptions** by `lib/wixtext.js`, in the seed, in
   the Wix import and by migrations/0022 for staging. The breeder's prose is kept exactly as written,
   and the parents' colors, which have no field, become one line on the litter.
+- **The admin's breeder drawer lists in columns (Alex, 2026-12-24)**, styled in `admin/public/drawer.css`, which
+  is admin only. Puppies, litters and moms and dads follow the width of their own panel, and stack under
+  420px. Moms and dads start closed, open to a line per parent, and each parent opens to its tests and
+  health records.
 - **The admin overview (Alex, 2026-12-21)** reads `/api/overview` (`overviewFigures` in
   `admin/worker.js`) beside `/api/attention`. Waiting items are one line per kind. The figures cover
   the last 7 whole UTC days against the 7 before, from `traffic_daily`, where a contact is a click.
@@ -632,7 +650,53 @@ settings, terms and operators are not touched. The audit log and email log are k
   `@`, a tab or a carriage return gets a leading apostrophe, so a puppy named like a formula
   cannot run in Amber's spreadsheet (`lib/csv.js`).
 
+## Subscription plans (Amber, 2026-12-24)
+
+Three monthly plans sit beside the single listing: Starter is up to 20 puppies for $49, Plus is up
+to 50 for $99 and Premier is up to 100 for $189. The limit counts puppies on the site at the same
+time. `lib/plans.js` holds all of it and `migrations/0129_subscription_plans.sql` holds the tables.
+
+- **Premier is never advertised.** The Plan page and any public page show Starter and Plus, with a
+  line that sends a larger kennel to Puppy Connection. Amber turns Premier on for one kennel in
+  that breeder's drawer, and only then does that breeder see it and pay for it. She can also set a
+  limit of her own for a kennel above 100 puppies there.
+- **A place** is used by a puppy listed on the plan (`plan_listed = 1`) that is published and still
+  available or pending. Marking her placed frees the place. A single listing that was paid for and
+  a listing covered by one of Amber's packages (`payment_state = 'comped'`) take no place and are
+  never changed by a plan.
+- **Listing on a plan needs no checkout.** `canPublishWithoutCheckout(env, breederId, count)` is
+  the one question to ask, and `publishOnPlan(env, breederId, puppyIds, actor)` does it. The
+  Automated Listing work calls the same two. At the limit the Pay to list screen takes the extra
+  puppy as a $14.99 single listing and says when the next plan up costs less.
+- **Stripe is the record of a plan.** Every change comes in through `syncSubscription`, from the
+  webhook, from the return from Checkout, or from the 15-minute reconcile run. A move up charges
+  the difference at once, and a stop takes effect at the end of the paid month.
+- **A failed card** sets the plan to past due, emails the owners and shows on Amber's Plans screen,
+  with a count beside Plans in her menu. The puppies stay on the site while Stripe retries, and new plan listings wait.
+- **When a plan ends,** its available and pending puppies come off the site and each can be listed
+  again for $14.99. Placed puppies and single listings stay. Closing an account in the admin sets
+  its plan to stop at the end of the paid month.
+- **Plans are on in production (2026-12-24).** In `PAYMENTS_MODE=stripe` the Plan page and every
+  plan route show only while `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_PLUS` and
+  `STRIPE_PRICE_PREMIER` are set in the portal and admin config, each the id of a monthly recurring
+  price on Amber's Stripe account. Taking the three out hides plans again. The live Stripe webhook
+  endpoint listens for `customer.subscription.created`, `customer.subscription.updated`,
+  `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed` beside the listing
+  events. In practice mode plans are always on and a practice checkout stands in for Stripe.
+- **The public List with us page** shows Starter and Plus beside the single listing price in its
+  top band, with a third card for kennels above 50 puppies that emails Puppy Connection. Premier
+  and its price are never shown there, and the page carries no calculator (Alex, 2026-12-24).
+- **Stripe test mode.** `app/dev/plans-stripe-test.mjs` runs every plan flow against a Stripe
+  sandbox on the local Workers. It refuses any key that does not start `sk_test_`, reads Stripe's
+  events through the API and posts them, signed, to the local webhook, and waits while each
+  Checkout page it names is paid by hand with a Stripe test card. It needs sandbox prices with the
+  lookup keys `pc_single`, `pc_plan_starter`, `pc_plan_plus` and `pc_plan_premier`. Every check
+  passed on 2026-12-24.
+
 ## Pending
+
+- [ ] One live plan checked end to end with Alex (2026-12-24). Plans are on, and no real card
+      has paid for one yet
 
 - [ ] Password hashing and the Workers CPU limit (launch workplan A26). One PBKDF2 hash at the
       100,000 maximum measured about 13 ms in Node and 50 to 122 ms in local workerd across four runs (2026-10-24),

@@ -28,7 +28,7 @@ import {
 } from '../lib/payments.js';
 import {
   plansOn, canPublishWithoutCheckout, publishOnPlan, placeGuard, planOverview, startPlan, finishPlanCheckout, changePlan, setPlanStopping, planCardUrl,
-  simPlans, planRow,
+  simPlans, planRow, PLANS,
 } from '../lib/plans.js';
 import {
   connectStatus, startLink, finishLink, startNew, afterOnboarding, unlink, reserveTarget, reserveProblem, startDeposit, startPayment, releaseOwnHold, payChoices, balanceTarget, balanceProblem, balanceDue, startBalance,
@@ -2945,6 +2945,8 @@ function config(request, env) {
     site_origin: siteOrigin(env) || null,
     // Subscription plans show once the three plan prices are set (lib/plans.js).
     plans: plansOn(env),
+    // The lowest advertised plan, for the line that points a breeder with no plan at the Plan page.
+    plan_from: plansOn(env) ? PLANS.filter((p) => p.public).map(({ limit, price_cents }) => ({ limit, price_cents }))[0] : null,
     google: googleEnabled(env),
     local: isLocal(request, env),
     // Plan P7.3. notices is whether to say this is a test copy. mailbox is whether the test

@@ -440,9 +440,16 @@
   }
   /* Where the plan stands, for the screens that list: the counter, a failed card, or the limit with the
      single listing and the next plan up. */
+  /* For a breeder with no plan, one line that says a plan exists and where it is (Alex, 2026-12-24).
+     The Overview steps and the Pay to list screen spoke only of the single listing. */
+  function planOffer() {
+    var f = (state.config || {}).plan_from, p = (state.listings || {}).plan;
+    if (!f || (p && p.plan)) return '';
+    return 'Listing several puppies? A monthly plan starts at ' + esc(money(f.price_cents)) + ' a month for up to ' + f.limit + ' puppies. <a href="#/plan">See the plans</a>.';
+  }
   function planLine() {
     var p = (state.listings || {}).plan, L = state.listings || {};
-    if (!p || !p.plan) return '';
+    if (!p || !p.plan) return planOffer() ? '<p class="notice">' + planOffer() + '</p>' : '';
     var count = '<b>' + esc(p.plan.name) + ' plan, up to ' + p.limit + ' puppies.</b> ' + p.in_use + ' of ' + p.limit + ' places in use.';
     if (p.reason === 'past_due') return '<p class="notice notice-alert">' + count + ' The last plan payment did not go through, so new plan listings are paused. <a href="#/plan">Update your card</a>. Your listings stay on the site.</p>';
     if (p.room <= 0) return '<p class="notice">' + count + ' Every place is in use, so an extra puppy is ' + esc(money(L.fee_cents)) + ' as a single listing. Marking a puppy placed frees a place. <a href="#/plan">See when the next plan up costs less</a>.</p>';
@@ -924,12 +931,12 @@
     var steps = [
       { done: priced > 0, title: 'Add a puppy and its litter', text: 'Press Add a puppy, give the litter its breed and dates, and give the puppy its price and at least ' + plural(L.min_photos || 1, 'photo') + '. Add the rest of the litter the same way, or all at once with Add several.', href: '#/litters', btn: 'Litters and puppies' },
       { done: picked, title: 'Add the mom and the dad', text: 'Optional. Press Add a mom or Add a dad beside the litter, or save them at any time under Moms and dads. Families see both parents on every puppy page.' },
-      { done: false, title: 'Pay to list', text: 'Pay ' + money(L.fee_cents) + ' per puppy to list it ' + term(L) + '. Finish the litter first and pay for all its puppies together.', href: '#/pay', btn: 'Pay to list' },
+      { done: false, title: 'Pay to list', text: 'Pay ' + money(L.fee_cents) + ' per puppy to list it ' + term(L) + '. Finish the litter first and pay for all its puppies together.', href: '#/pay', btn: 'Pay to list', more: planOffer() },
     ];
     var now = priced > 0 ? 2 : 0;
     return '<div class="card"><h2>Your first listing</h2><ol class="steps">' + steps.map(function (s, i) {
       return '<li class="' + (s.done ? 'done' : i === now ? 'now' : '') + '"><span class="dot">' + (i + 1) + '</span><div><b>' + esc(s.title) + '</b>' +
-        '<div class="muted small">' + esc(s.text) + '</div>' +
+        '<div class="muted small">' + esc(s.text) + (s.more ? ' ' + s.more : '') + '</div>' +
         (i === now ? '<a class="btn btn-sm' + (i === 2 ? ' btn-gold' : '') + '" href="' + s.href + '" style="margin-top:.4rem">' + esc(s.btn) + '</a>' : '') + '</div></li>';
     }).join('') + '</ol><p class="small" style="margin:.6rem 0 0"><a href="#/help" data-tour>See how it works, in three minutes</a></p></div>';
   }

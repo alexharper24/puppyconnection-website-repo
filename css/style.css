@@ -977,31 +977,37 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
 .list-top > div:first-child{align-self:center}
 /* The monthly plans sit in the same band, in a column of their own beside the photo and the
    single listing price, so every way to list shows together (Alex, 2026-12-24). Three columns
-   from 1100px, the plans in a row under the other two from 941px, one column on a phone. */
-.list-top-3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px) minmax(0,290px);gap:clamp(1.4rem,2.6vw,2.6rem);align-items:center}
+   from 1280px, the plans in a row under the other two from 941px, one column on a phone. */
+.list-top-3{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:clamp(1.4rem,2.6vw,2.6rem);align-items:center}
+.list-offers{display:grid;grid-template-columns:360px 300px;gap:clamp(1.4rem,2.6vw,2.6rem);align-items:stretch}
 .list-top-3 .list-copy p{max-width:34em}
 .list-top-3 .photo-dark,.list-top-3 .price-card{max-width:none}
 .list-top-3 .price-card{padding:1.5rem 1.3rem}
-.list-plans{display:grid;gap:.8rem;align-content:center}
-.list-plans .eyebrow{margin:0}
-.plan-opt{border:1px solid var(--gold);padding:1rem 1.2rem;color:var(--cream-text)}
-.plan-opt h3{font-size:1.25rem;color:var(--cream-text)}
+/* The three plan cards share the height of the photo and the price card beside them, so the two
+   columns start and end on the same lines (Alex, 2026-12-24). */
+/* 20px is the space between the photo and the price card. */
+.list-plans{display:grid;gap:20px;grid-template-rows:repeat(3,minmax(0,1fr))}
+.plan-opt{display:flex;flex-direction:column;justify-content:center}
+.plan-opt .eyebrow{margin:0 0 .3rem;font-size:.68rem}
+.plan-opt{border:1px solid var(--gold);padding:.7rem 1.3rem;color:var(--cream-text)}
+.plan-opt h2{font-size:1.35rem;color:var(--cream-text)}
 .plan-opt p{margin:.25rem 0 0;font-size:.95rem}
 .plan-opt-price b{font-family:var(--serif);font-weight:600;font-size:2rem;line-height:1;color:var(--gold);margin-right:.15em}
 .plan-opt-price sup{font-size:.5em;vertical-align:super;margin-right:.05em}
 .plan-opt-ask{border-style:dashed}
-.plan-opt-ask h3{font-size:1.05rem}
+.plan-opt-ask h2{font-size:1.1rem}
 .band-dark .plan-opt a{color:var(--gold);display:inline-block;padding:.45rem 0}
-@media(max-width:1099px){
+@media(max-width:1279px){
   .list-top-3{grid-template-columns:1.15fr 1fr}
-  .list-plans{grid-column:1 / -1;grid-template-columns:repeat(3,minmax(0,1fr))}
-  .list-plans .eyebrow{grid-column:1 / -1}
+  .list-offers{display:contents}
+  .list-plans{grid-column:1 / -1;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none}
+  .plan-opt{padding:1rem 1.2rem}
 }
 @media(max-width:940px){
   .list-top-3{grid-template-columns:1fr}
   .list-top-3 .photo-dark,.list-top-3 .price-card{max-width:420px}
 }
-@media(max-width:700px){.list-plans{grid-template-columns:1fr}}
+@media(max-width:700px){.list-plans{grid-template-columns:1fr;gap:.8rem}}
 /* The questions photo starts level with the first line of the first answer and stays put (Alex,
    2026-10-26). The first question has a row of its own, so the photo starts under it however the
    question wraps. */

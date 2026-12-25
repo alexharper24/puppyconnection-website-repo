@@ -227,6 +227,10 @@ node app/dev/add-breeder-test.mjs       # Add a breeder from the admin (2026-11-
 node app/dev/breeder-email-test.mjs [--http]  # Named mailing lists (migrations/0109, parts 3 and 4): a send to one list never reaches another, the move, the import choice, the unsubscribe. Breeder emails (migrations/0108): who they reach (approved kennels only, one copy per address, nobody who turned announcements off), the kennel-name greeting, the stop link, staff kept to breeder emails, moving a Mailing list draft between the list, every breeder and one kennel, Activity and history
 node app/dev/email-results-test.mjs [--http]  # Email results (migrations/0111): Resend's signed notices, each kind counted once per message, a permanent bounce or spam report taking the address off, an unsubscribe counted against the email it came in. --http needs the portal started with RESEND_WEBHOOK_SECRET set to the same test value
 node app/dev/publish-test.mjs   # plan P4.3 and P4.4: the publish against a stand-in GitHub on 8798, the generator, the binding, the cron, CPU, and the generated site's Worker on 8795
+node app/dev/plans-test.mjs          # subscription plans, no server: places in use, the publish check the Automated Listing work calls, listing on a plan up to the limit
+node app/dev/plans-billing-test.mjs  # subscription plans, no server: a subscription's whole life as Stripe reports it, a failed card, a plan ending, a closed kennel, plan income
+node app/dev/plans-http-test.mjs     # subscription plans over HTTP in practice mode: subscribe, list with no checkout, reach the limit, pay for an extra puppy, change plan, a failed card, stop, the plan ending, Amber's admin. Set PORTAL and ADMIN
+node app/dev/plans-fixture.mjs       # two practice kennels for looking at the Plan page by hand, one with no plan and one at its limit
 node app/dev/puppy-address-test.mjs   # a puppy's address follows her name, old addresses forward with a 301 (Amber, 2026-12-11), no server
 node app/dev/draft-reminder-test.mjs [--http]   # draft reminder emails (migrations/0115, Amber 2026-12-12): first after 2 days, none within 7, weekly after, stops once listed or removed, the opt-out, never to suspended, pending or closed kennels
 node app/dev/breeder-report-test.mjs  # the monthly breeder report (Amber, 2026-12-12): the month's views and clicks, the month before, listed puppies, Could do more, the printed page, Print all in five queries, owners and staff only, no family details, no server
@@ -641,7 +645,49 @@ settings, terms and operators are not touched. The audit log and email log are k
   `@`, a tab or a carriage return gets a leading apostrophe, so a puppy named like a formula
   cannot run in Amber's spreadsheet (`lib/csv.js`).
 
+## Subscription plans (Amber, 2026-12-24)
+
+Three monthly plans sit beside the single listing: Starter is up to 20 puppies for $49, Plus is up
+to 50 for $99 and Premier is up to 100 for $189. The limit counts puppies on the site at the same
+time. `lib/plans.js` holds all of it and `migrations/0129_subscription_plans.sql` holds the tables.
+
+- **Premier is never advertised.** The Plan page and any public page show Starter and Plus, with a
+  line that sends a larger kennel to Puppy Connection. Amber turns Premier on for one kennel in
+  that breeder's drawer, and only then does that breeder see it and pay for it. She can also set a
+  limit of her own for a kennel above 100 puppies there.
+- **A place** is used by a puppy listed on the plan (`plan_listed = 1`) that is published and still
+  available or pending. Marking her placed frees the place. A single listing that was paid for and
+  a listing covered by one of Amber's packages (`payment_state = 'comped'`) take no place and are
+  never changed by a plan.
+- **Listing on a plan needs no checkout.** `canPublishWithoutCheckout(env, breederId, count)` is
+  the one question to ask, and `publishOnPlan(env, breederId, puppyIds, actor)` does it. The
+  Automated Listing work calls the same two. At the limit the Pay to list screen takes the extra
+  puppy as a $14.99 single listing and says when the next plan up costs less.
+- **Stripe is the record of a plan.** Every change comes in through `syncSubscription`, from the
+  webhook, from the return from Checkout, or from the 15-minute reconcile run. A move up charges
+  the difference at once, and a stop takes effect at the end of the paid month.
+- **A failed card** sets the plan to past due, emails the owners and shows on Amber's Plans screen,
+  with a count beside Plans in her menu. The puppies stay on the site while Stripe retries, and new plan listings wait.
+- **When a plan ends,** its available and pending puppies come off the site and each can be listed
+  again for $14.99. Placed puppies and single listings stay. Closing an account in the admin sets
+  its plan to stop at the end of the paid month.
+- **Plans are off until three settings exist.** In `PAYMENTS_MODE=stripe` the Plan page and every
+  plan route stay hidden until `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_PLUS` and
+  `STRIPE_PRICE_PREMIER` are set in the portal and admin config, each the id of a monthly recurring
+  price on Amber's Stripe account. The Stripe webhook endpoint also needs these events added:
+  `customer.subscription.created`, `customer.subscription.updated`,
+  `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`. In practice mode
+  plans are always on and a practice checkout stands in for Stripe.
+
 ## Pending
+
+- [ ] Subscription plans go live (2026-12-24). Alex creates the three monthly prices on Amber's
+      Stripe account, adds the five webhook events, and puts the three price ids in
+      `wrangler.production.jsonc` for the portal and the admin. Alex also approves the wording of
+      the line for kennels above 50 puppies, and decides whether the calculator goes on the public
+      List with us page. Until then the code is deployed with plans hidden
+- [ ] A run of every plan flow against Stripe in test mode. The flows pass in practice mode, and
+      Stripe's own test mode needs a sandbox key and three test prices that Alex sets
 
 - [ ] Password hashing and the Workers CPU limit (launch workplan A26). One PBKDF2 hash at the
       100,000 maximum measured about 13 ms in Node and 50 to 122 ms in local workerd across four runs (2026-10-24),

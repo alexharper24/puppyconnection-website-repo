@@ -162,6 +162,23 @@ export const TEMPLATES = {
       names.map((n) => `  ${n}`).join('\n') + `\n\n${portalUrl}` + signOff(),
     link: portalUrl,
   }),
+  // Subscription plans (lib/plans.js).
+  plan_started: ({ plan, limit, priceCents, portalUrl }) => ({
+    subject: `Your ${plan} plan has started`,
+    text: `Your ${plan} plan is active. It lists up to ${limit} puppies at the same time for $${(priceCents / 100).toFixed(0)} a month, with nothing to pay per puppy.\n\n` +
+      'Add a puppy and press List, and it goes on the site with no checkout while the plan has room. Marking a puppy placed frees its place for the next one. ' +
+      'You can change plan, update your card or stop the plan on the Plan page.' + (portalUrl ? `\n\n${portalUrl}/#/plan` : '') + signOff(),
+    link: portalUrl ? `${portalUrl}/#/plan` : undefined,
+  }),
+  plan_ended: ({ plan, names, feeCents, portalUrl }) => ({
+    subject: `Your ${plan} plan has ended`,
+    text: `Your ${plan} plan on Puppy Connection has ended` + (names.length
+      ? `, so ${names.length === 1 ? 'this puppy is' : 'these puppies are'} no longer on the site:\n\n` + names.map((n) => `  ${n}`).join('\n') +
+        `\n\nEverything is kept in your breeder portal. You can list ${names.length === 1 ? 'it' : 'each one'} again for $${(feeCents / 100).toFixed(2)}, or start a plan again on the Plan page.`
+      : '. You can start a plan again at any time on the Plan page.') +
+      ' Puppies you paid a single listing for stay on the site.' + (portalUrl ? `\n\n${portalUrl}/#/plan` : '') + signOff(),
+    link: portalUrl ? `${portalUrl}/#/plan` : undefined,
+  }),
   // Plan P3.8. A refunded listing payment takes its puppies off the site.
   listing_refunded: ({ names, amountCents, portalUrl }) => ({
     subject: 'Your Puppy Connection listing payment was refunded',

@@ -27,6 +27,10 @@ import {
   provider, sim, createCheckout, releaseCheckout, fulfillCheckout, handleEvent, verifyStripe, payability,
 } from '../lib/payments.js';
 import {
+  plansOn, canPublishWithoutCheckout, publishOnPlan, placeGuard, planOverview, startPlan, finishPlanCheckout, changePlan, setPlanStopping, planCardUrl,
+  simPlans, planRow,
+} from '../lib/plans.js';
+import {
   connectStatus, startLink, finishLink, startNew, afterOnboarding, unlink, reserveTarget, reserveProblem, startDeposit, startPayment, releaseOwnHold, payChoices, balanceTarget, balanceProblem, balanceDue, startBalance,
   kennelPayments, issueBalanceLink, kindWord, saveKennelPaySettings,
   fulfillDeposit, cancelDeposit, handleConnectEvent,
@@ -373,7 +377,7 @@ const siteLink = () => (PAGE_SITE ? `<a class="plain-site" href="${esc(PAGE_SITE
 export function page(title, inner, { wide = false } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light"><meta name="robots" content="noindex,nofollow">
-<title>${esc(title)} | Puppy Connection</title><link rel="icon" href="/favicon.ico?v=1" sizes="any"><link rel="icon" type="image/png" href="/favicon-32.png?v=1"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1"><link rel="stylesheet" href="/portal.css?v=63"></head>
+<title>${esc(title)} | Puppy Connection</title><link rel="icon" href="/favicon.ico?v=1" sizes="any"><link rel="icon" type="image/png" href="/favicon-32.png?v=1"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1"><link rel="stylesheet" href="/portal.css?v=64"></head>
 <body class="plain">${siteLink()}<main class="plain-card${wide ? ' plain-wide' : ''}"><a class="plain-mark" href="/"><img src="/logo-white.webp?v=1" alt="Puppy Connection" width="420" height="203"></a>${inner}</main>
 <footer class="plain-foot"><a href="/privacy">Privacy</a><a href="/terms">Listing terms</a></footer><script src="/show-password.js?v=1"></script></body></html>`;
 }
@@ -1637,14 +1641,17 @@ async function setAvailability(request, env, ctx, id) {
   const body = await readJson(request);
   const availability = String(body.availability || '');
   if (!['available', 'pending', 'placed'].includes(availability)) throw bad('Status is available, pending or placed.');
+  // Subscription plans. A placed puppy takes no place on the plan, so making it available again needs one.
+  const guard = await placeGuard(env, before, availability);
   const stmts = [
     env.DB.prepare('UPDATE puppies SET availability = ?, updated_at = ?, version = version + 1 WHERE id = ? AND breeder_id = ? AND version = ?')
       .bind(availability, now(), id, breeder.id, Number(body.version)),
     auditStmt(env, ...who(breeder), 'puppy.availability', 'puppy', id, { availability: before.availability }, { availability }),
   ];
   if (await hasPublic(env, 'id = ?', id)) stmts.push(dirtyStmt(env));
+  stmts.push(...guard.stmts);
   checkVersion((await env.DB.batch(stmts))[0], 'puppy');
-  return json({ ok: true });
+  return json({ ok: true, message: guard.message });
 }
 
 async function updatePuppy(request, env, ctx, id) {
@@ -1659,6 +1666,7 @@ async function updatePuppy(request, env, ctx, id) {
   // The litter's mom and dad, when the form changed them. The puppy's own version is guarded too,
   // so a conflict on either one saves neither.
   const parents = body.parents ? await litterParentStmts(env, breeder, await owned(env, 'litter', before.litter_id, breeder.id), body.parents, now()) : [];
+  const guard = await placeGuard(env, before, f.availability);
   const stmts = [
     env.DB.prepare(
       `UPDATE puppies SET ${puppySet()}, updated_at = ?, version = version + 1
@@ -1668,9 +1676,10 @@ async function updatePuppy(request, env, ctx, id) {
     ...(await puppySlugStmts(env, before, f.name)),
   ];
   if (await hasPublic(env, 'id = ?', id)) stmts.push(dirtyStmt(env));
+  stmts.push(...guard.stmts);
   if (parents.length) await guarded(env, [versionGuard(env, 'puppy', id, Number(body.version)), ...parents, ...stmts]);
   else checkVersion((await env.DB.batch(stmts))[0], 'puppy');
-  return json({ ok: true });
+  return json({ ok: true, message: guard.message });
 }
 
 async function archivePuppy(request, env, ctx, id) {
@@ -2361,7 +2370,9 @@ async function listings(request, env) {
       p.clicks = counts[p.id]?.clicks || 0;
     }
   }
-  return json({ litters, fee_cents: s.feeCents, listing_days: s.listingDays, warn_days: s.warnDays, min_photos: s.minPhotos,
+  // Subscription plans. Whether this kennel can list with no checkout, and how many places are in use.
+  const plan = plansOn(env) ? await canPublishWithoutCheckout(env, breeder.id) : null;
+  return json({ litters, plan, fee_cents: s.feeCents, listing_days: s.listingDays, warn_days: s.warnDays, min_photos: s.minPhotos,
     registries: s.registries, videos: { on: !!streamMode(env), max: s.maxVideos, max_seconds: s.videoMaxSeconds, max_bytes: MAX_UPLOAD_BYTES },
     parents, doc_kinds: DOC_KINDS, max_doc_bytes: MAX_DOC_BYTES, max_docs: MAX_DOCS, guarantee, sign_days: SIGN_DAYS });
 }
@@ -2386,6 +2397,114 @@ async function compListings(request, env) {
   const body = await readJson(request);
   const ids = body.litter_id ? await litterCompIds(env, String(body.litter_id), s.breeder.id) : body.puppy_ids;
   return json({ ok: true, ...(await listWithoutPayment(env, ids, { type: 'operator', email: s.operator.email }, body.basis, s.breeder.id)) });
+}
+
+// ------------------------------------------------------------------ subscription plans (lib/plans.js)
+
+async function planGet(request, env) {
+  const { breeder } = await needSession(request, env);
+  return json(await planOverview(env, breeder));
+}
+
+/** List puppies on the kennel's plan, with no checkout. A litter lists its drafts and ended listings. */
+async function planList(request, env) {
+  requireSameOrigin(request);
+  const s = await needSession(request, env);
+  requireApproved(s.breeder);
+  const body = await readJson(request);
+  const out = await publishOnPlan(env, s.breeder.id, body.puppy_ids, s.operator ? { type: 'operator', email: s.operator.email } : { type: 'breeder', email: s.email });
+  return json({ ok: true, ...out });
+}
+
+async function planStart(request, env) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  requireApproved(breeder);
+  const body = await readJson(request);
+  return json(await startPlan(env, breeder, body.plan, new URL(request.url).origin), 201);
+}
+
+async function planChange(request, env, ctx) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  requireApproved(breeder);
+  return json(await changePlan(env, breeder, (await readJson(request)).plan, ctx));
+}
+
+async function planStop(request, env, ctx, stop) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  return json(await setPlanStopping(env, breeder, stop, ctx));
+}
+
+async function planCard(request, env) {
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  return json({ url: await planCardUrl(env, breeder, new URL(request.url).origin) });
+}
+
+/** Stripe returns here after the plan is paid for. The plan is read from Stripe now, not left to the webhook. */
+async function planSuccess(request, env, ctx) {
+  const s = await currentSession(request, env);
+  if (!s) return redirect('/');
+  let ok = false;
+  try { ok = /active/.test(await finishPlanCheckout(env, s.breeder, new URL(request.url).searchParams.get('session_id') || '', ctx)); } catch (e) { console.error('plan success page', e); }
+  return redirect(`/#/plan?${ok ? 'started=1' : 'pending=1'}`);
+}
+
+// The practice checkout for a plan, and the events Stripe would send later. Local simulation only.
+async function simPlanSession(request, env, id) {
+  if (env.PAYMENTS_MODE !== 'sim' || !isLocal(request, env)) throw notFound();
+  const s = await currentSession(request, env);
+  const cs = await simPlans.retrieveSession(env, id);
+  if (!s || !cs.client_reference_id.startsWith(`plan:${s.breeder.id}:`)) throw notFound();
+  return cs;
+}
+
+async function simPlanPage(request, env, ctx, id) {
+  const cs = await simPlanSession(request, env, id);
+  if (cs.status !== 'open') return html(page('Checkout closed', `<h1>This checkout is ${esc(cs.status)}</h1><p><a href="/#/plan">Back to your plan</a></p>`));
+  return html(page('Practice checkout', `<p class="sim-flag">Practice checkout. No card is charged.</p>
+<h1>${esc(usd(cs.amount_total))} a month</h1><p class="muted">Billed to ${esc(cs.customer_email)} each month until the plan is stopped.</p>
+<form method="post" action="/sim/plan/${esc(cs.id)}/pay"><button class="btn btn-gold" type="submit">Pay ${esc(usd(cs.amount_total))} and start the plan</button></form>
+<p><a href="${esc(cs.cancel_url)}">Cancel and go back</a></p>`));
+}
+
+async function simPlanPay(request, env, ctx, id) {
+  await simPlanSession(request, env, id);
+  requireSameOrigin(request);
+  const event = await simPlans.pay(env, id);
+  await handleEvent(env, event, ctx);
+  const row = await planRow(env, event.data.object.client_reference_id.split(':')[1]);
+  await handleEvent(env, simInvoiceEvent('invoice.paid', row, event.data.object.amount_total), ctx);
+  return redirect(event.data.object.success_url.replace('{CHECKOUT_SESSION_ID}', encodeURIComponent(id)));
+}
+
+function simSubOf(row, status) {
+  return { id: row.stripe_subscription_id, object: 'subscription', livemode: false, status, cancel_at_period_end: !!row.cancel_at_period_end,
+    metadata: { breeder_id: row.breeder_id },
+    items: { data: [{ id: 'si_sim', price: { id: `price_sim_plan_${row.plan_key}` }, current_period_end: Math.floor(new Date(row.current_period_end).getTime() / 1000) }] } };
+}
+function simInvoiceEvent(type, row, amount, status = 'active') {
+  return { id: `evt_sim_${ulid()}`, type, livemode: false, data: { object: { id: `in_sim_${ulid()}`, object: 'invoice', livemode: false,
+    amount_paid: type === 'invoice.paid' ? amount : 0, status_transitions: { paid_at: Math.floor(Date.now() / 1000) },
+    parent: { type: 'subscription_details', subscription_details: { subscription: row.stripe_subscription_id } }, sim_subscription: simSubOf(row, status) } } };
+}
+
+/** What Stripe would send later: the card failing, the card being paid, or the paid month ending. */
+async function simPlanEvent(request, env, ctx) {
+  if (env.PAYMENTS_MODE !== 'sim' || !isLocal(request, env)) throw notFound();
+  requireSameOrigin(request);
+  const { breeder } = await needSession(request, env);
+  const row = await planRow(env, breeder.id);
+  if (!row?.stripe_subscription_id || row.status === 'canceled') throw bad('This kennel has no plan.');
+  const what = String((await readJson(request)).what || '');
+  let event;
+  if (what === 'fail') event = simInvoiceEvent('invoice.payment_failed', row, 0, 'past_due');
+  else if (what === 'paid') event = simInvoiceEvent('invoice.paid', row, (await planOverview(env, breeder)).current.price_cents);
+  else if (what === 'end') event = { id: `evt_sim_${ulid()}`, type: 'customer.subscription.deleted', livemode: false, data: { object: simSubOf(row, 'canceled') } };
+  else throw bad('what is fail, paid or end.');
+  return json({ ok: true, result: await handleEvent(env, event, ctx) });
 }
 
 async function myCheckouts(request, env) {
@@ -2824,6 +2943,8 @@ function config(request, env) {
     turnstile_site_key: env.TURNSTILE_SITE_KEY || null,
     // Workplan A11. The public site, for the Visit site link. SITE_ORIGIN in config, never in code.
     site_origin: siteOrigin(env) || null,
+    // Subscription plans show once the three plan prices are set (lib/plans.js).
+    plans: plansOn(env),
     google: googleEnabled(env),
     local: isLocal(request, env),
     // Plan P7.3. notices is whether to say this is a test copy. mailbox is whether the test
@@ -3431,6 +3552,17 @@ const ROUTES = [
   ['POST', /^\/api\/auto\/parents\/([\w-]+)\/documents$/, autoParentDocument],
   ['POST', /^\/api\/checkouts$/, startCheckout],
   ['POST', /^\/api\/listings\/comp$/, compListings],
+  ['GET', /^\/api\/plan$/, planGet],
+  ['POST', /^\/api\/listings\/plan$/, planList],
+  ['POST', /^\/api\/plan\/checkout$/, planStart],
+  ['POST', /^\/api\/plan\/change$/, planChange],
+  ['POST', /^\/api\/plan\/stop$/, (r, e, c) => planStop(r, e, c, true)],
+  ['POST', /^\/api\/plan\/keep$/, (r, e, c) => planStop(r, e, c, false)],
+  ['POST', /^\/api\/plan\/card$/, planCard],
+  ['GET', /^\/plan\/success$/, planSuccess],
+  ['GET', /^\/sim\/plan\/([\w-]+)$/, simPlanPage],
+  ['POST', /^\/sim\/plan\/([\w-]+)\/pay$/, simPlanPay],
+  ['POST', /^\/sim\/plan-event$/, simPlanEvent],
   ['GET', /^\/api\/checkouts$/, myCheckouts],
   ['GET', /^\/checkout\/success$/, checkoutSuccess],
   ['GET', /^\/checkout\/cancel$/, checkoutCancel],

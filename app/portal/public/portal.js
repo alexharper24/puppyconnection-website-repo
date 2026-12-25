@@ -411,9 +411,43 @@
     var b = e.target.closest && e.target.closest('[data-relist], [data-checkout]');
     if (!b) return;
     b.disabled = true;
-    api('POST', '/api/checkouts', { puppy_ids: b.dataset.checkout ? b.dataset.checkout.split(',') : [b.dataset.relist] }).then(function (r) { location.href = r.url; })
+    var ids = b.dataset.checkout ? b.dataset.checkout.split(',') : [b.dataset.relist];
+    // Subscription plans. With room on the plan the puppies go live with no checkout.
+    if (planRoom(ids.length)) {
+      api('POST', '/api/listings/plan', { puppy_ids: ids }).then(function (r) { state.listings = null; toast(planListed(r)); render(); })
+        .catch(function (err) { b.disabled = false; toast(err.message); });
+      return;
+    }
+    api('POST', '/api/checkouts', { puppy_ids: ids }).then(function (r) { location.href = r.url; })
       .catch(function (err) { b.disabled = false; toast(err.message); });
   });
+  /* Subscription plans (lib/plans.js). The kennel's plan when it can list n more puppies with no
+     checkout, from the listings the screen already loaded. */
+  function planRoom(n) {
+    var p = (state.listings || {}).plan;
+    return p && p.plan && !p.reason && p.room >= (n || 1) ? p : null;
+  }
+  function planListed(r) {
+    return (r.listed === 1 ? '1 puppy is' : r.listed + ' puppies are') + ' listed on your plan, ' + r.in_use + ' of ' + r.limit + ' places in use. ' +
+      (r.listed === 1 ? 'It appears' : 'They appear') + ' on the site within a few minutes.';
+  }
+  /* The words on a button that lists n puppies: on the plan when it has room, or the single listing price. */
+  function listWords(n, name) {
+    var L = state.listings || {};
+    var what = n === 1 ? (name || '') : n === 2 ? 'both' : 'all ' + n;
+    if (planRoom(n)) return 'List ' + (what || 'it') + ' on your plan';
+    return 'Pay ' + money(n * L.fee_cents) + ' to list' + (what ? ' ' + what : '');
+  }
+  /* Where the plan stands, for the screens that list: the counter, a failed card, or the limit with the
+     single listing and the next plan up. */
+  function planLine() {
+    var p = (state.listings || {}).plan, L = state.listings || {};
+    if (!p || !p.plan) return '';
+    var count = '<b>' + esc(p.plan.name) + ' plan, up to ' + p.limit + ' puppies.</b> ' + p.in_use + ' of ' + p.limit + ' places in use.';
+    if (p.reason === 'past_due') return '<p class="notice notice-alert">' + count + ' The last plan payment did not go through, so new plan listings are paused. <a href="#/plan">Update your card</a>. Your listings stay on the site.</p>';
+    if (p.room <= 0) return '<p class="notice">' + count + ' Every place is in use, so an extra puppy is ' + esc(money(L.fee_cents)) + ' as a single listing. Marking a puppy placed frees a place. <a href="#/plan">See when the next plan up costs less</a>.</p>';
+    return '<p class="notice notice-ok">' + count + ' A puppy lists with no checkout while the plan has room.</p>';
+  }
 
   // ------------------------------------------------------------ sign in
   /* Launch workplan A26. A password, with an authenticator app if the person set one up, or Google.
@@ -560,6 +594,8 @@
   function nav(me) {
     var status = me.status;
     var listing = [['', 'Overview'], ['litters', 'Litters and puppies'], ['parents', 'Moms and dads'], ['pay', 'Pay to list'], ['stats', 'Views and clicks']];
+    // Subscription plans, once the plan prices are set (lib/plans.js).
+    if ((state.config || {}).plans) listing.splice(4, 0, ['plan', 'Plan']);
     var account = [['profile', 'Profile'], ['payments', 'Payments'], ['account', 'Account'], ['help', 'Help']];
     // Alex, 2026-11-09. A kennel added in the portal drafts its listings while it waits, with no paying yet.
     if (status === 'pending' && me.drafts_ok) return [['Your listings', listing.slice(0, 3)], ['Account', [['profile', 'Profile'], ['account', 'Account'], ['help', 'Help']]]];
@@ -863,8 +899,7 @@
         (due.length === 1 ? esc(due[0].name) + ' is not on the site yet.' : due.length + ' puppies are not on the site yet.') +
         '</b> Families cannot see ' + (due.length === 1 ? 'it' : 'them') + ' until ' + (due.length === 1 ? 'it is' : 'they are') + ' listed.' +
         (due.length > 1 ? ' <a href="#/pay">Choose which to list</a>' : '') + '</p>' +
-        '<button type="button" class="btn btn-gold" data-checkout="' + esc(due.map(function (x) { return x.id; }).join(',')) + '">Pay ' + esc(money(due.length * L.fee_cents)) + ' to list ' +
-        (due.length === 1 ? esc(due[0].name) : due.length === 2 ? 'both' : 'all ' + due.length) + '</button></div>' : '';
+        '<button type="button" class="btn btn-gold" data-checkout="' + esc(due.map(function (x) { return x.id; }).join(',')) + '">' + esc(listWords(due.length, due[0].name)) + '</button></div>' : '';
       shell(html + dueNote + firstSteps(L, all, live) + '<div class="stats">' +
         '<a class="stat" href="#/litters"><b>' + live + '</b><span>Live on the site</span></a>' +
         '<a class="stat" href="#/litters"><b>' + drafts + '</b><span>Drafts</span></a>' +
@@ -1281,7 +1316,7 @@
     }
     if (x.publication_state === 'expired') return { tone: 'warn', text: 'The listing ended' + (x.expires_at ? ' on ' + day(x.expires_at) : '') + '. Renew it for ' + fee + ' to put it back on the site.', renew: !x.pay_block };
     if (x.publication_state === 'published') return { tone: 'warn', text: 'Paid for, but not showing on the site right now, because your account is paused.' };
-    if (!x.pay_block) return { tone: 'gold', text: 'Ready to list for ' + fee + '.' + place, pay: true };
+    if (!x.pay_block) return { tone: 'gold', text: (planRoom(1) ? 'Ready to list on your plan.' : 'Ready to list for ' + fee + '.') + place, pay: true };
     var needs = (x.needs && x.needs.length) ? 'Before it can be paid for, it needs ' + x.needs.join(' and ') + '.' : x.pay_block;
     return { tone: '', text: needs };
   }
@@ -1312,7 +1347,7 @@
     if (!s.pay && !s.renew) return '';
     return '<div class="pay-next"><p><b>' + esc(x.name) + (s.renew ? ' can be renewed.' : ' is ready to list.') + '</b> ' +
       (s.renew ? 'Renew to keep the listing on the site.' : 'Pay now, or add the rest of the litter first and pay for them together.') + '</p>' +
-      '<a class="btn btn-gold" data-pay-next href="#/pay?p=' + esc(x.id) + '">' + (s.renew ? 'Renew ' : 'Pay to list ') + esc(x.name) + (fee ? ', ' + esc(fee) : '') + '</a></div>';
+      '<a class="btn btn-gold" data-pay-next href="#/pay?p=' + esc(x.id) + '">' + (s.renew ? 'Renew ' : planRoom(1) ? 'List ' : 'Pay to list ') + esc(x.name) + (planRoom(1) ? ' on your plan' : fee ? ', ' + esc(fee) : '') + '</a></div>';
   }
   function standingLine(x) {
     var s = standing(x);
@@ -1323,7 +1358,7 @@
       var fee = money((state.listings || {}).fee_cents);
       var canPay = state.me && state.me.status === 'approved';
       return '<div class="standing-pay"><p><b>Not on the site yet.</b> Families cannot see ' + esc(x.name) + ' until it is listed.</p>' +
-        (canPay ? '<button type="button" class="btn btn-sm btn-gold" data-checkout="' + esc(x.id) + '">Pay ' + esc(fee) + ' to list</button>'
+        (canPay ? '<button type="button" class="btn btn-sm btn-gold" data-checkout="' + esc(x.id) + '">' + (planRoom(1) ? 'List on your plan' : 'Pay ' + esc(fee) + ' to list') + '</button>'
           : '<a class="btn btn-sm btn-gold" href="#/pay?p=' + esc(x.id) + '">Pay to list</a>') + '</div>';
     }
     return '<div class="standing' + (s.tone ? ' standing-' + s.tone : '') + '">' + esc(s.text) +
@@ -1359,8 +1394,8 @@
           (function () {
             var due = pups.filter(function (x) { return standing(x).pay; });
             if (due.length < 2 || me.status !== 'approved') return '';
-            return '<div class="litter-pay"><p><b>' + due.length + ' puppies in this litter are not on the site yet.</b> List them together in one payment.</p>' +
-              '<button type="button" class="btn btn-gold" data-checkout="' + esc(due.map(function (x) { return x.id; }).join(',')) + '">Pay ' + esc(money(due.length * L.fee_cents)) + ' to list ' + (due.length === 2 ? 'both' : 'all ' + due.length) + '</button></div>';
+            return '<div class="litter-pay"><p><b>' + due.length + ' puppies in this litter are not on the site yet.</b> ' + (planRoom(due.length) ? 'List them together on your plan.' : 'List them together in one payment.') + '</p>' +
+              '<button type="button" class="btn btn-gold" data-checkout="' + esc(due.map(function (x) { return x.id; }).join(',')) + '">' + esc(listWords(due.length)) + '</button></div>';
           })() +
           (pups.length ? '<div class="puppy-grid">' + pups.map(function (x) {
             var img = x.photos[0] ? '<img class="thumb" src="' + esc(cardUrl(x.photos[0].url)) + '" alt="">' : '<div class="thumb-empty">No photo</div>';
@@ -1431,7 +1466,7 @@
           var x = findPuppy(b.dataset.avail);
           b.disabled = true;
           api('PUT', '/api/puppies/' + x.id + '/availability', { availability: b.dataset.to, version: x.version })
-            .then(function () { toast(x.name + (b.dataset.to === 'placed' ? ' marked placed' : ' marked available')); litters(); })
+            .then(function (r) { toast((r && r.message) || x.name + (b.dataset.to === 'placed' ? ' marked placed' : ' marked available')); litters(); })
             .catch(function (err) { b.disabled = false; toast(err.message); });
         });
       });
@@ -3077,7 +3112,9 @@
         if (litterIds.indexOf(r.l.id) < 0) { litterIds.push(r.l.id); litterName[r.l.id] = r.breed + ': ' + r.x.name; } else litterName[r.l.id] += ', ' + r.x.name;
       });
       var blocked = rows.filter(function (r) { return r.x.pay_block && !r.x.is_public; });
-      var html = head('Pay to list', 'Each puppy costs ' + esc(money(L.fee_cents)) + ' to list ' + term(L) + '. Pay for a whole litter at once.') +
+      var onPlan = L.plan && L.plan.plan;
+      var html = head('Pay to list', onPlan ? 'Your plan lists a puppy with no checkout while it has room. Past the limit, each extra puppy costs ' + esc(money(L.fee_cents)) + ' to list ' + term(L) + '.'
+        : 'Each puppy costs ' + esc(money(L.fee_cents)) + ' to list ' + term(L) + '. Pay for a whole litter at once.') + planLine() +
         (q.indexOf('canceled=1') >= 0 ? '<p class="notice">Payment canceled. Nothing was charged, and the puppies are free to pay for again.</p>' : '') +
         '';
       if (me.status !== 'approved') html += '<p class="notice">Payments open once your account is approved and active.</p>';
@@ -3104,11 +3141,17 @@
       }
       shell(html, true);
       var form = $('#payform');
+      // Subscription plans. The plan takes as many of the ticked puppies as it has room for, and the rest are single listings.
+      var room = L.plan && L.plan.plan && !L.plan.reason ? L.plan.room : 0;
       function update() {
         var n = $$('input[name=p]:checked', form).length;
-        $('#total').textContent = money(n * L.fee_cents) || '$0';
+        var free = Math.min(n, room), paid = n - free;
+        $('#total').textContent = money(paid * L.fee_cents) || '$0';
         $('#paybtn').disabled = !n;
-        $('#paybtn').textContent = n ? 'Pay ' + money(n * L.fee_cents) + ' for ' + n + ' listing' + (n === 1 ? '' : 's') : 'Continue to payment';
+        $('#paybtn').textContent = !n ? (room ? 'List on your plan' : 'Continue to payment')
+          : !paid ? 'List ' + (n === 1 ? '1 puppy' : n + ' puppies') + ' on your plan'
+          : free ? 'List ' + free + ' on your plan and pay ' + money(paid * L.fee_cents) + ' for ' + paid + ' more'
+          : 'Pay ' + money(n * L.fee_cents) + ' for ' + n + ' listing' + (n === 1 ? '' : 's');
         var cb = $('#compbtn'); if (cb) { cb.disabled = !n; cb.textContent = n ? 'List ' + n + ' without payment' : 'List without payment'; }
       }
       $$('[data-pick-litter]', form).forEach(function (b) {
@@ -3136,10 +3179,117 @@
         e.preventDefault();
         var ids = $$('input[name=p]:checked', form).map(function (c) { return c.value; });
         $('#paybtn').disabled = true;
-        api('POST', '/api/checkouts', { puppy_ids: ids }).then(function (r) { location.href = r.url; })
-          .catch(function (err) { $('#paybtn').disabled = false; showError(form, err); });
+        var free = ids.slice(0, room), paid = ids.slice(room);
+        var listed = free.length ? api('POST', '/api/listings/plan', { puppy_ids: free }) : Promise.resolve(null);
+        listed.then(function (r) {
+          if (!paid.length) { state.listings = null; toast(planListed(r)); pay(); return null; }
+          return api('POST', '/api/checkouts', { puppy_ids: paid }).then(function (c) { location.href = c.url; });
+        }).catch(function (err) { $('#paybtn').disabled = false; state.listings = null; showError(form, err); });
       });
     });
+  }
+
+  // ------------------------------------------------------------ plan (lib/plans.js)
+  /* Subscription plans (Amber, 2026-12-24). The plan a kennel is on, its places in use, the plans it can
+     choose, and a calculator that puts single listings beside each plan. Premier is in P.plans only
+     where Puppy Connection turned it on for the kennel. */
+  function planCost(P, n) {
+    var rows = [{ key: 'single', name: 'Single listings', cents: n * P.fee_cents, note: money(P.fee_cents) + ' each, paid once per puppy' }];
+    P.plans.forEach(function (p) {
+      /* Past a plan's limit each extra puppy is a single listing, counted as if all were on the site together. */
+      var extra = Math.max(0, n - p.limit);
+      rows.push({ key: p.key, name: p.name + ', up to ' + p.limit + ' puppies', cents: p.price_cents + extra * P.fee_cents,
+        note: extra ? money(p.price_cents) + ' a month, and ' + extra + ' single listing' + (extra === 1 ? '' : 's') + ' past its limit if all are on the site together' : 'a month, however many you list' });
+    });
+    var best = rows.reduce(function (a, b) { return b.cents < a.cents ? b : a; });
+    return { rows: rows, best: best };
+  }
+  /* From how many puppies a month a price costs less than paying the single listing for each. */
+  function paysFrom(P, cents) { return Math.floor(cents / P.fee_cents) + 1; }
+  function calculator(P, n) {
+    var c = planCost(P, n);
+    return '<div class="table-wrap"><table class="list plan-calc"><thead><tr><th>Way to list</th><th class="num">Cost for the month</th></tr></thead><tbody>' +
+      c.rows.map(function (r) {
+        return '<tr' + (r === c.best ? ' class="total-row"' : '') + '><td><b>' + esc(r.name) + '</b>' + (r === c.best ? ' <span class="pill pill-ok">Costs least</span>' : '') +
+          '<br><span class="muted small">' + esc(r.note) + '</span></td><td class="num">' + esc(money(r.cents) || '$0') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function planScreen() {
+    var me = state.me, q = state.route.split('?')[1] || '';
+    api('GET', '/api/plan').then(function (P) {
+      var cur = P.current;
+      var html = head('Plan', 'A plan lists every puppy you add, up to its limit of puppies on the site at the same time, for one price a month.') +
+        (P.practice ? '<p class="notice notice-sim">Practice plans. No card is charged.</p>' : '') +
+        (q.indexOf('started=1') >= 0 ? '<p class="notice notice-ok">Your plan has started. Add a puppy and press List, and it goes on the site with no checkout.</p>' : '') +
+        (q.indexOf('pending=1') >= 0 ? '<p class="notice">Your payment is being confirmed. The plan shows here as soon as it is.</p>' : '') +
+        (q.indexOf('canceled=1') >= 0 ? '<p class="notice">Nothing was charged and no plan was started.</p>' : '');
+      if (!P.on) { shell(html + '<p class="notice">Plans are not open yet.</p>', true); return; }
+      if (me.status !== 'approved') html += '<p class="notice">Plans open once your account is approved and active.</p>';
+      if (cur) {
+        var pct = Math.min(100, Math.round(100 * cur.in_use / cur.limit));
+        html += '<section class="card" id="plan-current"><h2>' + esc(cur.name) + ', up to ' + cur.limit + ' puppies</h2>' +
+          '<p class="plan-count"><b>' + cur.in_use + ' of ' + cur.limit + '</b> places in use</p>' +
+          '<div class="plan-meter" role="img" aria-label="' + cur.in_use + ' of ' + cur.limit + ' places in use"><span style="width:' + pct + '%"></span></div>' +
+          '<p class="muted">' + esc(money(cur.price_cents)) + ' a month. A place is used by a puppy listed on the plan that is still available or pending. Marking a puppy placed frees its place.</p>' +
+          (cur.status === 'past_due' ? '<p class="notice notice-alert"><b>The last payment did not go through.</b> Stripe tries the card again over the next days. Your listings stay on the site, and new plan listings are paused until it is paid. Update your card to put it right.</p>' : '') +
+          (cur.stopping ? '<p class="notice"><b>This plan stops on ' + esc(day(cur.current_period_end)) + '.</b> Until then it works as usual. On that day the puppies listed on the plan come off the site, and each can be listed again for ' + esc(money(P.fee_cents)) + '. Puppies you paid a single listing for stay up.</p>'
+            : cur.current_period_end && cur.status === 'active' ? '<p class="muted small">Next payment on ' + esc(day(cur.current_period_end)) + '.</p>' : '') +
+          (cur.room <= 0 && cur.status === 'active' ? '<p class="notice"><b>Every place is in use.</b> An extra puppy is ' + esc(money(P.fee_cents)) + ' as a single listing on the Pay to list screen.' + nextUp(P) + '</p>' : '') +
+          '<div class="btn-row">' + (P.practice ? '' : '<button class="btn" type="button" id="plan-card">Update card</button>') +
+          (cur.stopping ? '<button class="btn btn-primary" type="button" id="plan-keep">Keep my plan</button>' : '<button class="btn btn-danger" type="button" id="plan-stop">Stop plan</button>') + '</div></section>';
+      }
+      html += '<section class="card"><h2>' + (cur ? 'Change plan' : 'Choose a plan') + '</h2><div class="plan-grid">' + P.plans.map(function (p) {
+        var mine = cur && cur.key === p.key;
+        return '<div class="plan-card' + (mine ? ' plan-mine' : '') + '"><h3>' + esc(p.name) + '</h3><p class="plan-limit">Up to ' + p.limit + ' puppies</p>' +
+          '<p class="plan-price"><b>' + esc(money(p.price_cents)) + '</b> a month</p>' +
+          '<p class="muted small">Costs less than single listings from ' + paysFrom(P, p.price_cents) + ' new puppies a month.</p>' +
+          (mine ? '<span class="pill pill-ok">Your plan</span>'
+            : me.status !== 'approved' ? ''
+            : '<button class="btn ' + (cur ? '' : 'btn-gold') + '" type="button" data-plan="' + esc(p.key) + '" data-name="' + esc(p.name) + '" data-limit="' + p.limit + '" data-price="' + p.price_cents + '">' +
+              (cur ? (p.limit > cur.limit ? 'Move up to ' : 'Move down to ') + esc(p.name) : 'Choose ' + esc(p.name)) + '</button>') + '</div>';
+      }).join('') + '</div>' +
+        '<p class="muted small">Plans run month to month and you can stop at any time. The single listing at ' + esc(money(P.fee_cents)) + ' stays available, with or without a plan.</p>' +
+        (P.premier ? '' : '<p class="plan-more">Have more than 50 puppies? ' + (P.contact_email ? '<a href="mailto:' + esc(P.contact_email) + '?subject=' + encodeURIComponent('Premium options for ' + (me.profile.business_name || 'my kennel')) + '">Ask about our premium options</a>.' : 'Ask about our premium options.') + '</p>') +
+        '</section>';
+      html += '<section class="card" id="plan-calc"><h2>Which costs less for you?</h2>' +
+        '<div class="field" style="max-width:16rem"><label for="calc-n">Puppies you list in a month</label><input id="calc-n" type="number" inputmode="numeric" min="0" max="200" step="1" value="5"></div>' +
+        '<div id="calc-out">' + calculator(P, 5) + '</div>' +
+        '<p class="muted small">A single listing is paid once and stays up while you keep its photos current. A plan is paid every month and covers every puppy you list, up to its limit on the site at the same time. If you list a litter or two a year, single listings usually cost less.</p></section>';
+      shell(html, true);
+      var n = $('#calc-n');
+      n.addEventListener('input', function () { $('#calc-out').innerHTML = calculator(P, Math.max(0, Math.min(200, Math.floor(Number(n.value) || 0)))); });
+      var busy = function (b, promise, done) {
+        b.disabled = true;
+        promise.then(done).catch(function (err) { b.disabled = false; showError(b.closest('.card'), err); });
+      };
+      $$('[data-plan]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var d = b.dataset, label = d.name + ', up to ' + d.limit + ' puppies, ' + money(Number(d.price)) + ' a month';
+          if (!cur) { busy(b, api('POST', '/api/plan/checkout', { plan: d.plan }), function (r) { location.href = r.url; }); return; }
+          var up = Number(d.limit) > cur.limit;
+          if (!pcConfirm(b, up ? 'Move up to ' + label + '? Your card is charged the difference for the rest of this month now, and the new limit starts straight away.'
+            : 'Move down to ' + label + '? The lower price starts with your next payment, and what you already paid for this month is credited to it.', { yes: up ? 'Move up' : 'Move down' })) return;
+          busy(b, api('POST', '/api/plan/change', { plan: d.plan }), function () { toast('You are now on ' + d.name); planScreen(); });
+        });
+      });
+      var stop = $('#plan-stop');
+      if (stop) stop.addEventListener('click', function () {
+        if (!pcConfirm(stop, 'Stop your ' + cur.name + ' plan? It runs until ' + day(cur.current_period_end) + '. On that day the ' + plural(cur.in_use, 'puppy', 'puppies') + ' listed on the plan come off the site. Puppies you paid a single listing for stay up.', { yes: 'Stop plan', danger: true })) return;
+        busy(stop, api('POST', '/api/plan/stop', {}), function () { toast('Your plan stops on ' + day(cur.current_period_end)); planScreen(); });
+      });
+      var keep = $('#plan-keep');
+      if (keep) keep.addEventListener('click', function () { busy(keep, api('POST', '/api/plan/keep', {}), function () { toast('Your plan carries on'); planScreen(); }); });
+      var card = $('#plan-card');
+      if (card) card.addEventListener('click', function () { busy(card, api('POST', '/api/plan/card', {}), function (r) { location.href = r.url; }); });
+    });
+  }
+  /* At the limit: when the next plan up would cost less than paying for extra puppies one at a time. */
+  function nextUp(P) {
+    var cur = P.current, next = null;
+    P.plans.forEach(function (p) { if (p.limit > cur.limit && p.price_cents > cur.price_cents && (!next || p.limit < next.limit)) next = p; });
+    if (!next) return '';
+    var diff = next.price_cents - cur.price_cents;
+    return ' ' + next.name + ' lists up to ' + next.limit + ' puppies for ' + money(diff) + ' more a month, which costs less than single listings from ' + paysFrom(P, diff) + ' extra puppies a month.';
   }
 
   // ------------------------------------------------------------ payments
@@ -3501,6 +3651,9 @@
       q('How do I get approved?', '<p>Fill in your profile with your business name, a phone or email buyers can use, and your town and state. Then name one reference who can confirm you are a real breeder, such as your veterinarian, another respected breeder, an AKC representative or a board member of your local animal welfare council. Accept the listing terms and submit. Puppy Connection looks over every new breeder once before they can list, and emails you when your account is approved. After that your listings go live without waiting.</p><p>Until then you can still edit your profile, and the menu shows only what you can use.</p>') +
       q('How does listing work?', '<p>On Litters and puppies, press Add a puppy. Choose the litter it is in, or New litter to add one with its breed and dates, and give the puppy a price and ' + photos + '. If a litter has several puppies, use Add several on the litter to put the rest in at once, then rename each one and add its photos.</p><p>The mom and dad are optional. Press Add a mom or Add a dad beside the litter to add one without losing what you have typed, or save them at any time under Moms and dads.</p><p>A puppy stays a draft, which only you can see, until you pay to list it. The Litters and puppies screen says what each draft still needs.</p>') +
       q('What does it cost?', '<p>Listing costs ' + esc(fee) + ' per puppy. ' + esc(lasts) + '</p><p>You can pay for a whole litter in one go on the Pay to list screen. Payment is by card through Stripe, and Stripe emails your receipt. Puppy Connection never sees your card number.</p>') +
+      (c.plans ? q('Should I choose a plan?', '<p>A plan lists every puppy you add for one price a month, up to its limit of puppies on the site at the same time. Starter lists up to 20 puppies for $49 a month and Plus lists up to 50 for $99 a month. With a plan you add a puppy and press List, with no checkout.</p>' +
+        '<p>Count the puppies you list in a usual month. Starter costs less than single listings from 4 new puppies a month, and Plus from 7. If you list a litter or two a year, paying ' + esc(fee) + ' once per puppy usually costs less, and that stays available.</p>' +
+        '<p>Only puppies still available or pending use a place, so marking a puppy placed frees its place for the next one. If every place is in use you can pay ' + esc(fee) + ' for an extra puppy or move up a plan. You can change plan, update your card or stop on the <a href="#/plan">Plan</a> screen, and the calculator there shows what each way costs for your numbers. When a plan stops, the puppies listed on it come off the site at the end of the month already paid for.</p>') : '') +
       q('How do I keep a listing on the site?', '<p>Add a new photo of the puppy at least every four weeks. A listing kept current this way stays up with no end date until you remove it. A puppy marked placed stays on the site, shown as placed, and needs no new photos. Puppies change fast, and families get in touch far more often when the photos show the puppy as it looks today. Only a new photo counts, so changing the price or saying the puppy is still available does not.</p>' +
         '<p>After four weeks with no new photo we email you that the listing goes offline in two weeks, and after five weeks that it goes offline the next week. Each email links straight to the puppy\'s photos, and the top of the portal lists every listing that needs one and by when.</p>' +
         '<p>At six weeks the listing comes off the site. Add a new photo within the next six weeks and it goes straight back, free. After twelve weeks it is removed, but everything is kept in Litters and puppies, and you can relist it for ' + esc(fee) + ' without entering it again.</p>') +
@@ -3541,7 +3694,7 @@
     var allowed = drafting(state.me) && state.me.status === 'pending' ? DRAFTS_OPEN_TO : OPEN_TO[state.me.status];
     if (allowed && allowed.indexOf(r) < 0) { if (r) { location.replace('#/'); return; } }
     window.scrollTo(0, 0);
-    ({ '': overview, profile: profile, litters: litters, parents: parentsView, pay: pay, payments: payments, stats: stats, account: accountScreen, help: help, 'add-kennel': addKennelScreen }[r] || overview)();
+    ({ '': overview, profile: profile, litters: litters, parents: parentsView, pay: pay, plan: planScreen, payments: payments, stats: stats, account: accountScreen, help: help, 'add-kennel': addKennelScreen }[r] || overview)();
     if (state.me.walkthrough && !tourAuto) { tourAuto = true; openTour(true); }
   }
 

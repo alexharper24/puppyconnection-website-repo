@@ -204,7 +204,7 @@
     var groups = [
       ['Today', [['', 'Overview'], ['checklist', 'Launch checklist', state.checklistMine || null], ['approvals', 'Approvals', s.queue], ['reported', 'Reported listings', s.open_reports || null], ['photo-review', 'Photo review', s.photo_review || null]]],
       ['Directory', [['breeders', 'Breeders', s.approved], ['breeder-reports', 'Breeder reports'], ['listings', 'Listings', s.public_puppies], ['breeds', 'Breeds']]],
-      ['Money', [['payments', 'Payments', s.needs_review || null], ['reports', 'Reports']]],
+      ['Money', [['payments', 'Payments', s.needs_review || null], ['plans', 'Plans', s.plan_failed || null], ['reports', 'Reports']]],
       ['People', [['list', 'Mailing list'], ['people', 'Sign-ins']]],
       ['Site', [['publish', 'Publish', s.unpublished_changes || null], ['terms', 'Terms'], ['email', 'Email log'], ['settings', 'Settings'], ['activity', 'Activity']]],
     ];
@@ -857,7 +857,7 @@
         SPLIT +
         puppies + litterPn +
         // Workplan A19 and A20. The saved moms and dads, and every document, private ones included.
-        parentsAdmin(data.parents || [], pups) + guaranteeAdmin(data) + payments + activity,
+        parentsAdmin(data.parents || [], pups) + guaranteeAdmin(data) + planPanel(data.plan) + payments + activity,
         function (d) {
           $$('[data-do]', d).forEach(function (btn) { btn.addEventListener('click', function () { decide(d, b, btn.dataset.do); }); });
           wireHolds(d, function () { breederDrawer(id); });
@@ -968,6 +968,13 @@
       mg.disabled = true;
       api('POST', '/api/breeders/' + b.id + '/manage', {}).then(function (r) { window.open(r.url, '_blank', 'noopener'); mg.disabled = false; })
         .catch(function (err) { mg.disabled = false; fail(err); });
+    });
+    // Subscription plans. Premier on or off for this kennel, and a limit of your own.
+    var pf = $('#plan-settings', d);
+    if (pf) pf.addEventListener('submit', function (e) {
+      e.preventDefault();
+      api('PUT', '/api/breeders/' + b.id + '/plan', { premier_enabled: $('#plan-premier', d).checked, limit_override: $('#plan-limit', d).value.trim() || null })
+        .then(function () { toast('Plan settings saved'); again(); }).catch(fail);
     });
     $$('[data-access]', d).forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -2617,6 +2624,52 @@
   // The tab stays in the address, so a reload or a shared link opens the same report.
   var REPORT_TABS = [['traffic', 'Views and clicks'], ['months', 'Listings and revenue'], ['breeds', 'Listings by breed'], ['views', 'Most viewed puppies'],
     ['searches', 'Breeds searched for'], ['new', 'New breeders by month'], ['sales', 'Sales breeders reported'], ['glance', 'At a glance']];
+  // ------------------------------------------------------------ subscription plans (lib/plans.js)
+  var PLAN_STATUS = { active: '<span class="pill pill-ok">Active</span>', past_due: '<span class="pill pill-alert">Card failed</span>', canceled: '<span class="pill">Ended</span>' };
+  function planState(k) {
+    if (!k.plan_key) return k.status === 'canceled' ? PLAN_STATUS.canceled : '<span class="pill">No plan</span>';
+    return (PLAN_STATUS[k.status] || '') + (k.stopping ? ' <span class="pill pill-gold">Stops ' + esc(day(k.current_period_end)) + '</span>' : '');
+  }
+  /* A kennel's plan in its drawer, with the two settings only Puppy Connection changes. */
+  function planPanel(k) {
+    if (!k) return '';
+    var owner = state.who.role === 'owner';
+    var line = k.plan_key ? '<b>' + esc(k.plan_name) + ', up to ' + k.limit + ' puppies.</b> ' + k.in_use + ' of ' + k.limit + ' places in use, ' + esc(money(k.price_cents)) + ' a month.' +
+        (k.status === 'past_due' ? ' The card failed' + (k.past_due_since ? ' on ' + esc(day(k.past_due_since)) : '') + '. Stripe is trying it again and the listings stay up.' : '') +
+        (k.stopping ? ' The breeder stopped the plan, and its puppies come off the site on ' + esc(day(k.current_period_end)) + '.' : '')
+      : k.status === 'canceled' ? 'The plan ended' + (k.ended_at ? ' on ' + esc(day(k.ended_at)) : '') + '. Listings are single listings.' : 'No plan. Listings are single listings.';
+    return pn('Plan', '<p style="margin:0 0 .6rem">' + line + '</p>' + (owner ? '<form id="plan-settings" novalidate>' +
+      '<label class="check" for="plan-premier"><input type="checkbox" id="plan-premier"' + (k.premier_enabled ? ' checked' : '') + '> Offer Premier (up to 100 puppies, $189 a month) on this breeder\'s Plan page</label>' +
+      '<div class="field" style="max-width:18rem;margin:.6rem 0"><label for="plan-limit">Your own limit for this kennel</label><input id="plan-limit" type="number" min="1" max="5000" step="1" value="' + esc(k.limit_override || '') + '" placeholder="The plan\'s limit">' +
+      '<span class="hint">For a kennel above 100 puppies. Leave blank to use the plan\'s limit.</span></div>' +
+      '<button class="btn btn-sm btn-act" type="submit">Save plan settings</button></form>' : ''), planState(k));
+  }
+  function plansScreen() {
+    Promise.all([refreshStats(), api('GET', '/api/plans')]).then(function (r) {
+      var d = r[1];
+      var on = d.kennels.filter(function (k) { return k.plan_key; });
+      var offered = d.kennels.filter(function (k) { return !k.plan_key && (k.premier_enabled || k.limit_override); });
+      function month(m) { return esc(new Date(m + '-15T12:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })); }
+      var names = {}; d.plans.forEach(function (p) { names[p.key] = p.name + ', up to ' + p.limit; });
+      var billed = on.filter(function (k) { return k.status === 'active' && !k.stopping; }).length;
+      shell(head('Plans', 'Each breeder on a monthly plan, the places they are using, and what the plans bring in.') +
+        (d.on ? '' : '<p class="notice">Plans are not open to breeders yet. They open once the three plan prices are set in Stripe.</p>') +
+        (d.failed ? '<p class="notice notice-alert"><b>' + plural(d.failed, 'plan card') + ' failed.</b> Stripe tries the card again and emails the breeder. The listings stay on the site until the plan ends.</p>' : '') +
+        '<section class="card"><h2>Plans bring in ' + esc(money(d.monthly_cents) || '$0') + ' a month</h2><p class="muted" style="margin:0">From ' + plural(billed, 'breeder') + ' on a plan that renews. ' +
+        d.plans.map(function (p) { return p.name + ' is up to ' + p.limit + ' puppies for ' + money(p.price_cents); }).join(', ') + '. Premier shows only to a breeder you offer it to, in their drawer.</p></section>' +
+        '<section class="card"><h2>Breeders on a plan</h2>' + (on.length ? '<div class="table-wrap"><table class="list"><thead><tr><th>Breeder</th><th>Plan</th><th class="num">Places in use</th><th>Status</th><th class="hide-sm">Next payment</th></tr></thead><tbody>' +
+          on.map(function (k) {
+            return '<tr><td><a href="#/breeders/' + esc(k.breeder_id) + '"><b>' + esc(k.business_name) + '</b></a></td><td>' + esc(k.plan_name) + ', up to ' + k.limit + '<span class="sub">' + esc(money(k.price_cents)) + ' a month</span></td>' +
+              '<td class="num">' + k.in_use + ' of ' + k.limit + '</td><td>' + planState(k) + '</td><td class="hide-sm">' + (k.stopping || k.status !== 'active' ? '' : esc(day(k.current_period_end))) + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted small">No breeder is on a plan yet.</p>') +
+          (offered.length ? '<p class="hint" style="margin:.6rem 0 0">Offered Premier or given a limit of your own, with no plan yet: ' + offered.map(function (k) { return '<a href="#/breeders/' + esc(k.breeder_id) + '">' + esc(k.business_name) + '</a>'; }).join(', ') + '.</p>' : '') + '</section>' +
+        '<section class="card"><h2>Plan income by month</h2>' + (d.months.length ? '<div class="table-wrap"><table class="list"><thead><tr><th>Month</th><th>Plan</th><th class="num">Breeders</th><th class="num">Income</th></tr></thead><tbody>' +
+          d.months.map(function (m) { return '<tr><td>' + month(m.month) + '</td><td>' + esc(names[m.plan_key] || m.plan_key || '') + '</td><td class="num">' + m.kennels + '</td><td class="num">' + esc(money(m.income_cents)) + '</td></tr>'; }).join('') +
+          '</tbody></table></div>' : '<p class="muted small">No plan payment has been taken yet.</p>') +
+          '<p class="hint" style="margin:.6rem 0 0">Plan payments as Stripe reported them paid. Single listings are on the Reports screen.</p></section>');
+    });
+  }
+
   function reportsScreen() {
     Promise.all([refreshStats(), api('GET', '/api/reports')]).then(function (r) {
       var d = r[1], s = d.summary;
@@ -2752,7 +2805,7 @@
     state.route = (location.hash || '#/').replace(/^#\/?/, '');
     var r = state.route.split('?')[0].split('/')[0];
     ({ '': overview, approvals: approvals, breeders: breeders, listings: listings, payments: payments, settings: settings, activity: activity, search: search,
-      breeds: breedsScreen, terms: termsScreen, publish: publishScreen, email: emailScreen, reports: reportsScreen, 'breeder-reports': breederReportsScreen, reported: reportedScreen, 'photo-review': photoReviewScreen, list: listScreen, 'breeder-emails': breederEmailsLink, people: peopleScreen,
+      breeds: breedsScreen, terms: termsScreen, publish: publishScreen, email: emailScreen, reports: reportsScreen, plans: plansScreen, 'breeder-reports': breederReportsScreen, reported: reportedScreen, 'photo-review': photoReviewScreen, list: listScreen, 'breeder-emails': breederEmailsLink, people: peopleScreen,
       checklist: function () { window.pcChecklist.screen(); } }[r] || overview)();
     window.scrollTo(0, 0);
   }

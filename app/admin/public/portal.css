@@ -1336,3 +1336,19 @@ button.doc-name:hover { border-bottom-color: var(--muted); }
 }
 .lit-pn [hidden], .coat-slot:empty, [data-lit-parents]:empty { display: none; }
 .backbar { background: #fbf0d3; border: 1px solid #e6c264; border-radius: var(--radius); padding: .55rem .8rem; margin: 0 0 12px; font-size: .92rem; }
+
+/* Subscription plans (Amber, 2026-12-24): the Plan page in the portal and the Plans screen in the admin. */
+.plan-count { font-size: 1.05rem; margin: 0 0 .4rem; }
+.plan-count b { font: 600 1.5rem var(--serif); font-variant-numeric: tabular-nums; }
+.plan-meter { height: .6rem; border-radius: 99px; background: var(--ground); border: 1px solid var(--line); overflow: hidden; margin: 0 0 .8rem; max-width: 28rem; }
+.plan-meter span { display: block; height: 100%; background: var(--ok); min-width: 2px; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .9rem; margin: 0 0 .9rem; }
+.plan-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; background: #fff; display: flex; flex-direction: column; gap: .3rem; align-items: flex-start; }
+.plan-card h3 { margin: 0; font: 600 1.25rem var(--serif); }
+.plan-card p { margin: 0; }
+.plan-card .btn, .plan-card .pill { margin-top: .5rem; }
+.plan-mine { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.plan-limit { font-weight: 600; }
+.plan-price b { font: 600 1.5rem var(--serif); font-variant-numeric: tabular-nums; }
+.plan-more { margin: .8rem 0 0; }
+table.plan-calc td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }

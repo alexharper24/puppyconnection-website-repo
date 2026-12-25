@@ -1,0 +1,204 @@
+// Automated listing from a kennel's own website editor (Amber approved it on 2026-12-24), against
+// the running local portal and admin.
+//
+//   PORTAL=http://localhost:8817 ADMIN=http://localhost:8818 node app/dev/autolist-test.mjs
+//
+// It checks that a kennel's key is stored hashed and can be replaced and switched off, that a puppy
+// sent with its litter, parents and photos is listed once however many times it is sent, that a later
+// send changes the price and whether it has gone home and nothing else, that a listing typed in by
+// hand is joined instead of listed twice, that a sent listing waits unpaid as a draft, and that one
+// kennel's key reaches nothing of another's. The key is never printed.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { Client, signUp } from './e2e.mjs';
+import { localD1File } from './node-env.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PORTAL = process.env.PORTAL || 'http://localhost:8787';
+const ADMIN = process.env.ADMIN || 'http://localhost:8788';
+const admin = new Client(ADMIN);
+const PHOTO = fs.readFileSync(path.join(HERE, 'fixtures/gps-test.jpg'));
+
+let fails = 0, passes = 0;
+function check(label, ok, detail) {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${!ok && detail !== undefined ? `\n      ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`);
+  if (ok) passes += 1; else fails += 1;
+}
+function read(command, ...args) {
+  const db = new DatabaseSync(localD1File(), { readOnly: true });
+  try { return db.prepare(command).all(...args).map((r) => ({ ...r })); } finally { db.close(); }
+}
+const stamp = Date.now().toString(36);
+
+async function kennel(tag) {
+  const s = await signUp(`al-${tag}-${stamp}@breeders.test`, `Auto List ${tag} ${stamp}`);
+  const me = (await s.c.get('/api/me')).data;
+  await s.c.put('/api/profile', { version: me.profile.version, business_name: `Auto List ${tag} ${stamp}`, public_phone: '555-0110', city: 'Goshen', state: 'IN' });
+  await s.c.post('/api/profile/submit', { accept_terms: true, confirm_seller: true, reference: { name: 'Dr. Sam Example', role: 'vet', contact: '(260) 555-0199' } });
+  const ok = await admin.post(`/api/breeders/${me.id}/approve`, {});
+  if (ok.status !== 200) throw new Error(`approve: ${ok.status}`);
+  return { c: s.c, id: me.id };
+}
+
+/** The editor's side of the wire: a key, and nothing else. */
+function editor(key) {
+  const call = async (method, p, { json, bytes, type } = {}) => {
+    const headers = { authorization: `Bearer ${key}` };
+    if (json !== undefined) headers['content-type'] = 'application/json';
+    if (bytes) headers['content-type'] = type || 'image/jpeg';
+    const res = await fetch(PORTAL + p, { method, headers, body: json !== undefined ? JSON.stringify(json) : bytes });
+    const text = await res.text();
+    let data = text;
+    try { data = JSON.parse(text); } catch { /* not JSON */ }
+    return { status: res.status, data };
+  };
+  return {
+    list: () => call('GET', '/api/auto/listings'),
+    put: (source, json) => call('PUT', `/api/auto/puppies/${encodeURIComponent(source)}`, { json }),
+    photo: (source, file, bytes = PHOTO) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/photos?source=${encodeURIComponent(file)}&fx=0.4&fy=0.3`, { bytes }),
+    parentPhoto: (id, bytes = PHOTO) => call('POST', `/api/auto/parents/${id}/photo`, { bytes }),
+    parentDoc: (id, file, title, bytes = PHOTO) => call('POST', `/api/auto/parents/${id}/documents?source=${encodeURIComponent(file)}&title=${encodeURIComponent(title)}`, { bytes }),
+  };
+}
+
+const pup = (over = {}) => ({
+  name: 'Jonah', sex: 'male', color: 'Black and silver', price: 1600, availability: 'available', breed: 'miniature-schnauzer',
+  born_on: '2026-11-01', ready_on: '2027-01-03', breeder_url: 'https://kennel.test/puppy-jonah.html',
+  includes: ['Veterinary exam', 'Microchipped'], vaccinations: 'Vaccinations up to date', disclosures: 'Sold on limited registration',
+  mom: { source_id: 'juli', name: `Juli ${stamp}`, breed: 'miniature-schnauzer', weight_lb: 12 },
+  dad: { source_id: 'asher', name: `Asher ${stamp}`, breed: 'miniature-schnauzer', weight_lb: 14 },
+  ...over,
+});
+
+async function main() {
+  const A = await kennel('a'), B = await kennel('b');
+
+  // ---------------------------------------------------------------- the key
+  let r = await admin.post(`/api/breeders/${A.id}/listing-key`, {});
+  const keyA = r.data && r.data.key;
+  check('Amber makes a kennel a key, shown once', r.status === 201 && /^pcl_[\w-]{20,}$/.test(keyA || ''), r.status);
+  let rows = read('SELECT key_hash, revoked_at FROM listing_keys WHERE breeder_id = ?', A.id);
+  check('only its hash is stored', rows.length === 1 && rows[0].key_hash === createHash('sha256').update(keyA).digest('hex') && !JSON.stringify(rows).includes(keyA));
+  r = await admin.get(`/api/breeders/${A.id}`);
+  check('the kennel page says a key is on and never shows it', r.data.listing_key && r.data.listing_key.on === true && !JSON.stringify(r.data).includes(keyA), r.data.listing_key);
+  const E = editor(keyA);
+  r = await editor('').list();
+  const noKey = r.status;
+  r = await editor(`pcl_${'x'.repeat(40)}`).list();
+  check('no key and a wrong key are both refused', noKey === 401 && r.status === 401, [noKey, r.status]);
+  r = await E.list();
+  check('the key reads its own kennel', r.status === 200 && r.data.kennel.id === A.id && Array.isArray(r.data.puppies) && r.data.puppies.length === 0, r.data);
+
+  // ---------------------------------------------------------------- the first send
+  r = await E.put('jonah', pup());
+  const first = r.data;
+  check('a puppy is listed with its litter and parents', r.status === 201 && first.created && first.source_id === 'jonah' && first.mom && first.dad && first.mom.from_editor && first.dad.from_editor, r.data);
+  check('it waits as an unpaid draft, not public', first.publication_state === 'draft' && first.payment_state === 'unpaid' && first.is_public === false && first.url === null, first);
+  rows = read('SELECT p.name, p.sex, p.price_cents, p.description, p.breeder_url, p.includes_json, l.born_on, l.ready_on, l.breed_id, l.mom_weight_lb, l.dad_weight_lb FROM puppies p JOIN litters l ON l.id = p.litter_id WHERE p.id = ?', first.id);
+  const saved = rows[0] || {};
+  check('the fields land where the portal keeps them', saved.name === 'Jonah' && saved.sex === 'male' && saved.price_cents === 160000 && saved.born_on === '2026-11-01'
+    && saved.ready_on === '2027-01-03' && saved.breeder_url === 'https://kennel.test/puppy-jonah.html' && saved.mom_weight_lb === 12 && /Microchipped/.test(saved.includes_json || ''), saved);
+  check('no description is written for the kennel', !saved.description, saved.description);
+  rows = read("SELECT actor_type, actor, action FROM audit_log WHERE entity_id = ? ORDER BY id", first.id);
+  check('the audit row names automated listing', rows.length === 1 && rows[0].actor_type === 'system' && rows[0].actor === 'automated listing' && rows[0].action === 'puppy.create', rows);
+
+  // ---------------------------------------------------------------- sending it again
+  r = await E.put('jonah', pup());
+  check('a second send makes no second listing', r.status === 200 && r.data.created === false && r.data.changed === false && r.data.id === first.id, r.data);
+  const both = await Promise.all([E.put('jonah-twin', pup({ name: 'Twin' })), E.put('jonah-twin', pup({ name: 'Twin' }))]);
+  rows = read('SELECT id FROM puppies WHERE breeder_id = ? AND source_id = ?', A.id, 'jonah-twin');
+  check('two sends at the same moment make one listing', rows.length === 1 && both.every((x) => x.status < 300) && both[0].data.id === both[1].data.id, both.map((x) => x.status));
+  rows = read('SELECT count(*) AS n FROM litters WHERE breeder_id = ?', A.id);
+  check('littermates share one litter', rows[0].n === 1, rows);
+  rows = read('SELECT count(*) AS n FROM parent_dogs WHERE breeder_id = ?', A.id);
+  check('and one mom and one dad', rows[0].n === 2, rows);
+
+  // ---------------------------------------------------------------- photos
+  r = await E.photo('jonah', 'puppies/jonah-01.jpg');
+  check('a photo is stored and checked before the answer', r.status === 201 && r.data.source_id === 'puppies/jonah-01.jpg' && r.data.quality === 'pass', r.data);
+  r = await E.photo('jonah', 'puppies/jonah-01.jpg');
+  rows = read('SELECT source_id, position, focus_x, focus_y, quality FROM photos WHERE puppy_id = ? ORDER BY position', first.id);
+  check('the same photo sent again is kept once', r.status === 200 && r.data.repeated === true && rows.length === 1, rows);
+  check('the face point the owner set comes with it', rows[0] && rows[0].focus_x === 0.4 && rows[0].focus_y === 0.3, rows[0]);
+  r = await E.photo('jonah', 'puppies/jonah-02.jpg');
+  rows = read('SELECT source_id FROM photos WHERE puppy_id = ? ORDER BY position', first.id);
+  check('a new photo is added after it', r.status === 201 && rows.map((x) => x.source_id).join() === 'puppies/jonah-01.jpg,puppies/jonah-02.jpg', rows);
+  r = await E.photo('jonah', 'puppies/not-a-photo.jpg', new TextEncoder().encode('not a photo'));
+  check('a file that is not a photo is refused with the reason', r.status === 400 && /JPEG, PNG or WebP/.test(r.data.error || ''), r.data);
+  r = await E.put('jonah', pup());
+  check('the puppy answers with its photos', r.data.photos && r.data.photos.length === 2 && r.data.photos.every((x) => x.source_id), r.data.photos);
+
+  // ---------------------------------------------------------------- parents
+  r = await E.parentPhoto(first.mom.id);
+  check('a mom the editor made takes a photo', (r.status === 201 && r.data.ok) || (r.status === 200 && r.data.sent_back), r.data);
+  r = await E.parentDoc(first.mom.id, 'certs/juli-patella.jpg', 'Patella OFA');
+  const doc = r.data;
+  r = await E.parentDoc(first.mom.id, 'certs/juli-patella.jpg', 'Patella OFA');
+  rows = read('SELECT kind, visibility, title FROM documents WHERE parent_id = ?', first.mom.id);
+  check('a health certificate is saved once, public, under its title', doc.id && r.data.repeated === true && rows.length === 1 && rows[0].kind === 'health' && rows[0].visibility === 'public' && rows[0].title === 'Patella OFA', rows);
+  const hand = (await A.c.post('/api/parents', { name: `Hand Mom ${stamp}`, sex: 'female' })).data.id;
+  r = await E.parentPhoto(hand);
+  check('a mom the kennel saved by hand is left alone', r.status === 409, r.data);
+
+  // ---------------------------------------------------------------- what follows the editor
+  r = await E.put('jonah', pup({ price: 1450, name: 'Renamed', color: 'White', breeder_url: 'https://elsewhere.test/', born_on: '2026-10-01', description: 'Written by a machine.' }));
+  rows = read('SELECT p.name, p.color, p.price_cents, p.description, p.breeder_url, p.availability, l.born_on FROM puppies p JOIN litters l ON l.id = p.litter_id WHERE p.id = ?', first.id);
+  check('a later send changes the price', r.status === 200 && r.data.changed === true && rows[0].price_cents === 145000, rows[0]);
+  check('and nothing else', rows[0].name === 'Jonah' && rows[0].color === 'Black and silver' && !rows[0].description && rows[0].breeder_url === 'https://kennel.test/puppy-jonah.html' && rows[0].born_on === '2026-11-01', rows[0]);
+  r = await E.put('jonah', pup({ price: 1450, availability: 'placed' }));
+  rows = read('SELECT availability, publication_state, payment_state FROM puppies WHERE id = ?', first.id);
+  check('a puppy adopted in the editor is marked placed', r.status === 200 && rows[0].availability === 'placed', rows[0]);
+  check('and its payment and publish states are untouched', rows[0].publication_state === 'draft' && rows[0].payment_state === 'unpaid', rows[0]);
+  r = await E.put('never-listed', pup({ name: 'Gone', availability: 'placed' }));
+  check('a puppy already gone home is not listed', r.status === 400, r.data);
+  r = await E.put('odd-breed', pup({ name: 'Odd', breed: 'no-such-breed' }));
+  check('a breed the site does not have is refused, and says so', r.status === 400 && r.data.breed === true, r.data);
+
+  // ---------------------------------------------------------------- a listing typed in by hand
+  const mom = (await A.c.post('/api/parents', { name: `Rosie ${stamp}`, sex: 'female' })).data.id;
+  r = await A.c.post('/api/puppies', { name: 'Biscuit', price: '1800', request_id: `test-request-${stamp}-1`, new_litter: { breed_id: 'breed-cavapoo', born_on: '2026-11-20', ready_on: '2027-01-15', mom_id: mom } });
+  const typed = r.data.id;
+  if (!typed) console.log('      typed puppy:', r.status, JSON.stringify(r.data));
+  r = await E.put('biscuit', pup({ name: 'biscuit ', price: 1750, breed: 'cavapoo', born_on: '2026-11-20', mom: { source_id: 'rosie', name: `Rosie ${stamp}` }, dad: null }));
+  rows = read("SELECT id, source_id, price_cents FROM puppies WHERE breeder_id = ? AND lower(name) = 'biscuit'", A.id);
+  check('it is joined to the editor’s puppy, not listed twice', r.status === 200 && r.data.linked === true && rows.length === 1 && rows[0].id === typed && rows[0].source_id === 'biscuit', { status: r.status, linked: r.data.linked, typed, rows });
+  check('and its price follows the editor from then on', rows[0].price_cents === 175000, rows[0]);
+  check('its hand-made mom is not the editor’s', r.data.mom && r.data.mom.from_editor === false, r.data.mom);
+
+  // ---------------------------------------------------------------- one kennel cannot reach another
+  r = await admin.post(`/api/breeders/${B.id}/listing-key`, {});
+  const EB = editor(r.data.key);
+  r = await EB.put('jonah', pup({ name: 'Theirs' }));
+  rows = read("SELECT breeder_id, name FROM puppies WHERE source_id = 'jonah' AND breeder_id IN (?, ?) ORDER BY created_at", A.id, B.id);
+  check('the same editor id in another kennel is its own puppy', r.status === 201 && rows.length === 2 && rows[1].breeder_id === B.id && rows[0].name === 'Jonah', rows);
+  r = await EB.parentPhoto(first.mom.id);
+  const r2 = await EB.parentDoc(first.mom.id, 'certs/x.jpg', 'X');
+  check('another kennel’s key cannot touch this kennel’s mom', r.status === 404 && r2.status === 404, [r.status, r2.status]);
+  r = await EB.list();
+  check('and sees only its own puppies', r.data.puppies.length === 1 && r.data.puppies[0].name === 'Theirs', r.data.puppies);
+
+  // ---------------------------------------------------------------- replacing and switching off
+  r = await admin.post(`/api/breeders/${A.id}/listing-key`, {});
+  const keyA2 = r.data.key;
+  r = await E.list();
+  const old = r.status;
+  r = await editor(keyA2).list();
+  check('a replaced key stops and the new one works', old === 401 && r.status === 200 && keyA2 !== keyA, [old, r.status]);
+  r = await admin.req('DELETE', `/api/breeders/${A.id}/listing-key`);
+  const off = r.status;
+  r = await editor(keyA2).put('jonah', pup());
+  check('a key Amber switches off is refused', off === 200 && r.status === 401, [off, r.status]);
+  r = await admin.get(`/api/breeders/${A.id}`);
+  check('the kennel page says it is off', r.data.listing_key && r.data.listing_key.on === false, r.data.listing_key);
+  rows = read("SELECT count(*) AS n FROM audit_log WHERE entity_id = ? AND action LIKE 'breeder.listing_key.%'", A.id);
+  check('making, replacing and switching off are in the audit log', rows[0].n >= 3, rows);
+
+  console.log(`\n${passes} passed, ${fails} failed`);
+  process.exit(fails ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

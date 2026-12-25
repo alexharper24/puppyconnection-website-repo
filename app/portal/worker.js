@@ -48,6 +48,7 @@ import { extractFromDocument, extractRefusal, nameDocument, tidyFileName } from 
 import { rotatePdf } from '../lib/pdfrotate.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
+import { autoListings, autoPuppy, autoPhoto, autoParentPhoto, autoParentDocument } from '../lib/autolist.js';
 import { serveParentPhoto, serveDocument, serveEmailPicture, serveGuarantee } from '../lib/media.js';
 import {
   loadGuarantee, guaranteeView, storeGuarantee, guaranteeFile, visibilityOf, MAX_GUARANTEE_BYTES, SIGN_DAYS,
@@ -3420,6 +3421,13 @@ const ROUTES = [
   // A picture in a list email, at the full address mail clients load (lib/campaigns.js).
   ['GET', /^\/email-image\/([0-9A-Za-z]+)$/, async (r, e, c, id) => (await serveEmailPicture(e, id)) || new Response('Not found', { status: 404 })],
   ['GET', /^\/media\/([\w-]+)\/card$/, (r, e, c, id) => media(r, e, c, id, true)],
+  // Automated listing (lib/autolist.js, migrations/0130). A kennel's owner editor calls these with the kennel's
+  // key and no session, so none of them asks for the same origin. A local test may choose the photo verdict.
+  ['GET', /^\/api\/auto\/listings$/, autoListings],
+  ['PUT', /^\/api\/auto\/puppies\/([\w-]+)$/, autoPuppy],
+  ['POST', /^\/api\/auto\/puppies\/([\w-]+)\/photos$/, (r, e, c, id) => autoPhoto(r, e, c, id, { sim: isLocal(r, e) ? r.headers.get('x-sim-photo-check') : null })],
+  ['POST', /^\/api\/auto\/parents\/([\w-]+)\/photo$/, (r, e, c, id) => autoParentPhoto(r, e, c, id, { sim: isLocal(r, e) ? r.headers.get('x-sim-photo-check') : null })],
+  ['POST', /^\/api\/auto\/parents\/([\w-]+)\/documents$/, autoParentDocument],
   ['POST', /^\/api\/checkouts$/, startCheckout],
   ['POST', /^\/api\/listings\/comp$/, compListings],
   ['GET', /^\/api\/checkouts$/, myCheckouts],

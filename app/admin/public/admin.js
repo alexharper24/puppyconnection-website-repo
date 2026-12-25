@@ -751,6 +751,11 @@
       var name = b.business_name || b.email;
       var where = [b.city, b.state].filter(Boolean).join(', ');
       var how = a.how === 'existing_arrangement' ? 'from the existing arrangement' : a.how === 'breeder' ? 'set by the breeder' : 'turned off by Puppy Connection';
+      // Automated listing (migrations/0130). The key a kennel's owner editor lists with. Shown only when one was ever made.
+      var lk = data.listing_key || {};
+      var keyLine = !lk.created_at ? '' : lk.on
+        ? 'Key on since ' + esc(day(lk.created_at)) + (lk.last_used_at ? ', last used ' + esc(day(lk.last_used_at)) : ', not used yet')
+        : 'Key switched off ' + esc(day(lk.revoked_at));
       var accessLine = a.at ? (a.on ? 'On' : 'Off') + ' since ' + esc(day(a.at)) + ', ' + esc(how) + (a.on && a.by ? ' (' + esc(a.by) + ')' : '')
         : 'Off. The breeder turns this on from their Account screen.';
 
@@ -765,7 +770,9 @@
         dotsMenu('More actions for ' + name, '<button type="button" role="menuitem" id="email-breeder">Email this breeder</button>' +
           '<button type="button" role="menuitem" data-show-email>Change sign-in email</button>' +
           (a.on ? '<button type="button" role="menuitem" class="x" data-access="off">Turn access off</button>'
-            : '<button type="button" role="menuitem" data-access="on">Record existing management arrangement</button>')) +
+            : '<button type="button" role="menuitem" data-access="on">Record existing management arrangement</button>') +
+          (b.status === 'approved' ? '<button type="button" role="menuitem" data-listing-key="new">' + (lk.on ? 'Replace automated listing key' : 'Make automated listing key') + '</button>' : '') +
+          (lk.on ? '<button type="button" role="menuitem" class="x" data-listing-key="off">Switch off automated listing key</button>' : '')) +
         '<button class="dh-close" type="button" data-close>Close</button>';
 
       // The close request and a closed account stay at the top, where they cannot be missed.
@@ -782,7 +789,8 @@
           fx('Decided', b.decided_at ? esc(day(b.decided_at)) + ' by ' + esc(b.decided_by) : '') + fx('Terms', termsLine) +
           // Workplan A6. The date the breeder confirmed they are the seller, ticked once with the terms.
           fx('Confirmed seller', b.profile_submitted_at ? (b.seller_confirmed_at ? esc(day(b.seller_confirmed_at)) : '<span class="pill pill-warn">Not yet</span>') : '') +
-          fx('Access', accessLine) + '</div>' +
+          fx('Access', accessLine) + fx('Automated listing', keyLine) + '</div>' +
+        '<div id="listing-key-box" class="notice" hidden></div>' +
         (x.breeds.length ? '<p class="small"><span class="muted">Breeds raised</span> ' + x.breeds.map(function (r) { return '<span class="pill">' + esc(r.name) + '</span>'; }).join(' ') + '</p>' : '') +
         (b.status_reason ? '<p class="muted small">Reason on record: ' + esc(b.status_reason) + '</p>' : '') +
         // Workplan A13. The reference a new breeder names, beside Approve, so it can be checked first.
@@ -968,6 +976,29 @@
       mg.disabled = true;
       api('POST', '/api/breeders/' + b.id + '/manage', {}).then(function (r) { window.open(r.url, '_blank', 'noopener'); mg.disabled = false; })
         .catch(function (err) { mg.disabled = false; fail(err); });
+    });
+    $$('[data-listing-key]', d).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var who = b.business_name || b.email;
+        if (btn.dataset.listingKey === 'off') {
+          if (!pcConfirm(btn, 'Switch off the automated listing key for ' + who + '? Their editor stops listing and updating puppies at once. Listings already on the site stay as they are.', { yes: 'Switch it off', danger: true })) return;
+          api('DELETE', '/api/breeders/' + b.id + '/listing-key').then(function () { toast('Key switched off'); again(); }).catch(fail);
+          return;
+        }
+        var had = data.listing_key && data.listing_key.on;
+        if (!pcConfirm(btn, (had ? 'Replace the automated listing key for ' + who + '? The key their editor holds now stops working at once.' : 'Make an automated listing key for ' + who + '?') + ' The key is shown once, so copy it before you leave this screen.', { yes: had ? 'Replace it' : 'Make the key', danger: had })) return;
+        api('POST', '/api/breeders/' + b.id + '/listing-key', {}).then(function (r) {
+          var box = $('#listing-key-box', d);
+          box.innerHTML = '<p><b>Automated listing key for ' + esc(who) + '</b>. This is the only time it is shown. Copy it into the kennel’s editor now. If it is lost, make a new one.</p>' +
+            '<div class="dsec-line"><input type="text" readonly aria-label="Automated listing key" value="' + esc(r.key) + '"><button class="btn btn-sm" type="button" id="copy-listing-key">Copy</button></div>';
+          box.hidden = false;
+          $('#copy-listing-key', box).addEventListener('click', function () {
+            var input = $('input', box); input.select();
+            (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.reject()).then(function () { toast('Key copied'); }).catch(function () { document.execCommand('copy'); toast('Key copied'); });
+          });
+          box.scrollIntoView({ block: 'center' });
+        }).catch(fail);
+      });
     });
     $$('[data-access]', d).forEach(function (btn) {
       btn.addEventListener('click', function () {

@@ -656,24 +656,34 @@
           (s.copy ? '<div class="btn-row" style="margin-top:.3rem"><a class="btn btn-sm" href="' + esc(s.copy) + '" target="_blank" rel="noopener">Print signed copy</a></div>' : '') + '</li>';
       }).join('') + '</ul>' : ''));
   }
-  function parentsAdmin(parents, pups) {
-    var pupDocs = [];
+  /* Alex, 2026-12-24. Moms and dads fold in three layers: the section, a line each with the photo, name
+     and registration, and then that parent's tests and health records. What is open stays open when the
+     drawer redraws after a photo or a face is saved. */
+  var parentsOpen = {};
+  function parentsAdmin(parents, pups, breederId) {
+    var open = parentsOpen[breederId] || {}, pupDocs = [];
+    var faces = parents.filter(function (p) { return p.photo_url && p.focus_x == null; }).length;
     pups.forEach(function (p) { (p.documents || []).forEach(function (doc) { pupDocs.push({ pup: p, doc: doc }); }); });
-    return (parents.length ? pn('Moms and dads', '<div class="rrows">' + parents.map(function (p) {
+    return (parents.length ? '<details class="pn" id="parents-pn"' + (open.section ? ' open' : '') + '><summary class="pn-hd"><h3>Moms and dads</h3>' + pnCount(parents.length) +
+      (faces ? '<span class="pill pill-warn">' + plural(faces, 'face') + ' to set</span>' : '') + PN_SP + '<span class="mr-tg" aria-hidden="true"></span></summary>' +
+      '<div class="pn-bd"><div class="ctab c-par"><div class="crow chead" aria-hidden="true"><span></span><span>Name</span><span>Parent</span><span>Registration</span><span></span></div>' + parents.map(function (p) {
+      var on = !!open[p.id];
       var card = p.photo_url ? p.photo_url.replace('?', '/card?') : '';
       // Alex, 2026-11-10. A photo through the same checks as the breeder's, and the face, flagged until a point is set.
       var items = '<label role="menuitem" tabindex="0" for="pa-up-' + esc(p.id) + '">' + (p.photo_url ? 'Replace photo' : 'Add photo') + '</label>' +
         (p.photo_url ? '<button type="button" role="menuitem" data-parent-face="' + esc(p.id) + '">Set the face</button>' : '');
-      return '<div class="rrow">' + (card ? '<img src="' + esc(card) + '" alt="" loading="lazy">' : '<div class="thumb-empty">No photo</div>') +
-        '<div class="rt"><span><b>' + esc(p.name) + '</b> <span class="s">' + (p.sex === 'female' ? 'Mom' : 'Dad') + (p.registry ? ', ' + esc(p.registry) + (p.registration ? ' ' + esc(p.registration) : '') : '') +
-          (p.archived_at ? ', removed from the picker' : '') + '</span></span>' +
-        '<span class="s">' + (p.test_labels.length ? esc(p.test_labels.join(', ')) : 'No tests picked') + (p.health_other ? '. Other: ' + esc(p.health_other) : '') + '</span>' +
-        (p.photo_url && p.focus_x == null ? '<span class="tags"><span class="pill pill-warn">Face not set</span></span>' : '') +
-        (p.documents.length ? '<ul class="small" style="margin:.2rem 0 0;padding-left:1rem">' + docLinks(p.documents) + '</ul>' : '') +
-        '<p class="notice notice-alert small" data-parent-err="' + esc(p.id) + '" hidden></p></div>' +
-        '<div class="ra">' + dotsMenu('More for ' + p.name, items) +
-        '<input id="pa-up-' + esc(p.id) + '" type="file" accept="image/*" hidden data-parent-photo="' + esc(p.id) + '"></div></div>';
-    }).join('') + '</div>', pnCount(parents.length)) : '') +
+      return '<div class="cwrap"><div class="crow" data-parent-row>' + (card ? '<img src="' + esc(card) + '" alt="" loading="lazy">' : '<div class="thumb-empty">No photo</div>') +
+        '<div class="c-name"><b>' + esc(p.name) + '</b>' + (p.archived_at ? ' <span class="muted small">removed from the picker</span>' : '') +
+          (p.photo_url && p.focus_x == null ? ' <span class="pill pill-warn">Face not set</span>' : '') + '</div>' +
+        '<span class="c-a">' + (p.sex === 'female' ? 'Mom' : 'Dad') + '</span>' +
+        '<span class="c-b">' + esc([p.registry, p.registration].filter(Boolean).join(' ')) + '</span>' +
+        '<div class="ra"><button type="button" class="lk" data-parent-more="' + esc(p.id) + '" aria-expanded="' + on + '" aria-controls="pa-more-' + esc(p.id) + '" aria-label="Details for ' + esc(p.name) + '">' + (on ? 'Hide' : 'Details') + '</button>' +
+          dotsMenu('More for ' + p.name, items) +
+          '<input id="pa-up-' + esc(p.id) + '" type="file" accept="image/*" hidden data-parent-photo="' + esc(p.id) + '"></div></div>' +
+        '<p class="notice notice-alert small" data-parent-err="' + esc(p.id) + '" hidden></p>' +
+        '<div class="c-more" id="pa-more-' + esc(p.id) + '"' + (on ? '' : ' hidden') + '><p>' + (p.test_labels.length ? esc(p.test_labels.join(', ')) : 'No tests picked') + (p.health_other ? '. Other: ' + esc(p.health_other) : '') + '</p>' +
+          (p.documents.length ? '<ul>' + docLinks(p.documents) + '</ul>' : '<p>No health records uploaded.</p>') + '</div></div>';
+    }).join('') + '</div></div></details>' : '') +
       (pupDocs.length ? pn('Puppy documents', '<div class="rrows">' + pupDocs.map(function (r) {
         var pub = r.doc.visibility === 'public';
         return '<div class="rrow noimg"><div class="rt"><span><b>' + esc(r.pup.name) + '</b> <span class="s">' + esc(r.doc.title) + ', ' + esc(r.doc.kind_label) + '</span></span></div>' +
@@ -696,7 +706,16 @@
     });
   }
   function wireParentPhotos(d, data) {
-    var bid = data.breeder.id;
+    var bid = data.breeder.id, open = parentsOpen[bid] || (parentsOpen[bid] = {}), sec = $('#parents-pn', d);
+    if (sec) sec.addEventListener('toggle', function () { open.section = sec.open; });
+    $$('[data-parent-more]', d).forEach(function (b) {
+      b.closest('[data-parent-row]').addEventListener('click', function (e) {
+        if (!b.contains(e.target) && e.target.closest('button, a, label, input, .dm')) return;
+        var box = $('#' + b.getAttribute('aria-controls'), d), on = box.hidden;
+        box.hidden = !on; open[b.dataset.parentMore] = on;
+        b.setAttribute('aria-expanded', String(on)); b.textContent = on ? 'Hide' : 'Details';
+      });
+    });
     function fail(pid, e) { var box = $('[data-parent-err="' + pid + '"]', d); if (box) { box.hidden = false; box.textContent = e.message; } }
     $$('[data-parent-photo]', d).forEach(function (input) {
       input.addEventListener('change', function () {
@@ -822,7 +841,8 @@
         plural(pups.filter(function (p) { return p.payment_state === 'comped'; }).length, 'comped', 'comped'),
         plural(pups.filter(function (p) { return p.availability === 'placed'; }).length, 'placed', 'placed'),
       ].filter(function (s) { return !/^0 /.test(s); }).join(', ');
-      var puppies = pn('Puppies', pups.length ? '<div class="rrows' + (showAll ? ' all' : '') + '" id="pup-rows">' + pups.map(function (p, i) {
+      var puppies = pn('Puppies', pups.length ? '<div class="rrows ctab c-pup' + (showAll ? ' all' : '') + '" id="pup-rows">' +
+          '<div class="crow chead" aria-hidden="true"><span></span><span>Name</span><span>Breed</span><span class="c-num">Price</span><span>Status</span><span></span></div>' + pups.map(function (p, i) {
           var ph = p.photos[0], held = p.operator_hold, unlisted = p.publication_state === 'draft' || p.publication_state === 'expired';
           var items = '<button type="button" role="menuitem" data-photos-puppy="' + esc(p.id) + '">Photos</button>' +
             '<button type="button" role="menuitem" data-videos-puppy="' + esc(p.id) + '">Videos' + ((p.videos || []).length ? ' (' + p.videos.length + ')' : '') + '</button>' +
@@ -831,22 +851,21 @@
                 // Workplan A14. Off the site until the breeder uploads photos that pass the photo check.
                 '<button type="button" role="menuitem" data-photo-hold="' + esc(p.id) + '">Offline until new photos</button>') +
             (unlisted ? '<button type="button" role="menuitem" data-comp="' + esc(p.id) + '">List free</button>' : '');
-          return '<div class="rrow' + (i >= 5 ? ' rr-x' : '') + '">' + (ph ? '<img src="' + esc(thumb(ph.url)) + '" alt="" loading="lazy">' : '<div class="thumb-empty">No photo</div>') +
-            '<div class="rt"><span><b>' + esc(p.name) + '</b> <span class="s">' + esc(p.breed) + ', ' + esc(money(p.price_cents)) + '</span></span><span class="tags">' + listingChips(p) + '</span></div>' +
+          return '<div class="crow' + (i >= 5 ? ' rr-x' : '') + '">' + (ph ? '<img src="' + esc(thumb(ph.url)) + '" alt="" loading="lazy">' : '<div class="thumb-empty">No photo</div>') +
+            '<b class="c-name">' + esc(p.name) + '</b><span class="c-a">' + esc(p.breed) + '</span><span class="c-b c-num">' + esc(money(p.price_cents)) + '</span><span class="tags">' + listingChips(p) + '</span>' +
             '<div class="ra"><button class="btn btn-sm" type="button" data-edit-puppy="' + esc(p.id) + '">Edit</button>' + dotsMenu('More for ' + p.name, items) + '</div></div>';
         }).join('') + '</div>' +
         (pups.length > 5 ? '<button type="button" class="lk" data-pup-all data-n="' + pups.length + '">' + (showAll ? 'Show fewer' : 'Show all ' + pups.length) + '</button>' : '')
         : '<p class="muted small">None yet.</p>',
         pnCount(pups.length) + PN_SP + (counts ? '<span class="hint">' + esc(counts) + '</span>' : ''));
 
-      var litterPn = litters.length ? pn('Litters', '<div class="lits">' + litters.map(function (l) {
+      var litterPn = litters.length ? pn('Litters', '<div class="ctab c-lit"><div class="crow chead" aria-hidden="true"><span>Breed</span><span>Born</span><span>Puppies</span><span></span></div>' + litters.map(function (l) {
         var n = l.puppies.filter(function (p) { return p.publication_state !== 'archived'; }).length;
         var unlisted = l.puppies.filter(function (p) { return p.publication_state === 'draft' || p.publication_state === 'expired'; }).length;
-        return '<div><b>' + esc(l.breed_name) + '</b>' + (l.born_on ? ' <span class="muted small">born ' + esc(day(l.born_on)) + '</span>' : '') + '</div>' +
-          '<div class="muted small">' + plural(n, 'puppy', 'puppies') + '</div>' +
-          '<div class="btn-row" style="margin:0;justify-content:flex-end;flex-wrap:nowrap">' +
+        return '<div class="crow"><b class="c-name">' + esc(l.breed_name) + '</b><span class="c-a">' + (l.born_on ? esc(day(l.born_on)) : 'No date') + '</span>' +
+          '<span class="c-b">' + plural(n, 'puppy', 'puppies') + '</span><div class="ra">' +
             (unlisted ? '<button type="button" class="lk" data-comp-litter="' + esc(l.id) + '" data-n="' + unlisted + '">List ' + plural(unlisted, 'puppy', 'puppies') + ' free</button>' : '') +
-            '<button type="button" class="lk" data-edit-litter="' + esc(l.id) + '">Edit</button></div>';
+            '<button type="button" class="lk" data-edit-litter="' + esc(l.id) + '">Edit</button></div></div>';
       }).join('') + '</div>', pnCount(litters.length)) : '';
 
       var payments = data.checkouts.length ? pn('Payments', '<div class="rrows">' + data.checkouts.map(function (c) {
@@ -865,7 +884,7 @@
         SPLIT +
         puppies + litterPn +
         // Workplan A19 and A20. The saved moms and dads, and every document, private ones included.
-        parentsAdmin(data.parents || [], pups) + guaranteeAdmin(data) + planPanel(data.plan) + payments + activity,
+        parentsAdmin(data.parents || [], pups, id) + guaranteeAdmin(data) + planPanel(data.plan) + payments + activity,
         function (d) {
           $$('[data-do]', d).forEach(function (btn) { btn.addEventListener('click', function () { decide(d, b, btn.dataset.do); }); });
           wireHolds(d, function () { breederDrawer(id); });

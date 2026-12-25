@@ -1,0 +1,59 @@
+/* The breeder drawer's lists in columns (Alex, 2026-12-24). Admin only, so it stays out of the portal.css
+   shared with the breeder portal. The columns follow the width of their own panel, and a narrow panel
+   stacks each row under its name. */
+.ctab { container-type: inline-size; min-width: 0; font-size: .9rem; }
+/* The container is a stacking context, so a row's open menu lifts its whole panel over the next one. */
+.pn:has(.ctab .dm-menu:not([hidden])) { position: relative; z-index: 6; }
+.crow { position: relative; display: grid; gap: .25rem .8rem; align-items: center; padding: .4rem 0; border-top: 1px solid var(--line); }
+.crow > *, .crow .c-name { min-width: 0; overflow-wrap: anywhere; }
+.crow b { font-weight: 700; }
+.chead { border-top: 0; padding: 0 0 .3rem; font-size: .78rem; font-weight: 600; color: var(--muted); }
+.crow .c-a, .crow .c-b { color: var(--ink-soft); }
+.crow .c-num { text-align: right; font-variant-numeric: tabular-nums; }
+.crow > img, .crow > .thumb-empty { width: 48px; height: 48px; object-fit: cover; border-radius: var(--radius); }
+.crow .tags { display: flex; flex-wrap: wrap; gap: .25rem; }
+.crow .tags .pill { margin: 0; }
+.crow .ra { display: flex; align-items: center; justify-content: flex-end; gap: .4rem .7rem; }
+.crow .ra .btn { min-height: 30px; padding: .15rem .7rem; }
+.c-pup .crow { grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1.5fr) 4rem minmax(0, 1.3fr) 6.6rem; }
+.c-lit .crow { grid-template-columns: minmax(0, 1.5fr) 7rem 5rem 11rem; }
+.c-par .crow { grid-template-columns: 48px minmax(0, 1.2fr) 4rem minmax(0, 1.3fr) 6.6rem; }
+.c-par [data-parent-row] { cursor: pointer; }
+.c-par .c-more { padding: 0 0 .7rem calc(48px + .8rem); color: var(--ink-soft); }
+.c-par .c-more[hidden] { display: none; }
+.c-par .c-more ul { margin: .3rem 0 0; padding-left: 1rem; }
+/* a laptop's panel, about 450px: the same columns, closer together */
+@container (max-width: 600px) {
+  .crow { column-gap: .5rem; font-size: .84rem; }
+  .crow .ra { gap: .3rem .5rem; }
+  .crow .ra .btn { padding-inline: .5rem; }
+  .crow .tags .pill { white-space: normal; }
+  .c-pup .crow { grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1.25fr) 3.1rem minmax(0, 1.2fr) 5.4rem; }
+  .c-lit .crow { grid-template-columns: minmax(0, 1fr) 5.6rem 4.6rem 6.4rem; }
+  .c-lit .crow .ra { flex-wrap: wrap; }
+  .c-par .crow { grid-template-columns: 48px minmax(0, 1.1fr) 3rem minmax(0, 1.2fr) 5.6rem; }
+  .c-par .c-more { padding-left: calc(48px + .5rem); }
+}
+/* a phone: the name, then the other facts on one line under it */
+@container (max-width: 420px) {
+  .crow.chead { display: none; }
+  .ctab > .chead + *, .ctab > .chead + .cwrap > .crow { border-top: 0; padding-top: 0; }
+  .crow { font-size: .9rem; row-gap: .1rem; }
+  .c-pup .crow { grid-template-columns: 48px minmax(0, 1fr) auto auto; }
+  .c-pup .crow > .c-name, .c-pup .crow > .tags { grid-column: 2 / span 2; }
+  .c-pup .crow > .c-a { grid-column: 2; }
+  .c-pup .crow > .c-b { grid-column: 3; }
+  .c-pup .crow > img, .c-pup .crow > .thumb-empty { grid-row: 1 / span 3; }
+  .c-pup .crow > .ra { grid-column: 4; grid-row: 1 / span 3; }
+  .c-par .crow { grid-template-columns: 48px 2.2rem minmax(0, 1fr) auto; }
+  .c-par .crow > .c-name { grid-column: 2 / span 2; }
+  .c-par .crow > .c-a { grid-column: 2; }
+  .c-par .crow > .c-b { grid-column: 3; }
+  .c-par .crow > img, .c-par .crow > .thumb-empty { grid-row: 1 / span 2; }
+  .c-par .crow > .ra { grid-column: 4; grid-row: 1 / span 2; }
+  .c-lit .crow { grid-template-columns: 6.4rem minmax(0, 1fr) auto; }
+  .c-lit .crow > .c-name { grid-column: 1 / span 2; }
+  .c-lit .crow > .c-a { grid-column: 1; grid-row: 2; }
+  .c-lit .crow > .c-b { grid-column: 2; grid-row: 2; }
+  .c-lit .crow > .ra { grid-column: 3; grid-row: 1 / span 2; max-width: 8rem; }
+}

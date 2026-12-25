@@ -552,6 +552,10 @@ settings, terms and operators are not touched. The audit log and email log are k
 - **Wix form labels are split out of imported descriptions** by `lib/wixtext.js`, in the seed, in
   the Wix import and by migrations/0022 for staging. The breeder's prose is kept exactly as written,
   and the parents' colors, which have no field, become one line on the litter.
+- **The admin's breeder drawer lists in columns (Alex, 2026-12-24)**, styled in `admin/public/drawer.css`, which
+  is admin only. Puppies, litters and moms and dads follow the width of their own panel, and stack under
+  420px. Moms and dads start closed, open to a line per parent, and each parent opens to its tests and
+  health records.
 - **The admin overview (Alex, 2026-12-21)** reads `/api/overview` (`overviewFigures` in
   `admin/worker.js`) beside `/api/attention`. Waiting items are one line per kind. The figures cover
   the last 7 whole UTC days against the 7 before, from `traffic_daily`, where a contact is a click.

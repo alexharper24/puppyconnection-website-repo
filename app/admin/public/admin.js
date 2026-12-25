@@ -826,10 +826,10 @@
         (termsDue ? '' : fx('Terms', termsLine)) + (sellerDue ? '' : seller);
       var folded = !!record, more = !!folds[id + ':profile'];
       var profile = pn('Profile',
-        '<div class="pf"><div class="facts">' + contact + '</div><div class="facts">' + account + '</div></div>' +
+        '<div class="pf"><div class="facts">' + contact + account + '</div>' +
+          (x.breeds.length ? '<div class="pf-br"><span class="muted">Breeds raised</span><div class="tags">' + x.breeds.map(function (r) { return '<span class="pill">' + esc(r.name) + '</span>'; }).join('') + '</div></div>' : '') + '</div>' +
         (folded ? '<div class="pf-more" id="pf-more"' + (more ? '' : ' hidden') + '><div class="facts">' + record + '</div></div>' : '') +
         '<div id="listing-key-box" class="notice" hidden></div>' +
-        (x.breeds.length ? '<p class="small"><span class="muted">Breeds raised</span> ' + x.breeds.map(function (r) { return '<span class="pill">' + esc(r.name) + '</span>'; }).join(' ') + '</p>' : '') +
         (b.status_reason ? '<p class="muted small">Reason on record: ' + esc(b.status_reason) + '</p>' : '') +
         // Workplan A13. The reference a new breeder names, beside Approve, so it can be checked first.
         (b.status === 'pending' && b.profile_submitted_at ? (data.added ? addedCard(data.added) : referenceCard(data.reference)) : '') +

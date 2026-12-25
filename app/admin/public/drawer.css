@@ -67,8 +67,8 @@
 .ps-row input[type=checkbox] { width: 20px; height: 20px; margin: 0; }
 .ps-row input[type=number] { width: 6.5rem; min-height: 36px; padding: .3rem .6rem; text-align: right; }
 .ps-foot { display: flex; justify-content: flex-end; padding-top: .3rem; }
-/* The breeder screen on one page (Alex, 2026-12-24): lower headings, tighter rows, and the profile in two columns
-   where its panel has the room. */
+/* The breeder screen on one page (Alex, 2026-12-24): lower headings, tighter rows, and the breeds beside the
+   profile's details where its panel has the room. */
 .drawer.fit .pn { margin-bottom: 10px; }
 .drawer.fit .pn-hd { min-height: 40px; padding-block: .2rem; }
 .drawer.fit .pn-bd { padding-block: .55rem; gap: .45rem; }
@@ -82,12 +82,14 @@
 .pn:has(> .pn-bd > .pf) { container-type: inline-size; }
 .pf { display: grid; gap: .15rem 1.6rem; }
 .pf .facts, .pf-more .facts { align-content: start; grid-template-columns: 7.6rem minmax(0, 1fr); gap: .15rem .7rem; }
-@container (min-width: 560px) {
-  .pf { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
-  .pf .facts:first-child { grid-template-columns: 4.6rem minmax(0, 1fr); }
+@container (min-width: 440px) {
+  .pf:has(> .pf-br) { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
 }
 .pf .facts > span, .pf-more .facts > span { min-width: 0; }
 .pf .pill { white-space: normal; }
+.pf-br { font-size: .9rem; min-width: 0; }
+.pf-br .tags { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .3rem; }
+.pf-br .pill { margin: 0; }
 /* One line a row: a long breed name is cut short, and hovering shows all of it. */
 @container (min-width: 421px) {
   .drawer.fit .c-pup .crow > .c-a, .drawer.fit .c-lit .crow > .c-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

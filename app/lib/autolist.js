@@ -198,13 +198,27 @@ async function parentFor(env, breeder, sex, given, t) {
   };
 }
 
-/** Change what the editor owns on a listing it has already sent: the price and whether it is placed. */
+/**
+ * The status a listing takes from the editor. A puppy reserved there is pending here (Alex, 2026-12-25).
+ * body.was is the status the editor sent last, so only the editor's own reservation or adoption is undone
+ * when it is cleared: a puppy a family has paid for here stays pending or placed, and so does one the
+ * kennel marked here. An editor that sends no was keeps the older rule, where available undoes placed.
+ */
+async function nextStatus(env, p, body) {
+  const want = ['placed', 'pending'].includes(body.availability) ? body.availability : 'available';
+  if (want === 'placed' || want === p.availability) return want;
+  if (p.availability === 'placed') return !body.was || body.was === 'placed' ? want : 'placed';
+  if (want === 'pending') return 'pending';
+  if (body.was !== 'pending') return p.availability;
+  const paid = await env.DB.prepare("SELECT 1 AS x FROM family_payments WHERE puppy_id = ? AND status = 'paid' AND COALESCE(refunded_cents, 0) = 0 LIMIT 1").bind(p.id).first();
+  return paid ? 'pending' : 'available';
+}
+
+/** Change what the editor owns on a listing it has already sent: the price and its status. */
 async function followStmts(env, p, body, t) {
-  const availability = body.availability === 'placed' ? 'placed' : 'available';
   const price = cents(body.price);
   const set = [], binds = [], before = {}, after = {};
-  // A puppy the kennel marked pending here stays pending while the editor still calls it available.
-  const next = availability === 'placed' ? 'placed' : (p.availability === 'placed' ? 'available' : p.availability);
+  const next = await nextStatus(env, p, body);
   if (next !== p.availability) { set.push('availability = ?'); binds.push(next); before.availability = p.availability; after.availability = next; }
   if (price != null && price !== p.price_cents) { set.push('price_cents = ?'); binds.push(price); before.price_cents = p.price_cents; after.price_cents = price; }
   if (!set.length) return [];
@@ -265,6 +279,7 @@ export async function autoPuppy(request, env, ctx, source) {
 
   // The first send.
   if (body.availability === 'placed') throw bad('That puppy has already gone home, so it was not listed.');
+  if (body.availability === 'pending') throw bad('That puppy is reserved, so it was not listed.');
   const breed = await env.DB.prepare('SELECT id, name FROM breeds WHERE slug = ?').bind(String(body.breed || '')).first();
   if (!breed) throw bad(`Puppy Connection has no breed called ${clean(body.breed, 60) || 'that'} yet.`, { breed: true });
   const f = puppyFields({
@@ -395,7 +410,7 @@ export async function autoCheckout(request, env) {
   const t = now();
   const { results } = await env.DB.prepare(
     `SELECT * FROM puppies WHERE breeder_id = ? AND source_id IS NOT NULL AND publication_state = 'draft'
-        AND payment_state = 'unpaid' AND availability != 'placed' ORDER BY created_at LIMIT 200`,
+        AND payment_state = 'unpaid' AND availability = 'available' ORDER BY created_at LIMIT 200`,
   ).bind(breeder.id).all();
   const ready = [];
   const waiting = [];

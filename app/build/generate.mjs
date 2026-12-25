@@ -1295,9 +1295,10 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   <div class="wrap detail-grid">
     <div class="d-title">
       <p class="eyebrow" id="dBreed">${breedName(p.b)}</p>
-      <div class="name-row"><h1 id="dName">${esc(p.name)}</h1><span class="price${p.placed ? ' is-adopted' : ''}" id="dPrice">${p.placed ? 'Adopted' : money(p.price)}</span></div>
+      <div class="name-row"><h1 id="dName">${esc(p.name)}</h1><span class="price-side">${p.availability === 'pending' ? '<span class="tag tag-pending">Pending</span>' : ''}<span class="price${p.placed ? ' is-adopted' : ''}" id="dPrice">${p.placed ? 'Adopted' : money(p.price)}</span></span></div>
+      ${p.availability === 'pending' ? '<p class="pending-note">A family is already in line for this puppy. Ask the breeder about their other puppies.</p>' : ''}
       ${outBtn || (b && !p.placed) ? `<div class="btn-row d-actions">${outBtn}${b && !p.placed ? `<a class="btn btn-ghost" href="#dBreeder">Contact the breeder</a>` : ''}</div>` : ''}
-      ${p.placed ? '<p class="meta">Adopted. This puppy has gone home and stays here so its litter can be seen.</p>' : p.availability === 'pending' ? '<p class="meta">Pending. Ask the breeder whether this puppy is still open.</p>' : ''}
+      ${p.placed ? '<p class="meta">Adopted. This puppy has gone home and stays here so its litter can be seen.</p>' : ''}
     </div>
     <div class="d-media">
       <div class="gallery-main" id="dMain">${p.photos.map((ph, i) => slide(ph, i, p)).join('')}</div>

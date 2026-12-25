@@ -5,7 +5,7 @@
 //
 // It checks that a kennel's key is stored hashed and can be replaced and switched off, that a puppy
 // sent with its litter, parents and photos is listed once however many times it is sent, that a later
-// send changes the price and whether it has gone home and nothing else, that a listing typed in by
+// send changes the price, a reservation and whether it has gone home and nothing else, that a listing typed in by
 // hand is joined instead of listed twice, that a sent listing waits unpaid as a draft, and that one
 // kennel's key reaches nothing of another's. The key is never printed.
 
@@ -172,6 +172,29 @@ async function main() {
   rows = read('SELECT p.name, p.color, p.price_cents, p.description, p.breeder_url, p.availability, l.born_on FROM puppies p JOIN litters l ON l.id = p.litter_id WHERE p.id = ?', first.id);
   check('a later send changes the price', r.status === 200 && r.data.changed === true && rows[0].price_cents === 145000, rows[0]);
   check('and nothing else', rows[0].name === 'Jonah' && rows[0].color === 'Black and silver' && !rows[0].description && rows[0].breeder_url === 'https://kennel.test/puppy-jonah.html' && rows[0].born_on === '2026-11-01', rows[0]);
+  const status = () => read('SELECT availability FROM puppies WHERE id = ?', first.id)[0].availability;
+  const say = async (availability, was) => { r = await E.put('jonah', pup({ price: 1450, availability, ...(was ? { was } : {}) })); return r.status === 200 ? status() : r.data; };
+  check('a puppy reserved in the editor is pending here', await say('pending', 'available') === 'pending', r.data);
+  check('it stays pending while the editor still says so', await say('pending', 'pending') === 'pending' && r.data.changed === false, r.data);
+  check('it is available again when the reservation is cleared', await say('available', 'pending') === 'available', r.data);
+  write("UPDATE puppies SET availability = 'pending' WHERE id = ?", first.id);
+  check('one the kennel marked pending here stays pending', await say('available', 'available') === 'pending', r.data);
+  write("UPDATE puppies SET availability = 'placed' WHERE id = ?", first.id);
+  check('one that went home here is not brought back by a reservation', await say('pending', 'available') === 'placed', r.data);
+  check('or by a reservation being cleared', await say('available', 'pending') === 'placed', r.data);
+  check('an adoption undone in the editor is undone here', await say('available', 'placed') === 'available', r.data);
+  const paidId = `test-paid-${stamp}`;
+  const cols = read('PRAGMA table_info(family_payments)').filter((c) => c.notnull && c.dflt_value == null).map((c) => c.name);
+  const known = { id: paidId, puppy_id: first.id, breeder_id: read('SELECT breeder_id FROM puppies WHERE id = ?', first.id)[0].breeder_id, kind: 'deposit', status: 'paid', currency: 'usd', amount_cents: 60000, fee_cents: 0 };
+  write(`INSERT INTO family_payments (${[...new Set([...cols, ...Object.keys(known)])].join(', ')}) VALUES (${[...new Set([...cols, ...Object.keys(known)])].map(() => '?').join(', ')})`,
+    ...[...new Set([...cols, ...Object.keys(known)])].map((c) => known[c] ?? (c === 'livemode' ? 0 : /_at$/.test(c) ? new Date().toISOString() : /cents|percent|bp/.test(c) ? 0 : 'test')));
+  await say('pending', 'available');
+  check('a puppy with a deposit paid here stays pending when the editor clears its reservation', await say('available', 'pending') === 'pending', r.data);
+  write('UPDATE family_payments SET refunded_cents = 60000 WHERE id = ?', paidId);
+  check('and is available once that deposit is refunded', await say('available', 'pending') === 'available', r.data);
+  write('DELETE FROM family_payments WHERE id = ?', paidId);
+  r = await E.put('never-listed', pup({ name: 'Taken', availability: 'pending' }));
+  check('a puppy already reserved is not listed', r.status === 400, r.data);
   r = await E.put('jonah', pup({ price: 1450, availability: 'placed' }));
   rows = read('SELECT availability, publication_state, payment_state FROM puppies WHERE id = ?', first.id);
   check('a puppy adopted in the editor is marked placed', r.status === 200 && rows[0].availability === 'placed', rows[0]);

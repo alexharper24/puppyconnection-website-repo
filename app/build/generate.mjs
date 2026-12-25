@@ -1374,6 +1374,7 @@ ${shownMates.length ? `<section class="band band-warm">
     const at = (q) => w[Math.round((w.length - 1) * q)];
     return at(0.25) === at(0.75) ? `${at(0.25)} weeks` : `${at(0.25)} to ${at(0.75)} weeks`;
   };
+  // No page says how many breeders there are (Amber through Alex, 2026-12-25), so the box names none.
   const pushFigures = (b, open, shown, by) => {
     const n = open.length, price = priceSpan(shown), age = readyAge(shown);
     const sexes = ['male', 'female'].map((x) => open.filter((p) => p.sex === x).length);
@@ -1389,7 +1390,7 @@ ${shownMates.length ? `<section class="band band-warm">
         in_indiana: per.Indiana ? `${per.Indiana} ${b.name} ${per.Indiana === 1 ? 'puppy is' : 'puppies are'} listed by Indiana breeders on Puppy Connection right now${elsewhere.length ? `, with more from ${andList(elsewhere)}` : ''}.`
           : `No ${b.name} puppies are listed by Indiana breeders right now${elsewhere.length ? `, and the ones here come from ${andList(elsewhere)}` : ''}.` },
       strip: `<div class="bf"><dl class="bf-facts">${[
-        cell(n ? 'Available now' : 'Availability', n ? `${n} ${n === 1 ? 'puppy' : 'puppies'}` : 'None today', by.length ? `${n ? 'From' : 'Recent litters from'} ${by.length} ${by.length === 1 ? 'breeder' : 'breeders'}` : 'New litters appear here'),
+        cell(n ? 'Available now' : 'Availability', n ? `${n} ${n === 1 ? 'puppy' : 'puppies'}` : 'None today', by.length ? `${n ? 'From' : 'Recent litters from'} ${by.length === 1 ? 'a small family breeder' : 'small family breeders'}` : 'New litters appear here'),
         price ? cell(n ? 'Price range' : 'Recent prices', price, 'Each breeder sets their own') : '',
         age ? cell('Typical ready age', age, 'Each listing has its own date') : '',
         cell('Delivery', 'Furry Freight', 'Can deliver. <a href="transportation.html">How it works</a>'),

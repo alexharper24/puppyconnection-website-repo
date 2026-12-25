@@ -332,6 +332,14 @@ async function part1() {
     const m = text.match(/(?<![$,.\d])\d+ (?!each\b)(?:[a-z]+ ){0,2}breeders?\b(?!'s)/i);
     return m ? [`${f}: ${m[0]}`] : [];
   });
+  // Alex, 2026-12-25: no running totals of puppies or breeds in what a family reads. Google descriptions keep theirs, and list-with-us.html gives plan sizes.
+  const totals = fs.readdirSync(out).filter((f) => f.endsWith('.html') && f !== 'list-with-us.html').flatMap((f) => {
+    const body = fs.readFileSync(path.join(out, f), 'utf8').replace(/^[\s\S]*?<body/, '<body').replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, '|');
+    return (body.match(/\b\d+ (?:listed|breeds?(?=\s*\||\s+with no)|puppies listed|puppies from this breeder|listings here|puppies are available|available now)|See all \d+/g) || []).map((m) => `${f}: ${m}`);
+  });
+  check('no page gives a running total of puppies or breeds', totals.length === 0, totals.slice(0, 5).join(', '));
+  const mainJs = fs.readFileSync(path.join(out, 'js/main.js'), 'utf8');
+  check('the puppies page says available now, newest first, and Show more gives no total', /Puppies available now<\/span> <span class="count-sort">Newest first/.test(fs.readFileSync(path.join(out, 'puppies.html'), 'utf8')) && mainJs.includes("Puppies available now") && !mainJs.includes("' more of '"));
   check('no page says how many breeders there are', tally.length === 0, tally.slice(0, 5).join(', '));
   // Alex, 2026-12-25: a card gives what a family can ask about today, never a running total.
   check('a breeder card shows the puppies available and no listed total', /<span class="card-ready">(\d+ available|All placed)<\/span>/.test(hub) && !/card-ready">\d+ listed/.test(hub));

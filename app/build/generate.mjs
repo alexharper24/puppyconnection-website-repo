@@ -624,8 +624,11 @@ const PAGES_JS = `/* Puppy Connection generated pages. Written by app/build/gene
         if (ok) shown += 1;
       });
       if (lsClear) lsClear.hidden = !raw;
-      if (lsCount) lsCount.textContent = words.length ? shown + ' of ' + lsCards.length + ' ' + lsNoun : '';
-      if (lsHead) lsHead.textContent = words.length ? shown + ' of ' + lsCards.length + ' ' + lsNoun : lsHeadText;
+      // The breeders page never says how many breeders there are, in a search either (Amber, 2026-12-25).
+      var lsFound = !words.length ? '' : lsNoun !== 'breeders' ? shown + ' of ' + lsCards.length + ' ' + lsNoun
+        : shown ? 'Breeders matching \u201c' + raw.trim() + '\u201d' : 'No matching breeders';
+      if (lsCount) lsCount.textContent = lsFound;
+      if (lsHead) lsHead.textContent = lsFound || lsHeadText;
       if (lsNone) {
         lsNone.hidden = !(words.length && !shown);
         var q = lsNone.querySelector('.list-search-q');
@@ -1771,7 +1774,6 @@ ${others.length ? `<section class="band">
   <div class="wrap">
     <p class="eyebrow"><a href="breeders.html" style="color:inherit">Breeders</a></p>
     <h1>Dog breeders in ${esc(S)}</h1>
-    <p class="meta">${brs.length} ${brs.length === 1 ? 'breeder lists' : 'breeders list'} on Puppy Connection</p>
     <div class="prose" style="margin-top:1rem">
       <p>These small family breeders in ${esc(S)} list their puppies on Puppy Connection. Each breeder's page shows their town, the breeds they raise, their puppies and how to reach them. The sale, the paperwork and the conversation are between you and the breeder.</p>
       ${breedsHere.length ? `<p>Between them, breeders in ${esc(S)} have listed ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}
@@ -1853,7 +1855,7 @@ ${others.length ? `<section class="band">
     <h1>Puppies for sale near Fort Wayne, Indiana</h1>
     <div class="split" style="margin-top:1rem">
       <div class="prose">
-        <p>Most of the breeders on Puppy Connection raise their puppies in the small towns northwest of Fort Wayne. ${open.length} ${open.length === 1 ? 'puppy is' : 'puppies are'} available from ${brs.length} ${brs.length === 1 ? 'breeder' : 'breeders'} within about an hour and a half of the city.</p>
+        <p>Most of the breeders on Puppy Connection raise their puppies in the small towns northwest of Fort Wayne. ${open.length} ${open.length === 1 ? 'puppy is' : 'puppies are'} available from small family breeders within about an hour and a half of the city.</p>
         ${towns.length ? `<p>The nearest towns are ${esc(list(towns.slice(0, 6).map(([t, m]) => `${t} (about ${m} miles)`)))}. You visit the breeder, meet the puppy and its parents, and agree the sale with the breeder or their designated representative.</p>` : ''}
         ${breedsHere.length ? `<p>Breeds available near Fort Wayne right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}
         <p>Before you visit, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>. See the <a href="${pageFor.stateBreeders('Indiana')}">dog breeders in Indiana</a> or <a href="puppies.html">every puppy on Puppy Connection</a>.</p>
@@ -1922,6 +1924,8 @@ ${breedsBetween.length ? `<section class="band band-warm" id="between-litters"><
   // Breeders between litters keep a link from the directory, so families and search engines still reach their pages
   // (Alex, 2026-12-18). They stay out of the main list and the ItemList, which name the breeders listing now.
   const betweenLitters = breedersShown.filter((b) => !breedersListing.includes(b)).sort((a, c) => a.name.localeCompare(c.name));
+  // No page says how many breeders there are, on the site, in a state or near a city, so it reads as families and not a
+  // tally (Amber, 2026-12-25). Puppy counts stay.
   write('breeders.html', {
     // SEO plan P7. "dog breeders in indiana" is the breeder search, and the network starts in
     // Indiana and the Midwest and grows from there (Alex, 2026-10-07).
@@ -1934,11 +1938,11 @@ ${breedsBetween.length ? `<section class="band band-warm" id="between-litters"><
 <section class="band" style="padding-bottom:1.4rem"><div class="wrap"><p class="eyebrow">Directory</p><h1>Dog breeders in Indiana and the Midwest</h1>
 <p class="lede">${hubLede}</p>${byState}</div></section>
 <section class="band" style="padding-top:0"><div class="wrap">
-<div class="sec-head"><div><p class="eyebrow">Currently listing</p><h2 class="list-count-h">${breedersListing.length} breeders</h2></div><div class="sec-tools">${listSearch('breeders', 'Search by name, town or breed', 'breederGrid')}<a class="link-more" href="puppies.html">Browse all puppies</a></div></div>
+<div class="sec-head"><div><p class="eyebrow">Currently listing</p><h2 class="list-count-h">Meet the breeders</h2></div><div class="sec-tools">${listSearch('breeders', 'Search by name, town or breed', 'breederGrid')}<a class="link-more" href="puppies.html">Browse all puppies</a></div></div>
 ${listNone('breeders')}
 <div class="grid grid-4" id="breederGrid">${breedersListing.map((b) => breederCard(b)).join('')}</div></div></section>
 ${betweenLitters.length ? `<section class="band band-warm" id="between-litters"><div class="wrap">
-<div class="sec-head"><div><p class="eyebrow">Between litters</p><h2>${betweenLitters.length} ${betweenLitters.length === 1 ? 'breeder' : 'breeders'} with no puppies listed right now</h2></div></div>
+<div class="sec-head"><div><p class="eyebrow">Between litters</p><h2>More breeders to get to know</h2></div></div>
 <p class="lede" style="max-width:70ch">These breeders list with Puppy Connection and have no puppy available today. Visit their page to see the breeds they raise and their past litters, and to get in touch about their next one.</p>
 <div class="grid grid-4" style="margin-top:1.4rem">${betweenLitters.map((b) => breederCard(b, { between: true })).join('')}</div></div></section>` : ''}
 </main>`,

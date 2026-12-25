@@ -1612,18 +1612,15 @@ ${withGuides.map((b) => {
   // 2026-12-18). The tile becomes their logo or a puppy photo as soon as they have one.
   const initials = (name) => String(name).replace(/[^A-Za-z ]/g, '').split(/\s+/).filter((w) => w && !/^(and|of|the)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
   const monogram = (b) => `<span aria-hidden="true" style="position:absolute;inset:0;display:grid;place-items:center;background:var(--sage);color:var(--gold);font-family:var(--serif);font-size:3.2rem;letter-spacing:.04em">${esc(initials(b.name))}</span>`;
-  // Under Between litters a logo tile is white, because that section sits on the same warm color as the tile (Alex, 2026-12-18, option 2).
-  const breederCard = (b, { between = false } = {}) => {
+  const breederCard = (b) => {
     const theirs = D.puppies.filter((p) => p.br === b);
     const lead = breederPhoto(b.slug) || leadOf(theirs);
     const open = theirs.filter((p) => !p.placed).length;
     const bslugs = new Set([...(b.breeds || []), ...theirs.map((p) => p.b.slug)]);
     const bq = [b.name, b.city, b.state, STATE_NAMES[b.state], ...[...bslugs].map((x) => `${(D.breeds.find((y) => y.slug === x) || {}).name || x} ${BREED_NICKNAMES[x] || ''}`)].filter(Boolean).join(' ');
-    return `<a class="card" href="${pageFor.breeder(b.slug)}" data-q="${esc(bq)}"><div class="card-media${!lead && b.logo ? ' is-logo' : ''}"${!lead && b.logo ? (LOGO_FILL[b.slug] || !between ? logoFill(b) : ' style="background:#fff"') : ''}>${lead ? `<img ${fillAttrs(lead, 600, 400)} alt="${esc(b.name)}" loading="lazy" decoding="async" width="600" height="400">` : b.logo ? `<img src="${esc(b.logo.card)}" alt="${esc(b.name)} logo" loading="lazy" decoding="async" width="600" height="400">` : monogram(b)}</div>`
+    return `<a class="card" href="${pageFor.breeder(b.slug)}" data-q="${esc(bq)}"><div class="card-media${!lead && b.logo ? ' is-logo' : ''}"${!lead && b.logo ? logoFill(b) : ''}>${lead ? `<img ${fillAttrs(lead, 600, 400)} alt="${esc(b.name)}" loading="lazy" decoding="async" width="600" height="400">` : b.logo ? `<img src="${esc(b.logo.card)}" alt="${esc(b.name)} logo" loading="lazy" decoding="async" width="600" height="400">` : monogram(b)}</div>`
       + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-breed">${esc(place(b) || host(b.website))}</div>`
-      + (between
-        ? `<p class="meta" style="margin-top:.6rem">Between litters${bslugs.size ? ` · ${esc([...bslugs].map((x) => (D.breeds.find((y) => y.slug === x) || {}).name || x).join(', '))}` : ''}</p></div></a>`
-        : `<div class="card-foot"><span class="card-ready">${open ? `${open} available` : 'All placed'}</span></div></div></a>`);
+      + `<div class="card-foot"><span class="card-ready">${open ? `${open} available` : 'All placed'}</span></div></div></a>`;
   };
   // A breeder with no logo of their own keeps the one the concept took from their website, where
   // js/main.js lists it (LOGOS), with a dark card for a white mark.
@@ -1925,7 +1922,7 @@ ${breedsBetween.length ? `<section class="band band-warm" id="between-litters"><
 </main>`,
   });
   // Breeders between litters keep a link from the directory, so families and search engines still reach their pages
-  // (Alex, 2026-12-18). They stay out of the main list and the ItemList, which name the breeders listing now.
+  // (Alex, 2026-12-18), as one line of names, because most have only a logo to show (Alex, 2026-12-25). They stay out of the main list and the ItemList, which name the breeders listing now.
   const betweenLitters = breedersShown.filter((b) => !breedersListing.includes(b)).sort((a, c) => a.name.localeCompare(c.name));
   // No page says how many breeders there are, on the site, in a state or near a city, so it reads as families and not a
   // tally (Amber, 2026-12-25). Puppy counts stay.
@@ -1944,10 +1941,8 @@ ${breedsBetween.length ? `<section class="band band-warm" id="between-litters"><
 <div class="sec-head"><div><p class="eyebrow">Currently listing</p><h2 class="list-count-h">Meet the breeders</h2></div><div class="sec-tools">${listSearch('breeders', 'Search by name, town or breed', 'breederGrid')}<a class="link-more" href="puppies.html">Browse all puppies</a></div></div>
 ${listNone('breeders')}
 <div class="grid grid-4" id="breederGrid">${breedersListing.map((b) => breederCard(b)).join('')}</div></div></section>
-${betweenLitters.length ? `<section class="band band-warm" id="between-litters"><div class="wrap">
-<div class="sec-head"><div><p class="eyebrow">Between litters</p><h2>More breeders to get to know</h2></div></div>
-<p class="lede" style="max-width:70ch">These breeders list with Puppy Connection and have no puppy available today. Visit their page to see the breeds they raise and their past litters, and to get in touch about their next one.</p>
-<div class="grid grid-4" style="margin-top:1.4rem">${betweenLitters.map((b) => breederCard(b, { between: true })).join('')}</div></div></section>` : ''}
+${betweenLitters.length ? `<section class="band" id="between-litters" style="padding-top:0"><div class="wrap">
+<p style="max-width:80ch;line-height:1.9;margin:0"><strong>Also on Puppy Connection, between litters:</strong> ${linkList(betweenLitters.map((b) => [pageFor.breeder(b.slug), b.name]))}.</p></div></section>` : ''}
 </main>`,
   });
 

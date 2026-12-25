@@ -32,6 +32,11 @@ function read(command, ...args) {
   const db = new DatabaseSync(localD1File(), { readOnly: true });
   try { return db.prepare(command).all(...args).map((r) => ({ ...r })); } finally { db.close(); }
 }
+/** A write the test makes itself, straight to the local file: giving a test kennel a plan, which only a payment does. */
+function write(command, ...args) {
+  const db = new DatabaseSync(localD1File());
+  try { db.exec('PRAGMA busy_timeout = 5000'); db.prepare(command).run(...args); } finally { db.close(); }
+}
 const stamp = Date.now().toString(36);
 
 async function kennel(tag) {
@@ -60,6 +65,7 @@ function editor(key) {
     list: () => call('GET', '/api/auto/listings'),
     put: (source, json) => call('PUT', `/api/auto/puppies/${encodeURIComponent(source)}`, { json }),
     photo: (source, file, bytes = PHOTO) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/photos?source=${encodeURIComponent(file)}&fx=0.4&fy=0.3`, { bytes }),
+    publish: (source) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/publish`, { json: {} }),
     parentPhoto: (id, bytes = PHOTO) => call('POST', `/api/auto/parents/${id}/photo`, { bytes }),
     parentDoc: (id, file, title, bytes = PHOTO) => call('POST', `/api/auto/parents/${id}/documents?source=${encodeURIComponent(file)}&title=${encodeURIComponent(title)}`, { bytes }),
   };
@@ -132,6 +138,21 @@ async function main() {
   r = await E.put('jonah', pup());
   check('the puppy answers with its photos', r.data.photos && r.data.photos.length === 2 && r.data.photos.every((x) => x.source_id), r.data.photos);
 
+  // ---------------------------------------------------------------- going live is the plan's call
+  r = await E.publish('jonah');
+  rows = read('SELECT publication_state, payment_state FROM puppies WHERE id = ?', first.id);
+  check('a kennel with no plan is told so, and the listing waits unpaid for the checkout', r.status === 200 && r.data.published === false && r.data.reason === 'no_plan'
+    && rows[0].publication_state === 'draft' && rows[0].payment_state === 'unpaid', { data: r.data, rows });
+  write("INSERT INTO breeder_plans (breeder_id, plan_key, status, updated_at) VALUES (?, 'starter', 'active', ?)", A.id, new Date().toISOString());
+  r = await E.publish('jonah');
+  rows = read('SELECT publication_state, payment_state, plan_listed FROM puppies WHERE id = ?', first.id);
+  check('a kennel on a plan with room has it go live with no checkout', r.status === 200 && r.data.published === true && r.data.is_public === true
+    && rows[0].publication_state === 'published' && rows[0].plan_listed === 1, { data: r.data, rows });
+  r = await E.publish('jonah');
+  check('asking again changes nothing', r.status === 200 && r.data.published === true && read("SELECT count(*) AS n FROM audit_log WHERE entity_id = ? AND action = 'puppy.plan_list'", first.id)[0].n === 1, r.data);
+  r = await E.publish('jonah-twin');
+  check('a puppy with no photo is not ready, and says why', r.status === 200 && r.data.published === false && r.data.reason === 'not_ready' && Array.isArray(r.data.problems), r.data);
+
   // ---------------------------------------------------------------- parents
   r = await E.parentPhoto(first.mom.id);
   check('a mom the editor made takes a photo', (r.status === 201 && r.data.ok) || (r.status === 200 && r.data.sent_back), r.data);
@@ -152,7 +173,7 @@ async function main() {
   r = await E.put('jonah', pup({ price: 1450, availability: 'placed' }));
   rows = read('SELECT availability, publication_state, payment_state FROM puppies WHERE id = ?', first.id);
   check('a puppy adopted in the editor is marked placed', r.status === 200 && rows[0].availability === 'placed', rows[0]);
-  check('and its payment and publish states are untouched', rows[0].publication_state === 'draft' && rows[0].payment_state === 'unpaid', rows[0]);
+  check('and its payment and publish states are untouched', rows[0].publication_state === 'published' && rows[0].payment_state === 'paid', rows[0]);
   r = await E.put('never-listed', pup({ name: 'Gone', availability: 'placed' }));
   check('a puppy already gone home is not listed', r.status === 400, r.data);
   r = await E.put('odd-breed', pup({ name: 'Odd', breed: 'no-such-breed' }));

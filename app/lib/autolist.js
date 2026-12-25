@@ -26,6 +26,7 @@ import { cleanImage, saveWebpCopies } from './images.js';
 import { photoCheckMode, checkPhoto, reasonText } from './photocheck.js';
 import { photoPassedStmts } from './inactivity.js';
 import { payability } from './payments.js';
+import { canPublishWithoutCheckout, publishOnPlan } from './plans.js';
 
 export const KEY_PREFIX = 'pcl_';
 /** Who the audit log names for a change the editor sent. */
@@ -304,6 +305,39 @@ export async function autoPuppy(request, env, ctx, source) {
     throw e;
   }
   return answer(await find(), { created: true, linked: false, changed: true }, 201);
+}
+
+// ------------------------------------------------------------------ going live on a plan
+
+/**
+ * POST /api/auto/puppies/<source id>/publish. The editor asks this once a puppy and its photos have
+ * arrived. Whether it goes live with no checkout is lib/plans.js's answer and nobody else's: this
+ * calls its two functions and touches nothing on the publish and payment path. A kennel with no plan,
+ * or no room on it, gets { published: false, reason } and the listing waits unpaid for the checkout.
+ */
+export async function autoPublish(request, env, ctx, source) {
+  const breeder = await keyBreeder(request, env);
+  const src = sourceId(source);
+  const find = () => env.DB.prepare('SELECT * FROM puppies WHERE breeder_id = ? AND source_id = ?').bind(breeder.id, src).first();
+  const p = await find();
+  if (!p) throw notFound();
+  if (p.publication_state === 'archived') throw new HttpError(409, `${p.name} was removed on Puppy Connection.`, { removed: true });
+  const s = await settings(env);
+  if (p.publication_state === 'published') return json({ ...(await puppyState(env, p, s)), published: true, reason: null });
+  const can = await canPublishWithoutCheckout(env, breeder.id, 1);
+  if (!can.ok) return json({ ...(await puppyState(env, p, s)), published: false, reason: can.reason });
+  let went = false, reason = null, problems = null;
+  try {
+    const r = await publishOnPlan(env, breeder.id, [p.id], { type: EDITOR_ACTOR[0], email: EDITOR_ACTOR[1] });
+    went = r.ids.includes(p.id);
+    if (!went) reason = 'at_limit';
+  } catch (e) {
+    // Not ready (a photo sent back, say) or the last place went a moment ago. Either way it waits.
+    if (!(e instanceof HttpError) || (e.status !== 400 && e.status !== 409)) throw e;
+    reason = (e.extra && e.extra.reason) || 'not_ready';
+    problems = (e.extra && e.extra.problems) || null;
+  }
+  return json({ ...(await puppyState(env, await find(), s)), published: went, reason, ...(problems ? { problems } : {}) });
 }
 
 // ------------------------------------------------------------------ photos

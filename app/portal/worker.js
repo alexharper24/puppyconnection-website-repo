@@ -48,7 +48,7 @@ import { extractFromDocument, extractRefusal, nameDocument, tidyFileName } from 
 import { rotatePdf } from '../lib/pdfrotate.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
-import { autoListings, autoPuppy, autoPhoto, autoParentPhoto, autoParentDocument } from '../lib/autolist.js';
+import { autoListings, autoPuppy, autoPublish, autoPhoto, autoParentPhoto, autoParentDocument } from '../lib/autolist.js';
 import { serveParentPhoto, serveDocument, serveEmailPicture, serveGuarantee } from '../lib/media.js';
 import {
   loadGuarantee, guaranteeView, storeGuarantee, guaranteeFile, visibilityOf, MAX_GUARANTEE_BYTES, SIGN_DAYS,
@@ -3425,6 +3425,7 @@ const ROUTES = [
   // key and no session, so none of them asks for the same origin. A local test may choose the photo verdict.
   ['GET', /^\/api\/auto\/listings$/, autoListings],
   ['PUT', /^\/api\/auto\/puppies\/([\w-]+)$/, autoPuppy],
+  ['POST', /^\/api\/auto\/puppies\/([\w-]+)\/publish$/, autoPublish],
   ['POST', /^\/api\/auto\/puppies\/([\w-]+)\/photos$/, (r, e, c, id) => autoPhoto(r, e, c, id, { sim: isLocal(r, e) ? r.headers.get('x-sim-photo-check') : null })],
   ['POST', /^\/api\/auto\/parents\/([\w-]+)\/photo$/, (r, e, c, id) => autoParentPhoto(r, e, c, id, { sim: isLocal(r, e) ? r.headers.get('x-sim-photo-check') : null })],
   ['POST', /^\/api\/auto\/parents\/([\w-]+)\/documents$/, autoParentDocument],

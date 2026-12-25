@@ -991,12 +991,16 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
 /* 20px is the space between the photo and the price card. */
 .list-plans{display:grid;gap:20px;grid-template-rows:repeat(3,minmax(0,1fr))}
 .plan-opt{display:flex;flex-direction:column;justify-content:center}
-.plan-opt .eyebrow{margin:0 0 .3rem;font-size:.68rem}
 .plan-opt{border:1px solid var(--gold);padding:.7rem 1.3rem;color:var(--cream-text)}
 .plan-opt h2{font-size:1.35rem;color:var(--cream-text)}
 .plan-opt p{margin:.25rem 0 0;font-size:.95rem}
-.plan-opt-price b{font-family:var(--serif);font-weight:600;font-size:2rem;line-height:1;color:var(--gold);margin-right:.15em}
-.plan-opt-price sup{font-size:.5em;vertical-align:super;margin-right:.05em}
+/* Starter and Plus carry the same weight as the single listing: its border, its centered text and
+   its price size (Alex, 2026-12-25). */
+.plan-opt-price-box{border-width:2px;text-align:center}
+.plan-opt-price-box h2.eyebrow{font-family:var(--cond);font-size:.82rem;color:var(--cream-text);line-height:1.5;margin:0}
+.plan-opt .plan-opt-price{display:flex;justify-content:center;align-items:baseline;line-height:1;margin:.2rem 0 0}
+.plan-opt-price b{font-family:var(--serif);font-weight:600;font-size:4rem;line-height:1;color:var(--gold);margin-right:.45rem}
+.plan-opt-price sup{font-size:.42em;vertical-align:super;margin-right:.05em;line-height:0}
 .plan-opt-ask{border-style:dashed}
 .plan-opt-ask h2{font-size:1.1rem}
 .band-dark .plan-opt a{color:var(--gold);display:inline-block;padding:.45rem 0}

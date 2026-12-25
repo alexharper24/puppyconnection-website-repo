@@ -152,8 +152,11 @@ export async function autoListings(request, env) {
       WHERE p.breeder_id = ? AND p.publication_state != 'archived'`,
   ).bind(breeder.id).all();
   const s = await settings(env);
+  // The kennel's plan as lib/plans.js reads it, so the editor can say how many places are left.
+  const can = await canPublishWithoutCheckout(env, breeder.id, 1);
   return json({
     kennel: { id: breeder.id, name: breeder.business_name },
+    plan: can.plan ? { name: can.plan.name, limit: can.limit, in_use: can.in_use, room: can.room, paused: can.reason === 'past_due' } : null,
     max_photos: s.maxPhotos, fee_cents: s.feeCents, portal: env.PORTAL_ORIGIN || null,
     puppies: results.map((p) => ({
       id: p.id, source_id: p.source_id, name: p.name, born_on: p.born_on, breed: p.breed, publication_state: p.publication_state,

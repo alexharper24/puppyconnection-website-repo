@@ -113,7 +113,7 @@ function siteUrl(env, slug) {
 /** One puppy as the editor shows it: where it stands, its photos, and what holds it back. */
 async function puppyState(env, p, s) {
   const { results: photos } = await env.DB.prepare(
-    'SELECT source_id, quality, quality_reasons FROM photos WHERE puppy_id = ? ORDER BY position',
+    'SELECT source_id, quality, quality_reasons, position FROM photos WHERE puppy_id = ? ORDER BY position',
   ).bind(p.id).all();
   const pub = !!(await env.DB.prepare('SELECT 1 AS x FROM public_puppies WHERE id = ?').bind(p.id).first());
   const counted = photos.filter((ph) => !ph.quality || ph.quality === 'pass' || ph.quality === 'pending').length;
@@ -124,6 +124,7 @@ async function puppyState(env, p, s) {
     blocked: pub ? null : await payability(env, p, s, counted, null),
     photos: photos.map((ph) => ({ source_id: ph.source_id, quality: ph.quality, messages: ph.quality === 'sent_back' || ph.quality === 'review' ? reasonText(ph.quality_reasons) : [] })),
     max_photos: s.maxPhotos,
+    next_position: photos.reduce((n, ph) => Math.max(n, ph.position + 1), 0),
   };
 }
 
@@ -436,6 +437,9 @@ export async function autoPhoto(request, env, ctx, source, { sim = null } = {}) 
   await env.FILES.put(key, img.bytes, { httpMetadata: { contentType: img.type } });
   const aspect = img.size && img.size.h ? Math.round((img.size.w / img.size.h) * 1000) / 1000 : null;
   const quality = photoCheckMode(env) === 'off' ? null : 'pending';
+  // The editor sends several photos at once, so it says where each one goes. Worked out here, two
+  // arriving together would take the same place and the cover could change.
+  const at = /^\d{1,3}$/.test(url.searchParams.get('at') || '') ? Number(url.searchParams.get('at')) : count.next;
   const fx = unit(url.searchParams.get('fx')), fy = unit(url.searchParams.get('fy'));
   const focus = fx != null && fy != null;
   const t = now();
@@ -443,7 +447,7 @@ export async function autoPhoto(request, env, ctx, source, { sim = null } = {}) 
     env.DB.prepare(
       `INSERT INTO photos (id, breeder_id, puppy_id, r2_key, content_type, bytes, position, aspect, width, height, focus_x, focus_y, created_at, quality, source_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, breeder.id, puppy.id, key, img.type, img.bytes.length, count.next, aspect, img.size ? img.size.w : null, img.size ? img.size.h : null,
+    ).bind(id, breeder.id, puppy.id, key, img.type, img.bytes.length, at, aspect, img.size ? img.size.w : null, img.size ? img.size.h : null,
       focus ? fx : null, focus ? fy : null, t, quality, file),
     auditStmt(env, ...EDITOR_ACTOR, 'photo.add', 'puppy', puppy.id, null, { photo: id, source_id: file, bytes: img.bytes.length, stripped: raw.length - img.bytes.length }),
   ];

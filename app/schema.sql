@@ -454,6 +454,8 @@ CREATE TABLE IF NOT EXISTS puppies (
   hold_kind         TEXT CHECK (hold_kind IN ('photos')),
   hold_reason       TEXT,
   hold_at           TEXT,
+  -- migrations/0129. 1 on a puppy listed under the kennel's plan (lib/plans.js). A live one uses a place.
+  plan_listed       INTEGER NOT NULL DEFAULT 0 CHECK (plan_listed IN (0,1)),
   UNIQUE (id, breeder_id),
   FOREIGN KEY (litter_id, breeder_id) REFERENCES litters (id, breeder_id)
 );
@@ -762,6 +764,41 @@ CREATE TABLE IF NOT EXISTS kennel_pay_settings (
 );
 
 -- While a family is on the payment page the puppy is held, so two families cannot both pay.
+-- Subscription plans (migrations/0129, lib/plans.js).
+-- One row per kennel that has a plan, or that Amber has given a Premier offer or her own limit.
+-- plan_key and status are NULL until the kennel subscribes. status follows the Stripe subscription.
+CREATE TABLE IF NOT EXISTS breeder_plans (
+  breeder_id             TEXT PRIMARY KEY REFERENCES breeders(id),
+  plan_key               TEXT CHECK (plan_key IN ('starter','plus','premier')),
+  status                 TEXT CHECK (status IN ('active','past_due','canceled')),
+  stripe_subscription_id TEXT UNIQUE,
+  livemode               INTEGER NOT NULL DEFAULT 0 CHECK (livemode IN (0,1)),
+  -- The end of the month already paid for. A plan that is stopping runs until then.
+  current_period_end     TEXT,
+  cancel_at_period_end   INTEGER NOT NULL DEFAULT 0 CHECK (cancel_at_period_end IN (0,1)),
+  -- When a card first failed, cleared when it is paid. Shown in the admin before any listing comes down.
+  past_due_since         TEXT,
+  -- Amber turns Premier on for a kennel, and only then does its Plan page show Premier.
+  premier_enabled        INTEGER NOT NULL DEFAULT 0 CHECK (premier_enabled IN (0,1)),
+  -- Amber's own limit for a kennel, for above 100. NULL means the plan's limit.
+  limit_override         INTEGER CHECK (limit_override > 0),
+  started_at             TEXT,
+  ended_at               TEXT,
+  updated_at             TEXT NOT NULL
+);
+
+-- One row per plan invoice Stripe reports paid, for plan income a month in the admin.
+CREATE TABLE IF NOT EXISTS plan_invoices (
+  stripe_invoice_id TEXT PRIMARY KEY,
+  breeder_id        TEXT NOT NULL REFERENCES breeders(id),
+  plan_key          TEXT,
+  amount_cents      INTEGER NOT NULL,
+  livemode          INTEGER NOT NULL DEFAULT 0 CHECK (livemode IN (0,1)),
+  paid_at           TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS plan_invoices_paid ON plan_invoices(paid_at);
+CREATE INDEX IF NOT EXISTS plan_invoices_breeder ON plan_invoices(breeder_id);
+
 CREATE TABLE IF NOT EXISTS family_holds (
   puppy_id    TEXT PRIMARY KEY REFERENCES puppies(id),
   payment_id  TEXT NOT NULL REFERENCES family_payments(id),

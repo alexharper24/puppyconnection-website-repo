@@ -65,6 +65,8 @@ function editor(key) {
     list: () => call('GET', '/api/auto/listings'),
     put: (source, json) => call('PUT', `/api/auto/puppies/${encodeURIComponent(source)}`, { json }),
     photo: (source, file, bytes = PHOTO) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/photos?source=${encodeURIComponent(file)}&fx=0.4&fy=0.3`, { bytes }),
+    unlist: (source, remove = false) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/unlist`, { json: { remove } }),
+    checkout: () => call('POST', '/api/auto/checkout', { json: {} }),
     publish: (source) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/publish`, { json: {} }),
     parentPhoto: (id, bytes = PHOTO) => call('POST', `/api/auto/parents/${id}/photo`, { bytes }),
     parentDoc: (id, file, title, bytes = PHOTO) => call('POST', `/api/auto/parents/${id}/documents?source=${encodeURIComponent(file)}&title=${encodeURIComponent(title)}`, { bytes }),
@@ -201,6 +203,35 @@ async function main() {
   check('another kennel’s key cannot touch this kennel’s mom', r.status === 404 && r2.status === 404, [r.status, r2.status]);
   r = await EB.list();
   check('and sees only its own puppies', r.data.puppies.length === 1 && r.data.puppies[0].name === 'Theirs', r.data.puppies);
+
+  // ---------------------------------------------------------------- paying and letting go, from the editor
+  r = await EB.checkout();
+  check('a puppy with no photo cannot be paid for, and the answer says why', r.status === 400 && r.data.problems && r.data.problems.length === 1, r.data);
+  for (let i = 1; i <= 8 && r.status !== 201; i++) {
+    await EB.photo('jonah', `puppies/theirs-0${i}.jpg`);
+    r = await EB.checkout();
+  }
+  rows = read("SELECT c.status, c.quantity FROM checkouts c WHERE c.breeder_id = ? ORDER BY c.created_at DESC LIMIT 1", B.id);
+  check('the editor gets a payment page for its waiting puppy', r.status === 201 && /^http/.test(r.data.url || '') && r.data.count === 1 && rows[0] && rows[0].quantity === 1 && rows[0].status === 'open', [r.status, r.data, rows]);
+  r = await EB.checkout();
+  check('a puppy already in a checkout is not put in a second one', r.status === 400, [r.status, r.data]);
+  const theirs = read("SELECT id FROM puppies WHERE source_id = 'jonah' AND breeder_id = ?", B.id)[0].id;
+  r = await EB.unlist('jonah');
+  rows = read('SELECT source_id, publication_state, (SELECT count(*) FROM photos ph WHERE ph.puppy_id = p.id AND ph.source_id IS NOT NULL) AS marked FROM puppies p WHERE id = ?', theirs);
+  check('letting go leaves the listing as it is and forgets the editor id', r.status === 200 && r.data.removed === false && rows[0].source_id === null && rows[0].publication_state === 'draft' && rows[0].marked === 0, [r.status, rows]);
+  r = await EB.unlist('jonah');
+  check('a puppy the editor is not following is not found', r.status === 404, r.status);
+  r = await EB.put('jonah', pup({ name: 'Theirs' }));
+  rows = read("SELECT id FROM puppies WHERE source_id = 'jonah' AND breeder_id = ?", B.id);
+  check('listing her again joins the same listing', r.status === 200 && rows.length === 1 && rows[0].id === theirs, [r.status, rows]);
+  r = await EB.unlist('jonah', true);
+  rows = read('SELECT source_id, publication_state FROM puppies WHERE id = ?', theirs);
+  check('taking her off removes the listing', r.status === 200 && r.data.removed === true && rows[0].publication_state === 'archived' && rows[0].source_id === null, [r.status, rows]);
+  r = await EB.put('jonah', pup({ name: 'Theirs' }));
+  rows = read("SELECT id FROM puppies WHERE source_id = 'jonah' AND breeder_id = ?", B.id);
+  check('and listing her after that makes a new listing', r.status === 201 && rows.length === 1 && rows[0].id !== theirs, [r.status, rows]);
+  rows = read("SELECT action FROM audit_log WHERE entity_id = ? AND action IN ('puppy.unlink', 'puppy.archive')", theirs);
+  check('both are in the audit log', rows.filter((x) => x.action === 'puppy.unlink').length === 2 && rows.filter((x) => x.action === 'puppy.archive').length === 1, rows);
 
   // ---------------------------------------------------------------- replacing and switching off
   r = await admin.post(`/api/breeders/${A.id}/listing-key`, {});

@@ -18,14 +18,14 @@
 
 import { now, ulid, randomToken, sha256hex, clean, cents, bad, notFound, HttpError, json } from './util.js';
 import {
-  loadBreeder, requireDrafting, settings, auditStmt, dirtyStmt, litterFields, puppyFields, isoDate,
+  loadBreeder, requireDrafting, requireApproved, settings, auditStmt, dirtyStmt, litterFields, puppyFields, isoDate,
   PUPPY_EDIT_COLS, puppyValues, puppySlug,
 } from './store.js';
 import { parentFields, PARENT_EDIT_COLS, storeParentPhoto, storeDocument, MAX_DOCS, MAX_DOC_BYTES } from './parents.js';
 import { cleanImage, saveWebpCopies } from './images.js';
 import { photoCheckMode, checkPhoto, reasonText } from './photocheck.js';
 import { photoPassedStmts } from './inactivity.js';
-import { payability } from './payments.js';
+import { payability, createCheckout } from './payments.js';
 import { canPublishWithoutCheckout, publishOnPlan } from './plans.js';
 
 export const KEY_PREFIX = 'pcl_';
@@ -350,6 +350,66 @@ const unit = (v) => { const n = Number(v); return v !== null && v !== '' && Numb
  * usual photo check run before the answer, so the editor can say at once when a photo was sent back.
  * A photo already here under that name is answered as it stands and nothing is stored again.
  */
+/**
+ * The editor lets go of a listing. Puppy Connection forgets the editor's id for the puppy and her
+ * photos, so nothing follows the editor any more and the listing stays exactly as it is. With
+ * `remove` the listing is also taken off the site, the same as Remove in the portal: it cannot
+ * be brought back, and a payment already made for it is not returned.
+ */
+export async function autoUnlist(request, env, ctx, source) {
+  const breeder = await keyBreeder(request, env);
+  const src = sourceId(source);
+  const body = await request.json().catch(() => ({}));
+  const p = await env.DB.prepare('SELECT * FROM puppies WHERE breeder_id = ? AND source_id = ?').bind(breeder.id, src).first();
+  if (!p) throw notFound();
+  const remove = !!(body && body.remove === true) && p.publication_state !== 'archived';
+  const wasPublic = remove && !!(await env.DB.prepare('SELECT 1 AS x FROM public_puppies WHERE id = ?').bind(p.id).first());
+  const t = now();
+  const stmts = [
+    env.DB.prepare('UPDATE photos SET source_id = NULL WHERE puppy_id = ? AND source_id IS NOT NULL').bind(p.id),
+    env.DB.prepare(
+      `UPDATE puppies SET source_id = NULL${remove ? ", publication_state = 'archived'" : ''}, updated_at = ?, version = version + 1
+        WHERE id = ? AND breeder_id = ?`,
+    ).bind(t, p.id, breeder.id),
+    auditStmt(env, ...EDITOR_ACTOR, 'puppy.unlink', 'puppy', p.id, { source_id: src }, null),
+  ];
+  if (remove) stmts.push(auditStmt(env, ...EDITOR_ACTOR, 'puppy.archive', 'puppy', p.id, null, null));
+  if (wasPublic) stmts.push(dirtyStmt(env));
+  await env.DB.batch(stmts);
+  return json({ ok: true, removed: remove, name: p.name });
+}
+
+/**
+ * A payment page for the puppies the editor sent that are waiting for payment. This starts the
+ * same checkout the portal's Pay screen starts (createCheckout in lib/payments.js) and changes
+ * nothing about it. A puppy that cannot be paid for yet is left out and named with its reason.
+ */
+export async function autoCheckout(request, env) {
+  const breeder = await keyBreeder(request, env);
+  requireApproved(breeder);
+  const s = await settings(env);
+  const t = now();
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM puppies WHERE breeder_id = ? AND source_id IS NOT NULL AND publication_state = 'draft'
+        AND payment_state = 'unpaid' AND availability != 'placed' ORDER BY created_at LIMIT 200`,
+  ).bind(breeder.id).all();
+  const ready = [];
+  const waiting = [];
+  for (const p of results) {
+    const photos = (await env.DB.prepare("SELECT COUNT(*) AS n FROM photos WHERE puppy_id = ? AND (quality IS NULL OR quality IN ('pass','pending'))").bind(p.id).first()).n;
+    const hold = await env.DB.prepare('SELECT checkout_id FROM puppy_holds WHERE puppy_id = ? AND expires_at > ?').bind(p.id, t).first();
+    const why = await payability(env, p, s, photos, hold && hold.checkout_id);
+    if (why) waiting.push({ puppy: p.name, reason: why }); else if (ready.length < 50) ready.push(p);
+  }
+  if (!ready.length) throw bad(results.length ? 'None of the sent puppies can be paid for yet.' : 'No sent puppy is waiting for payment.', { problems: waiting });
+  const origin = String(env.PORTAL_ORIGIN || new URL(request.url).origin).replace(/\/+$/, '');
+  const out = await createCheckout(env, breeder, ready.map((p) => p.id), origin);
+  return json({
+    url: new URL(out.url, origin).toString(), count: ready.length, fee_cents: s.feeCents, total_cents: ready.length * s.feeCents,
+    puppies: ready.map((p) => p.name), left_out: waiting,
+  }, 201);
+}
+
 export async function autoPhoto(request, env, ctx, source, { sim = null } = {}) {
   const breeder = await keyBreeder(request, env);
   const puppy = await env.DB.prepare('SELECT * FROM puppies WHERE breeder_id = ? AND source_id = ?').bind(breeder.id, sourceId(source)).first();

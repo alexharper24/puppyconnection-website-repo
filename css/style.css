@@ -448,6 +448,9 @@ h1+:is(p,.lede,.split){margin-top:1.1rem}
 .name-row{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap}
 .name-row h1{font-size:clamp(1.9rem,3.6vw,2.8rem)}
 .name-row .price{font-size:clamp(1.5rem,2.6vw,2rem)}
+.price-side{display:inline-flex;align-items:center;gap:.7rem}
+.price-side .tag{position:static;font-size:.85rem}
+.pending-note{margin:.2rem 0 .9rem}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;
   border:var(--rule);margin:1.4rem 0}
 /* Puppy facts as boxes that always fill the row (Alex, 2026-10-17): three to a row, and the last

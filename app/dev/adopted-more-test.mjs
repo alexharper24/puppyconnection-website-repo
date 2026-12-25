@@ -37,7 +37,7 @@ const pups = [
   ['cal', 'l-c1', 'available', '2026-11-30'],
   ['cora', 'l-c2', 'placed', '2026-11-06'],
   ['dot', 'l-d1', 'placed', '2026-11-07'], ['dan', 'l-d1', 'placed', '2026-11-08'],
-  ['eve', 'l-e1', 'placed', '2026-11-09'],
+  ['eve', 'l-e1', 'placed', '2026-11-09'], ['pip', 'l-e1', 'pending', '2026-11-10'],
 ];
 const kennelOf = Object.fromEntries(litters.map(([id, k]) => [id, k]));
 await db.batch([
@@ -77,6 +77,10 @@ const cora = row(page('cora'));
 check('a breeder with puppies of another breed shows those', cora && cora.title === 'More puppies from Charlie Kennel' && cora.cards.join() === 'cal' && fs.existsSync(path.join(out, cora.link)), JSON.stringify(cora));
 const eve = row(page('eve'));
 check('a breed with nothing listed falls back to the breeder\'s state', eve && eve.title === 'Puppies available in Ohio' && eve.cards.join() === 'cal', JSON.stringify(eve));
+const pip = page('pip'), note = 'A family is already in line for this puppy. Ask the breeder about their other puppies.';
+check('a pending puppy is tagged beside the price, with one sentence above the buttons (Alex, 2026-12-25)', /<span class="tag tag-pending">Pending<\/span><span class="price" id="dPrice">\$1,500</.test(pip)
+  && pip.includes(`<p class="pending-note">${note}</p>`) && (pip.indexOf(note) < pip.indexOf('d-actions') || !pip.includes('d-actions')) && !pip.includes('still open'));
+check('an available or adopted puppy has neither', !page('abe').includes('pending-note') && !page('ada').includes('pending-note'));
 check('an adopted page shows Adopted in place of the price', /id="dPrice">Adopted</.test(page('ada')) && /id="dPrice">\$1,500</.test(page('abe')));
 const mates = page('dot').split('gone home</h2>')[1] || '';
 check('adopted littermates follow under their own heading, with no ready label', page('dot').includes('Littermate who has gone home') && mates.includes('puppy-dan.html') && !/card-ready"[^>]*>Ready/.test(mates));

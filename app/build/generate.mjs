@@ -624,9 +624,8 @@ const PAGES_JS = `/* Puppy Connection generated pages. Written by app/build/gene
         if (ok) shown += 1;
       });
       if (lsClear) lsClear.hidden = !raw;
-      // The breeders page never says how many breeders there are, in a search either (Amber, 2026-12-25).
-      var lsFound = !words.length ? '' : lsNoun !== 'breeders' ? shown + ' of ' + lsCards.length + ' ' + lsNoun
-        : shown ? 'Breeders matching \u201c' + raw.trim() + '\u201d' : 'No matching breeders';
+      // No page says how many breeders or breeds there are, in a search either (Amber and Alex, 2026-12-25).
+      var lsFound = !words.length ? '' : shown ? lsNoun.charAt(0).toUpperCase() + lsNoun.slice(1) + ' matching \u201c' + raw.trim() + '\u201d' : 'No matching ' + lsNoun;
       if (lsCount) lsCount.textContent = lsFound;
       if (lsHead) lsHead.textContent = lsFound || lsHeadText;
       if (lsNone) {
@@ -1086,7 +1085,7 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     const inc = [['a vet exam', has('examination', 'vet exam')], ['a microchip', has('microchip')], ['a health record', has('health record')], ['AKC registration', has('akc regist')], ['a written health guarantee', has('guarantee')]].filter((x) => x[1]);
     const moms = span(pool.map((p) => p.l.mom_weight_lb), ' pounds'), dads = span(pool.map((p) => p.l.dad_weight_lb), ' pounds');
     return {
-      count: n ? `${n} ${b.name} ${n === 1 ? 'puppy is' : 'puppies are'} listed on Puppy Connection right now.` : `No ${b.name} puppies are listed right now, and new litters appear here as breeders add them.`,
+      count: n ? `${b.name} puppies are listed on Puppy Connection right now.` : `No ${b.name} puppies are listed right now, and new litters appear here as breeders add them.`,
       price_range: price ? `${b.name} puppies ${now} are priced ${price.includes(' to ') ? 'from' : 'at'} ${price}.` : '',
       deposit_range: deposit ? `Breeders who take a deposit ask ${deposit} to hold a puppy.` : '',
       includes: inc.length && pool.length ? includesLine(pool.length, inc) : '',
@@ -1094,13 +1093,16 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
       parent_weights: moms || dads ? `Where breeders have given the parents' adult weights, ${[moms && `the mothers weigh ${moms}`, dads && `the fathers weigh ${dads}`].filter(Boolean).join(' and ')}.` : '',
     };
   };
-  // "All 18 listings here come with a vet exam and a microchip, and 8 come with AKC registration."
+  // "Every puppy here comes with a vet exam and a microchip, and some come with AKC registration." No totals (Alex, 2026-12-25).
   const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
   const includesLine = (n, inc) => {
     const all = inc.filter(([, c]) => c === n).map(([w]) => w), some = inc.filter(([, c]) => c < n);
     const parts = [];
-    if (all.length) parts.push(n === 1 ? `The listing here comes with ${andList(all)}` : `All ${n} listings here come with ${andList(all)}`);
-    if (some.length) parts.push(`${parts.length ? '' : `Of the ${n} listings here, `}${andList(some.map(([w, c]) => `${c} ${c === 1 ? 'comes' : 'come'} with ${w}`))}`);
+    if (all.length) parts.push(n === 1 ? `The listing here comes with ${andList(all)}` : `Every puppy here comes with ${andList(all)}`);
+    const most = some.filter(([, c]) => c * 2 > n).map(([w]) => w), few = some.filter(([, c]) => c * 2 <= n).map(([w]) => w);
+    const lead = (word) => (parts.length ? word.toLowerCase() : `${word} of the puppies here`);
+    if (most.length) parts.push(`${lead('Most')} come with ${andList(most)}`);
+    if (few.length) parts.push(`${lead('Some')} come with ${andList(few)}`);
     return `${parts.join(', and ')}. Each listing says what that puppy goes home with.`;
   };
   // A highlight can carry the listing figures a guide does, such as {{parent_weights}}, so a cross with no
@@ -1426,8 +1428,8 @@ ${hl ? `<section class="band" style="padding-top:0">
       : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo bt-photo">${fallbackImg(b, '(max-width:940px) 1px, 40vw')}</figure>` : ''}
     ${guidesFor(b.slug).length ? `<section class="guide-panel bt-guides" aria-label="${esc(b.name)} guides"><p class="eyebrow">${esc(b.name)} guides</p>${guideList(b.slug)}<a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}
     <div class="breed-buy bt-buy">
-      <p class="eyebrow">${open.length ? 'Available now' : 'Recently listed'}</p>
-      <div class="bb-row"><span class="bb-count">${open.length ? `${open.length} ${open.length === 1 ? 'puppy' : 'puppies'}` : 'None listed today'}</span>${priceSpan(shown) ? `<span class="bb-price">${priceSpan(shown)}</span>` : ''}</div>
+      <p class="eyebrow">${open.length ? `${esc(b.name)} puppies` : 'Recently listed'}</p>
+      <div class="bb-row"><span class="bb-count">${open.length ? 'Available now' : 'None listed today'}</span>${priceSpan(shown) ? `<span class="bb-price">${priceSpan(shown)}</span>` : ''}</div>
       <p class="bb-note">${priceSpan(shown) ? 'Each breeder sets their own price. ' : ''}You connect with the breeder or their designated representative.</p>
       <a class="btn btn-primary bb-btn" href="#available">See the puppies</a>
     </div>
@@ -1441,7 +1443,7 @@ ${hl ? `<section class="band" style="padding-top:0">
       : lead ? `<figure class="breed-photo">${sidePhoto(lead, 900, 600, b.name)}<span class="photo-cap">A ${esc(b.name)} ${lead.recent ? 'recently placed' : 'currently listed'}</span></figure>`
       : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo">${fallbackImg(b, '(max-width:940px) 92vw, 40vw')}</figure>` : ''}
       <div class="breeder-box">
-        <p class="eyebrow">${open.length ? `${open.length} available now${priceSpan(shown) ? `, ${priceSpan(shown)}` : ''}` : 'How this works'}</p>
+        <p class="eyebrow">${open.length ? `Available now${priceSpan(shown) ? `, ${priceSpan(shown)}` : ''}` : 'How this works'}</p>
         <p class="breeder-note">Choose a puppy, then connect with its breeder or their designated representative. Each breeder sets their own price, and Puppy Connection lists puppies and does not sell them.</p>
         <div class="btn-row"><a class="btn btn-primary" href="#available">See what is available</a></div>
       </div>
@@ -1498,7 +1500,7 @@ ${others.length ? `<section class="band">
       ${lead ? `<figure class="breed-photo gp-photo">${sidePhoto(lead, 900, 600, b.name, { style: `--pos:${objectPosition(lead, 900, 600) || '50% 50%'};--pos-sq:${objectPosition(lead, 600, 600) || '50% 50%'}` })}<span class="photo-cap">A ${esc(b.name)} listed on Puppy Connection</span></figure>`
         : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo gp-photo">${fallbackImg(b, '(max-width:940px) 92vw, 40vw')}</figure>` : ''}
       <div class="breeder-box">
-        <p class="eyebrow">${open.length ? `${open.length} available now` : 'Listings'}</p>
+        <p class="eyebrow">${open.length ? 'Available now' : 'Listings'}</p>
         <p class="breeder-note">${open.length ? `See every ${esc(b.name)} puppy listed now, then connect with its breeder or their designated representative.` : `No ${esc(b.name)} puppies are listed right now. New litters appear on the breed page as breeders add them.`}</p>
         <div class="btn-row"><a class="btn btn-primary" href="${pageFor.breed(b.slug)}">${esc(b.name)} puppies for sale</a></div>
       </div>
@@ -1508,7 +1510,7 @@ ${others.length ? `<section class="band">
 </section>
 ${open.length ? `<section class="band band-warm">
   <div class="wrap">
-    <div class="sec-head"><div><p class="eyebrow">Available now</p><h2>${esc(b.name)} puppies</h2></div><a class="link-more" href="${pageFor.breed(b.slug)}">See all ${open.length}</a></div>
+    <div class="sec-head"><div><p class="eyebrow">Available now</p><h2>${esc(b.name)} puppies</h2></div><a class="link-more" href="${pageFor.breed(b.slug)}">See all ${esc(b.name)} puppies</a></div>
     ${grid(open.slice(0, 4), '')}
   </div>
 </section>` : ''}
@@ -1541,7 +1543,7 @@ ${open.length ? `<section class="band band-warm">
       const note = g.notes[slug] ? `<p class="ls-note">${esc(g.notes[slug])}</p>` : '';
       shown.push(...open.slice(0, 4).map((p) => imageUrl(p.photos[0])));
       return `<section class="ls-breed" id="${esc(slug)}" aria-label="${esc(b.name)}">
-      <div class="sec-head"><div><h3>${name}</h3>${note}</div>${open.length && page ? `<a class="link-more" href="${pageFor.breed(slug)}">See all ${open.length}</a>` : ''}</div>
+      <div class="sec-head"><div><h3>${name}</h3>${note}</div>${open.length && page ? `<a class="link-more" href="${pageFor.breed(slug)}">See them all</a>` : ''}</div>
       ${open.length ? grid(open.slice(0, 4), '', 'grid grid-4 cols-4 ls-grid')
         : `<p class="ls-none">No ${esc(b.name)} puppies are listed right now.${page ? ` New litters appear on the <a href="${pageFor.breed(slug)}">${esc(b.name)} page</a> as breeders add them.` : ''}</p>`}
     </section>`;
@@ -1598,7 +1600,7 @@ ${withGuides.map((b) => {
   const lead = breedLead(b, bp), n = bp.filter((p) => !p.placed).length, pr = priceSpan(bp.filter((p) => !p.placed));
   return `<article class="gc" id="${esc(b.slug)}"><a class="gc-photo" href="${pageFor.breed(b.slug)}" tabindex="-1" aria-hidden="true">${lead ? `<img src="${esc(fill(lead, 600, 400))}" style="--pos:${objectPosition(lead, 600, 450) || '50% 50%'};--pos-tall:${objectPosition(lead, 480, 600) || '50% 50%'}" alt="" loading="lazy" decoding="async" width="600" height="400">`
     : BREED_FALLBACK[b.slug] ? `<img src="${BREED_FALLBACK[b.slug].file}-800.webp" style="--pos:${BREED_FALLBACK[b.slug].pos};--pos-tall:${BREED_FALLBACK[b.slug].pos}" alt="" loading="lazy" decoding="async" width="600" height="400">` : ''}</a>
-<div class="gc-body"><h2><a href="${pageFor.breed(b.slug)}">${esc(b.name)}</a></h2><p class="gc-meta">${n} available${pr ? `, ${pr}` : ''}</p>${guideList(b.slug, 'gc-list')}</div></article>`;
+<div class="gc-body"><h2><a href="${pageFor.breed(b.slug)}">${esc(b.name)}</a></h2><p class="gc-meta">${n ? `Available now${pr ? `, ${pr}` : ''}` : 'Between litters'}</p>${guideList(b.slug, 'gc-list')}</div></article>`;
 }).join('\n')}
 </div></section>
 </main>`,
@@ -1695,7 +1697,7 @@ ${withGuides.map((b) => {
 ${top}
 <section class="band band-warm" id="their">
   <div class="wrap">
-    <div class="sec-head"><div><p class="eyebrow">Currently listed</p><h2>${theirs.length ? `${theirs.length} ${theirs.length === 1 ? 'puppy' : 'puppies'} from this breeder` : 'No puppies listed right now'}</h2></div>${listedStateOf(b) ? `<a class="link-more" href="${pageFor.statePuppies(listedStateOf(b))}">More puppies for sale in ${esc(listedStateOf(b))}</a>` : '<a class="link-more" href="puppies.html">All puppies</a>'}</div>
+    <div class="sec-head"><div><p class="eyebrow">Currently listed</p><h2>${theirs.length ? 'Puppies from this breeder' : 'No puppies listed right now'}</h2></div>${listedStateOf(b) ? `<a class="link-more" href="${pageFor.statePuppies(listedStateOf(b))}">More puppies for sale in ${esc(listedStateOf(b))}</a>` : '<a class="link-more" href="puppies.html">All puppies</a>'}</div>
     ${grid(theirs, 'Their next puppies will appear here once they are listed.')}
   </div>
 </section>
@@ -1828,7 +1830,7 @@ ${others.length ? `<section class="band">
     // The puppies page's own filter bar and phone sheet, so families can narrow the list by breed, price or name. js/main.js
     // limits it to the slugs on #results and keeps them closest first (Alex, 2026-12-18).
     const pt = fs.readFileSync(path.join(T, 'puppies.html'), 'utf8').replace(/\r\n/g, '\n');
-    const fbar = pt.slice(pt.indexOf('    <div class="avail-head"'), pt.indexOf('    <div class="grid grid-4 cols-4" id="results">')).replace('Sorted by price', 'Closest first');
+    const fbar = pt.slice(pt.indexOf('    <div class="avail-head"'), pt.indexOf('    <div class="grid grid-4 cols-4" id="results">')).replace('Newest first', 'Closest first');
     const fs0 = pt.indexOf('  <div class="f-scrim"'), fsheet = pt.slice(fs0, pt.indexOf('</section>', fs0));
     if (!fbar.includes('id="availHead"') || !fsheet.includes('f-sheet-body')) throw new Error('Fort Wayne page: the filter bar was not found in puppies.html');
     const brs = breedersListing.filter(near).sort((a, c) => roadMiles(a) - roadMiles(c));
@@ -1856,7 +1858,7 @@ ${others.length ? `<section class="band">
     <h1>Puppies for sale near Fort Wayne, Indiana</h1>
     <div class="split" style="margin-top:1rem">
       <div class="prose">
-        <p>Most of the breeders on Puppy Connection raise their puppies in the small towns northwest of Fort Wayne. ${open.length} ${open.length === 1 ? 'puppy is' : 'puppies are'} available from small family breeders within about an hour and a half of the city.</p>
+        <p>Most of the breeders on Puppy Connection raise their puppies in the small towns northwest of Fort Wayne. Every puppy on this page comes from a small family breeder within about an hour and a half of the city.</p>
         ${towns.length ? `<p>The nearest towns are ${esc(list(towns.slice(0, 6).map(([t, m]) => `${t} (about ${m} miles)`)))}. You visit the breeder, meet the puppy and its parents, and agree the sale with the breeder or their designated representative.</p>` : ''}
         ${breedsHere.length ? `<p>Breeds available near Fort Wayne right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}
         <p>Before you visit, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>. See the <a href="${pageFor.stateBreeders('Indiana')}">dog breeders in Indiana</a> or <a href="puppies.html">every puppy on Puppy Connection</a>.</p>
@@ -1913,11 +1915,11 @@ ${brs.length ? `<section class="band">
 <section class="band" style="padding-bottom:1.4rem"><div class="wrap"><p class="eyebrow">Breeds</p><h1>Find the breed that suits your family</h1>
 <p class="lede">Read all about your favorite breeds, find out which one best matches your family and lifestyle, then check out available puppies of that breed!</p></div></section>
 <section class="band" style="padding-top:0"><div class="wrap">
-<div class="sec-head"><div><p class="eyebrow">Available now</p><h2 class="list-count-h">${breedsOpen.length} breeds</h2></div><div class="sec-tools">${listSearch('breeds', 'Search breeds, e.g. Frenchie', 'breedGrid')}<a class="link-more" href="puppies.html">Browse all puppies</a></div></div>
+<div class="sec-head"><div><p class="eyebrow">Browse by breed</p><h2 class="list-count-h">Breeds available now</h2></div><div class="sec-tools">${listSearch('breeds', 'Search breeds, e.g. Frenchie', 'breedGrid')}<a class="link-more" href="puppies.html">Browse all puppies</a></div></div>
 ${listNone('breeds')}
 <div class="grid grid-4" id="breedGrid">${breedsOpen.map((b) => breedCard(b)).join('')}</div></div></section>
 ${breedsBetween.length ? `<section class="band band-warm" id="between-litters"><div class="wrap">
-<div class="sec-head"><div><p class="eyebrow">Between litters</p><h2>${breedsBetween.length} ${breedsBetween.length === 1 ? 'breed' : 'breeds'} with no puppies listed right now</h2></div></div>
+<div class="sec-head"><div><p class="eyebrow">Between litters</p><h2>More breeds to get to know</h2></div></div>
 <p class="lede" style="max-width:70ch">Breeders on Puppy Connection have raised these breeds and will list them again. Each breed's page has its guides and the breeders who raise it.</p>
 <div class="grid grid-4" style="margin-top:1.4rem">${breedsBetween.map((b) => breedCard(b)).join('')}</div></div></section>` : ''}
 </main>`,
@@ -2019,7 +2021,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
       if (ba < 'id="breedList">'.length || bz < 0 || bEnd < ba) throw new Error('generate.mjs: the home page no longer has the breed grid');
       const tileSrc = (u) => (/^media\/[\w-]+$/.test(u) ? `${u}/card` : u);
       const breedTiles = pcBreeds.map((b) => `<a class="card" href="${pageFor.breed(b.slug)}"><div class="card-media">${b.photo ? `<img src="${esc(tileSrc(b.photo))}"${b.photo_pos ? ` style="object-position:${esc(b.photo_pos)}"` : ''} alt="${esc(b.name)}" loading="lazy" decoding="async" ${b.photo_small ? `srcset="${esc(b.photo_small)} 400w, ${esc(b.photo)} 800w" sizes="(max-width:760px) 46vw, 25vw" ` : ''}width="600" height="400">` : ''}</div>`
-        + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-breed">${b.demo_count} listed</div></div></a>`).join('');
+        + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-breed">${pcListings.some((l) => l.breed === b.name && l.status !== 'adopted') ? 'Available now' : 'Between litters'}</div></div></a>`).join('');
       s = s.slice(0, ba) + breedTiles + s.slice(bEnd);
       const strip = '<div class="grid grid-3" id="breederStrip"></div>';
       if (!s.includes(strip)) throw new Error('generate.mjs: the home page no longer has the empty breeder strip');
@@ -2030,7 +2032,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
         seenBr.get(l.breeder_slug).n++;
       }
       const topBreeders = [...seenBr.values()].sort((x, y) => y.n - x.n).slice(0, 6);
-      s = s.replace(strip, `<div class="grid grid-3" id="breederStrip">${topBreeders.map((b) => `<a class="card" href="${pageFor.breeder(b.slug)}" style="padding:1.3rem 1.4rem"><div class="eyebrow">${b.n} puppies listed</div><div class="card-name" style="margin-bottom:.35rem">${esc(b.name)}</div><p style="font-size:.94rem;color:var(--ink-soft);margin:0">${esc(b.domain)}</p></a>`).join('')}</div>`);
+      s = s.replace(strip, `<div class="grid grid-3" id="breederStrip">${topBreeders.map((b) => `<a class="card" href="${pageFor.breeder(b.slug)}" style="padding:1.3rem 1.4rem"><div class="eyebrow">Meet the breeder</div><div class="card-name" style="margin-bottom:.35rem">${esc(b.name)}</div><p style="font-size:.94rem;color:var(--ink-soft);margin:0">${esc(b.domain)}</p></a>`).join('')}</div>`);
     }
     // Search review 2026-12-10: the home page and the puppies page link every listed state's
     // puppies page, and the puppies page writes its first 40 cards into the HTML in the order

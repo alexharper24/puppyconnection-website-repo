@@ -202,6 +202,7 @@ async function main() {
   const r2 = await EB.parentDoc(first.mom.id, 'certs/x.jpg', 'X');
   check('another kennel’s key cannot touch this kennel’s mom', r.status === 404 && r2.status === 404, [r.status, r2.status]);
   r = await EB.list();
+  check('a kennel with no plan is told so', r.data.plan === null, r.data.plan);
   check('and sees only its own puppies', r.data.puppies.length === 1 && r.data.puppies[0].name === 'Theirs', r.data.puppies);
 
   // ---------------------------------------------------------------- paying and letting go, from the editor

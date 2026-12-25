@@ -2687,12 +2687,16 @@
     var line = k.plan_key ? '<b>' + esc(k.plan_name) + ', up to ' + k.limit + ' puppies.</b> ' + k.in_use + ' of ' + k.limit + ' places in use, ' + esc(money(k.price_cents)) + ' a month.' +
         (k.status === 'past_due' ? ' The card failed' + (k.past_due_since ? ' on ' + esc(day(k.past_due_since)) : '') + '. Stripe is trying it again and the listings stay up.' : '') +
         (k.stopping ? ' The breeder stopped the plan, and its puppies come off the site on ' + esc(day(k.current_period_end)) + '.' : '')
-      : k.status === 'canceled' ? 'The plan ended' + (k.ended_at ? ' on ' + esc(day(k.ended_at)) : '') + '. Listings are single listings.' : 'No plan. Listings are single listings.';
-    return pn('Plan', '<p style="margin:0 0 .6rem">' + line + '</p>' + (owner ? '<form id="plan-settings" novalidate>' +
-      '<label class="check" for="plan-premier"><input type="checkbox" id="plan-premier"' + (k.premier_enabled ? ' checked' : '') + '> Offer Premier (up to 100 puppies, $189 a month) on this breeder\'s Plan page</label>' +
-      '<div class="field" style="max-width:18rem;margin:.6rem 0"><label for="plan-limit">Your own limit for this kennel</label><input id="plan-limit" type="number" min="1" max="5000" step="1" value="' + esc(k.limit_override || '') + '" placeholder="The plan\'s limit">' +
-      '<span class="hint">For a kennel above 100 puppies. Leave blank to use the plan\'s limit.</span></div>' +
-      '<button class="btn btn-sm btn-act" type="submit">Save plan settings</button></form>' : ''), planState(k));
+      : '';
+    // With no plan, the heading says it all. Alex, 2026-12-24: each setting on one line, its control on the right.
+    var none = k.plan_key ? '' : '<span class="hint">' + (k.status === 'canceled' && k.ended_at ? 'Ended ' + esc(day(k.ended_at)) + '. ' : '') + 'Each puppy is listed on its own.</span>';
+    var form = owner ? '<form id="plan-settings" class="plan-set" novalidate>' +
+      '<label class="ps-row" for="plan-premier"><span><b>Offer Premier</b><span class="hint">Shows Premier, up to 100 puppies for $189 a month, on this breeder\'s Plan page.</span></span>' +
+        '<input type="checkbox" id="plan-premier"' + (k.premier_enabled ? ' checked' : '') + '></label>' +
+      '<label class="ps-row" for="plan-limit"><span><b>Custom puppy limit</b><span class="hint">For a kennel above 100 puppies. Leave it blank to use the plan\'s limit.</span></span>' +
+        '<input id="plan-limit" type="number" min="1" max="5000" step="1" value="' + esc(k.limit_override || '') + '" placeholder="None"></label>' +
+      '<div class="ps-foot"><button class="btn btn-sm" type="submit">Save plan settings</button></div></form>' : '';
+    return pn('Plan', (line ? '<p>' + line + '</p>' : '') + form, planState(k) + none, line || form ? '' : 'flat');
   }
   function plansScreen() {
     Promise.all([refreshStats(), api('GET', '/api/plans')]).then(function (r) {

@@ -57,3 +57,13 @@
   .c-lit .crow > .c-b { grid-column: 2; grid-row: 2; }
   .c-lit .crow > .ra { grid-column: 3; grid-row: 1 / span 2; max-width: 8rem; }
 }
+/* The Plan panel's settings (Alex, 2026-12-24): what each one does on the left, its control on the right. */
+.plan-set { display: grid; }
+.ps-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem 1rem; align-items: center; margin: 0; padding: .55rem 0; border-top: 1px solid var(--line); font-weight: 400; font-size: .9rem; cursor: pointer; }
+.ps-row:first-child { border-top: 0; padding-top: 0; }
+.pn-bd > p + .plan-set { border-top: 1px solid var(--line); padding-top: .6rem; }
+.ps-row b { display: block; font-weight: 700; }
+.ps-row .hint { display: block; margin: 0; font-size: .82rem; }
+.ps-row input[type=checkbox] { width: 20px; height: 20px; margin: 0; }
+.ps-row input[type=number] { width: 6.5rem; min-height: 36px; padding: .3rem .6rem; text-align: right; }
+.ps-foot { display: flex; justify-content: flex-end; padding-top: .3rem; }

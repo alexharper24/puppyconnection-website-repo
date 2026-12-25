@@ -998,10 +998,12 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
    its price size (Alex, 2026-12-25). */
 .plan-opt-price-box{border-width:2px;text-align:center}
 .plan-opt-price-box h2.eyebrow{font-family:var(--cond);font-size:.82rem;color:var(--cream-text);line-height:1.5;margin:0}
-.plan-opt .plan-opt-price{display:flex;justify-content:center;align-items:baseline;line-height:1;margin:.2rem 0 0}
+.plan-opt .plan-opt-price{display:flex;justify-content:center;align-items:baseline;line-height:1;margin:-.3rem 0 0}
+/* The figures hang below their line, so the row sits up and the limit down to even the gaps. */
+.plan-opt .plan-opt-price + p{margin-top:.75rem}
 .plan-opt-price b{font-family:var(--serif);font-weight:600;font-size:4rem;line-height:1;color:var(--gold);margin-right:.45rem}
 .plan-opt-price sup{font-size:.42em;vertical-align:super;margin-right:.05em;line-height:0}
-.plan-opt-ask{border-style:dashed}
+.plan-opt-ask{border-style:dashed;text-align:center}
 .plan-opt-ask h2{font-size:1.1rem}
 .band-dark .plan-opt a{color:var(--gold);display:inline-block;padding:.45rem 0}
 @media(max-width:1279px){

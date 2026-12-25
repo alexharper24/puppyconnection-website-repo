@@ -44,6 +44,7 @@ import {
 } from '../lib/checklist.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
+import { keyInfo, issueKey, revokeKey } from '../lib/autolist.js';
 import { adminPlans, adminKennelPlan, setPlanSettings, plansOn, planRow, setPlanStopping } from '../lib/plans.js';
 import { breederReports, pickMonth, reportMonths, reportPage, monthName } from '../lib/breeder-report.js';
 
@@ -261,7 +262,9 @@ async function breederDetail(req, env, ctx, id) {
   // print to give the breeder a paper copy (the client, 2026-11-28).
   const guarantee = guaranteeView(await loadGuarantee(env, id), `/guarantees/${id}/file`);
   const signings = (await signingsFor(env, id)).map((r) => signingView(r, '/guarantee-signings'));
-  return json({ breeder: b, plan: await adminKennelPlan(env, id), litters, added, parents, checkouts, audit, extras, members, people, access, portal: !!env.PORTAL_ORIGIN, reference, close_request: closeRequest || null, guarantee, signings,
+  // migrations/0130. Whether the kennel's owner editor has a key for automated listing. The key itself is never stored.
+  const listingKey = await keyInfo(env, id);
+  return json({ breeder: b, plan: await adminKennelPlan(env, id), listing_key: listingKey, litters, added, parents, checkouts, audit, extras, members, people, access, portal: !!env.PORTAL_ORIGIN, reference, close_request: closeRequest || null, guarantee, signings,
     closed: closed ? { ...closed, remove_after: new Date(Date.parse(closed.resolved_at) + KEEP.closeDays * 86400000).toISOString().slice(0, 19) + 'Z' } : null, notes: await notesFor(env, id),
     terms: { current: terms.version, accepted: b.terms_version || null }, breeds, registries: (await settings(env)).registries });
 }
@@ -533,6 +536,26 @@ async function resetAuthenticator(req, env, ctx, id, who) {
   const p = await personOn(env, b, (await readJson(req)).email);
   await env.DB.batch(resetAuthenticatorStmts(env, b.id, p.email, opActor(who)));
   return breederDetail(req, env, ctx, id);
+}
+
+/**
+ * Automated listing (lib/autolist.js, migrations/0130). Make the key a kennel's owner editor lists with. The
+ * answer is the only place the key ever appears, because only its SHA-256 is stored, and making a new
+ * one switches off the one before. Owners only.
+ */
+async function issueListingKey(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const b = await breederOr404(env, id);
+  if (b.status !== 'approved') throw bad('Approve the kennel first. Automated listing is for approved kennels.');
+  return json({ key: await issueKey(env, b.id, who.email), listing_key: await keyInfo(env, b.id) }, 201);
+}
+
+/** Switch a kennel's key off. Its editor can no longer list or change anything from that moment. */
+async function revokeListingKey(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const b = await breederOr404(env, id);
+  await revokeKey(env, b.id, who.email);
+  return json({ listing_key: await keyInfo(env, b.id) });
 }
 
 /**
@@ -2447,6 +2470,8 @@ const ROUTES = [
   ['POST', /^\/api\/breeders\/([\w-]+)\/people\/main$/, makeMainAdmin],
   ['POST', /^\/api\/breeders\/([\w-]+)\/people\/reset-authenticator$/, resetAuthenticator],
   ['PUT', /^\/api\/breeders\/([\w-]+)\/access$/, setAccessAdmin],
+  ['POST', /^\/api\/breeders\/([\w-]+)\/listing-key$/, issueListingKey],
+  ['DELETE', /^\/api\/breeders\/([\w-]+)\/listing-key$/, revokeListingKey],
   ['PUT', /^\/api\/breeders\/([\w-]+)\/plan$/, setPlanAdmin],
   ['GET', /^\/api\/plans$/, async (r, e) => json(await adminPlans(e))],
   ['POST', /^\/api\/breeders\/([\w-]+)\/manage$/, manageAs],

@@ -247,6 +247,8 @@ async function removeAccount(env, acct, budget) {
     ['breeder_emails', 'DELETE FROM breeder_campaign_sends WHERE breeder_id = ?'],
     // migrations/0115. When the kennel was last sent a draft reminder.
     ['draft_reminders', 'DELETE FROM draft_reminders WHERE breeder_id = ?'],
+    // migrations/0130. The kennel's automated listing key.
+    ['listing_keys', 'DELETE FROM listing_keys WHERE breeder_id = ?'],
     ['people', 'DELETE FROM breeder_members WHERE breeder_id = ?'],
     ['walkthrough', 'DELETE FROM walkthrough_seen WHERE breeder_id = ?'],
     ['reference', 'DELETE FROM breeder_references WHERE breeder_id = ?'],

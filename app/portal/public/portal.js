@@ -1926,6 +1926,8 @@
       : '<span class="pn-sp"></span><button class="btn" type="button" data-close>Close</button>';
     openDrawer(x ? x.name : 'Add a puppy',
       (x ? standingLine(x) : '') +
+      // Automated listing (migrations/0130). This puppy came from the kennel's own website editor.
+      (x && x.source_id ? '<p class="hint" id="auto-note">This puppy was listed from your website editor. Its price, its photos and whether it has gone home follow the editor, so change those there. Everything else is yours to edit here.</p>' : '') +
       '<form id="puppy" novalidate data-rec="' + esc(x ? x.id : '') + '" data-litter="' + esc(x ? x.litter_id : '') + '">' + (x ? '<input type="hidden" name="version" value="' + esc(x.version) + '">' : '') +
       litterPanel(x, lit, canEdit) +
       // A saved puppy fills its fields from Upload documents, beside its documents.

@@ -1,0 +1,469 @@
+// Automated listing (Amber, 2026-12-24, migrations/0130). A kennel whose own website has an owner
+// editor lists a puppy on Puppy Connection from that editor, and the editor then keeps the listing's
+// price, availability and photos current. Teapup and Sweet Puppy Paws are the first two.
+//
+// The editor proves which kennel it acts for with a key. Puppy Connection issues one key per kennel
+// from the admin and stores only its SHA-256, so the key is shown once and cannot be read back. A key
+// reaches its own kennel's records and nothing else, and Puppy Connection can switch it off.
+//
+// Every request can be sent twice. A puppy carries the editor's id for it (puppies.source_id), and a
+// unique index refuses a second puppy with the same id in one kennel, so a resend updates the listing
+// instead of making another. Photos and health papers carry the editor's id for the file the same way.
+//
+// After the first send the editor changes price and availability only, and adds photos. Every other
+// field belongs to Puppy Connection from then on, so nothing the kennel writes here is overwritten.
+//
+// Nothing here publishes or takes payment. A sent puppy is a draft like any other and goes live through
+// the usual checkout, or through a plan once the kennel has one.
+
+import { now, ulid, randomToken, sha256hex, clean, cents, bad, notFound, HttpError, json } from './util.js';
+import {
+  loadBreeder, requireDrafting, settings, auditStmt, dirtyStmt, litterFields, puppyFields, isoDate,
+  PUPPY_EDIT_COLS, puppyValues, puppySlug,
+} from './store.js';
+import { parentFields, PARENT_EDIT_COLS, storeParentPhoto, storeDocument, MAX_DOCS, MAX_DOC_BYTES } from './parents.js';
+import { cleanImage, saveWebpCopies } from './images.js';
+import { photoCheckMode, checkPhoto, reasonText } from './photocheck.js';
+import { photoPassedStmts } from './inactivity.js';
+import { payability } from './payments.js';
+import { canPublishWithoutCheckout, publishOnPlan } from './plans.js';
+
+export const KEY_PREFIX = 'pcl_';
+/** Who the audit log names for a change the editor sent. */
+export const EDITOR_ACTOR = ['system', 'automated listing'];
+const SOURCE_RX = /^[a-z0-9][a-z0-9-]{0,79}$/;
+const FILE_SOURCE_RX = /^[\w~./ -]{1,200}$/;
+
+// ------------------------------------------------------------------ keys
+
+/** The kennel's key as the admin shows it: whether one is on, and when it was made and last used. */
+export async function keyInfo(env, breederId) {
+  const k = await env.DB.prepare(
+    'SELECT created_at, created_by, last_used_at, revoked_at, revoked_by FROM listing_keys WHERE breeder_id = ? ORDER BY created_at DESC LIMIT 1',
+  ).bind(breederId).first();
+  if (!k) return { on: false };
+  return { on: !k.revoked_at, created_at: k.created_at, created_by: k.created_by, last_used_at: k.last_used_at, revoked_at: k.revoked_at, revoked_by: k.revoked_by };
+}
+
+/**
+ * Make a kennel's key and switch off any it had, in one batch. Returns the key, which is the only
+ * time it exists outside the editor that holds it.
+ */
+export async function issueKey(env, breederId, operatorEmail) {
+  const key = `${KEY_PREFIX}${randomToken()}`;
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE listing_keys SET revoked_at = ?, revoked_by = ? WHERE breeder_id = ? AND revoked_at IS NULL').bind(t, operatorEmail, breederId),
+    env.DB.prepare('INSERT INTO listing_keys (id, breeder_id, key_hash, created_at, created_by) VALUES (?, ?, ?, ?, ?)')
+      .bind(ulid(), breederId, await sha256hex(key), t, operatorEmail),
+    auditStmt(env, 'operator', operatorEmail, 'breeder.listing_key.issue', 'breeder', breederId, null, null),
+  ]);
+  return key;
+}
+
+export async function revokeKey(env, breederId, operatorEmail) {
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE listing_keys SET revoked_at = ?, revoked_by = ? WHERE breeder_id = ? AND revoked_at IS NULL').bind(t, operatorEmail, breederId),
+    auditStmt(env, 'operator', operatorEmail, 'breeder.listing_key.revoke', 'breeder', breederId, null, null),
+  ]);
+}
+
+const refused = () => new HttpError(401, 'That key is not on. Ask Puppy Connection for a new one.');
+
+/**
+ * The kennel a request's key belongs to, read from the table on every request, so a key switched off
+ * stops at once. The kennel must still be able to draft, as a signed-in breeder must.
+ */
+export async function keyBreeder(request, env) {
+  const m = (request.headers.get('authorization') || '').match(/^Bearer\s+(pcl_[\w-]{20,80})$/);
+  if (!m) throw refused();
+  const row = await env.DB.prepare('SELECT id, breeder_id, last_used_at FROM listing_keys WHERE key_hash = ? AND revoked_at IS NULL')
+    .bind(await sha256hex(m[1])).first();
+  if (!row) throw refused();
+  const breeder = await loadBreeder(env, row.breeder_id);
+  if (!breeder) throw refused();
+  requireDrafting(breeder);
+  // Last used is for the admin, so one write an hour is enough.
+  const t = now();
+  if (!row.last_used_at || row.last_used_at.slice(0, 13) !== t.slice(0, 13)) {
+    await env.DB.prepare('UPDATE listing_keys SET last_used_at = ? WHERE id = ?').bind(t, row.id).run();
+  }
+  return breeder;
+}
+
+// ------------------------------------------------------------------ reading a kennel's listings
+
+const sourceId = (v) => {
+  const s = String(v || '');
+  if (!SOURCE_RX.test(s)) throw bad('That puppy id is not one the editor makes.');
+  return s;
+};
+const fileSource = (v) => {
+  const s = String(v || '');
+  if (!FILE_SOURCE_RX.test(s) || s.includes('..')) throw bad('That file id is not one the editor makes.');
+  return s;
+};
+
+function siteUrl(env, slug) {
+  const site = String(env.SITE_ORIGIN || '').replace(/\/+$/, '');
+  return site ? `${site}/puppy-${encodeURIComponent(slug)}.html` : null;
+}
+
+/** One puppy as the editor shows it: where it stands, its photos, and what holds it back. */
+async function puppyState(env, p, s) {
+  const { results: photos } = await env.DB.prepare(
+    'SELECT source_id, quality, quality_reasons FROM photos WHERE puppy_id = ? ORDER BY position',
+  ).bind(p.id).all();
+  const pub = !!(await env.DB.prepare('SELECT 1 AS x FROM public_puppies WHERE id = ?').bind(p.id).first());
+  const counted = photos.filter((ph) => !ph.quality || ph.quality === 'pass' || ph.quality === 'pending').length;
+  return {
+    id: p.id, source_id: p.source_id, name: p.name, publication_state: p.publication_state, payment_state: p.payment_state,
+    availability: p.availability, price_cents: p.price_cents, is_public: pub, url: pub ? siteUrl(env, p.slug) : null,
+    hold: p.operator_hold ? 'Paused by Puppy Connection.' : null,
+    blocked: pub ? null : await payability(env, p, s, counted, null),
+    photos: photos.map((ph) => ({ source_id: ph.source_id, quality: ph.quality, messages: ph.quality === 'sent_back' || ph.quality === 'review' ? reasonText(ph.quality_reasons) : [] })),
+    max_photos: s.maxPhotos,
+  };
+}
+
+async function parentState(env, id) {
+  if (!id) return null;
+  const p = await env.DB.prepare('SELECT id, name, source_id, photo_key FROM parent_dogs WHERE id = ?').bind(id).first();
+  if (!p) return null;
+  const { results } = await env.DB.prepare('SELECT source_id FROM documents WHERE parent_id = ? AND source_id IS NOT NULL').bind(id).all();
+  // from_editor says the parent was made by a send, so its photo and health papers may follow. A
+  // parent the kennel saved here by hand keeps what the kennel gave it.
+  return { id: p.id, name: p.name, from_editor: !!p.source_id, has_photo: !!p.photo_key, documents: results.map((r) => r.source_id) };
+}
+
+/**
+ * Every puppy the kennel has here that is not removed, for the editor's list. A puppy typed in by hand
+ * has no source_id, and the editor matches those to its own by name and birth date so it never offers
+ * to list one a second time.
+ */
+export async function autoListings(request, env) {
+  const breeder = await keyBreeder(request, env);
+  const { results } = await env.DB.prepare(
+    `SELECT p.id, p.source_id, p.name, p.slug, p.publication_state, p.payment_state, p.availability, p.price_cents, p.operator_hold,
+            l.born_on, br.slug AS breed,
+            EXISTS (SELECT 1 FROM public_puppies v WHERE v.id = p.id) AS is_public
+       FROM puppies p JOIN litters l ON l.id = p.litter_id JOIN breeds br ON br.id = l.breed_id
+      WHERE p.breeder_id = ? AND p.publication_state != 'archived'`,
+  ).bind(breeder.id).all();
+  const s = await settings(env);
+  return json({
+    kennel: { id: breeder.id, name: breeder.business_name },
+    max_photos: s.maxPhotos, fee_cents: s.feeCents, portal: env.PORTAL_ORIGIN || null,
+    puppies: results.map((p) => ({
+      id: p.id, source_id: p.source_id, name: p.name, born_on: p.born_on, breed: p.breed, publication_state: p.publication_state,
+      payment_state: p.payment_state, availability: p.availability, price_cents: p.price_cents, is_public: !!p.is_public,
+      url: p.is_public ? siteUrl(env, p.slug) : null, hold: p.operator_hold ? 'Paused by Puppy Connection.' : null,
+    })),
+  });
+}
+
+// ------------------------------------------------------------------ sending a puppy
+
+/**
+ * The mom or dad a send names. A parent the kennel already has here is matched by name, so the 48
+ * Mary saved by hand are reused. One with no match is made from the editor's record and marked as
+ * the editor's, which lets its photo and health papers follow.
+ */
+async function parentFor(env, breeder, sex, given, t) {
+  if (!given || typeof given !== 'object') return { id: null, stmts: [] };
+  const name = clean(given.name, 80);
+  if (!name) return { id: null, stmts: [] };
+  const had = await env.DB.prepare(
+    `SELECT id FROM parent_dogs WHERE breeder_id = ? AND sex = ? AND lower(trim(name)) = lower(?) AND archived_at IS NULL
+      ORDER BY created_at LIMIT 1`,
+  ).bind(breeder.id, sex, name).first();
+  if (had) return { id: had.id, stmts: [] };
+  const breed = /^[a-z0-9-]+$/.test(String(given.breed || '')) ? String(given.breed) : null;
+  const f = parentFields({ name, sex, breed }, null);
+  const id = ulid();
+  return {
+    id,
+    stmts: [
+      env.DB.prepare(
+        `INSERT INTO parent_dogs (id, breeder_id, ${PARENT_EDIT_COLS.join(', ')}, source_id, created_at, updated_at)
+         VALUES (?, ?, ${PARENT_EDIT_COLS.map(() => '?').join(', ')}, ?, ?, ?)`,
+      ).bind(id, breeder.id, ...PARENT_EDIT_COLS.map((c) => f[c] ?? null), clean(given.source_id, 80) || name.toLowerCase(), t, t),
+      auditStmt(env, ...EDITOR_ACTOR, 'parent.create', 'parent', id, null, f),
+    ],
+  };
+}
+
+/** Change what the editor owns on a listing it has already sent: the price and whether it is placed. */
+async function followStmts(env, p, body, t) {
+  const availability = body.availability === 'placed' ? 'placed' : 'available';
+  const price = cents(body.price);
+  const set = [], binds = [], before = {}, after = {};
+  // A puppy the kennel marked pending here stays pending while the editor still calls it available.
+  const next = availability === 'placed' ? 'placed' : (p.availability === 'placed' ? 'available' : p.availability);
+  if (next !== p.availability) { set.push('availability = ?'); binds.push(next); before.availability = p.availability; after.availability = next; }
+  if (price != null && price !== p.price_cents) { set.push('price_cents = ?'); binds.push(price); before.price_cents = p.price_cents; after.price_cents = price; }
+  if (!set.length) return [];
+  const stmts = [
+    env.DB.prepare(`UPDATE puppies SET ${set.join(', ')}, updated_at = ?, version = version + 1 WHERE id = ? AND breeder_id = ?`).bind(...binds, t, p.id, p.breeder_id),
+    auditStmt(env, ...EDITOR_ACTOR, 'puppy.update', 'puppy', p.id, before, after),
+  ];
+  if (await env.DB.prepare('SELECT 1 AS x FROM public_puppies WHERE id = ?').bind(p.id).first()) stmts.push(dirtyStmt(env));
+  return stmts;
+}
+
+/**
+ * PUT /api/auto/puppies/<source id>. The first send makes the puppy with its litter and parents, as a
+ * draft. Any later send changes the price and availability and nothing else.
+ */
+export async function autoPuppy(request, env, ctx, source) {
+  const breeder = await keyBreeder(request, env);
+  const src = sourceId(source);
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object') throw bad('The puppy did not arrive.');
+  const s = await settings(env);
+  const t = now();
+  const find = () => env.DB.prepare('SELECT * FROM puppies WHERE breeder_id = ? AND source_id = ?').bind(breeder.id, src).first();
+  const answer = async (p, extra, status = 200) => {
+    const l = await env.DB.prepare('SELECT mom_id, dad_id FROM litters WHERE id = ?').bind(p.litter_id).first();
+    return json({ ...(await puppyState(env, p, s)), mom: await parentState(env, l && l.mom_id), dad: await parentState(env, l && l.dad_id), ...extra }, status);
+  };
+
+  let p = await find();
+  let linked = false;
+  if (!p) {
+    // A listing the kennel typed in before automated listing: the same name in a litter born the same
+    // day. Exactly one such puppy is taken as this one, so it is never listed a second time.
+    const born = isoDate(body.born_on);
+    const name = clean(body.name, 80);
+    if (born && name) {
+      const { results } = await env.DB.prepare(
+        `SELECT p.* FROM puppies p JOIN litters l ON l.id = p.litter_id
+          WHERE p.breeder_id = ? AND p.source_id IS NULL AND p.publication_state != 'archived'
+            AND lower(trim(p.name)) = lower(?) AND l.born_on = ? LIMIT 2`,
+      ).bind(breeder.id, name, born).all();
+      if (results.length === 1) {
+        await env.DB.batch([
+          env.DB.prepare('UPDATE puppies SET source_id = ? WHERE id = ? AND breeder_id = ? AND source_id IS NULL').bind(src, results[0].id, breeder.id),
+          auditStmt(env, ...EDITOR_ACTOR, 'puppy.link', 'puppy', results[0].id, null, { source_id: src }),
+        ]);
+        p = await find();
+        linked = !!p;
+      }
+    }
+  }
+  if (p) {
+    if (p.publication_state === 'archived') throw new HttpError(409, `${p.name} was removed on Puppy Connection, so it was not changed.`, { removed: true });
+    const stmts = await followStmts(env, p, body, t);
+    if (stmts.length) await env.DB.batch(stmts);
+    return answer(stmts.length ? await find() : p, { created: false, linked, changed: stmts.length > 0 });
+  }
+
+  // The first send.
+  if (body.availability === 'placed') throw bad('That puppy has already gone home, so it was not listed.');
+  const breed = await env.DB.prepare('SELECT id, name FROM breeds WHERE slug = ?').bind(String(body.breed || '')).first();
+  if (!breed) throw bad(`Puppy Connection has no breed called ${clean(body.breed, 60) || 'that'} yet.`, { breed: true });
+  const f = puppyFields({
+    name: body.name, sex: body.sex, color: body.color, price: body.price, availability: 'available', breeder_url: body.breeder_url,
+    includes: body.includes, vaccinations: body.vaccinations, disclosures: body.disclosures,
+  }, s.registries);
+  const mom = await parentFor(env, breeder, 'female', body.mom, t);
+  const dad = await parentFor(env, breeder, 'male', body.dad, t);
+  const lf = litterFields({
+    breed_id: breed.id, born_on: body.born_on, ready_on: body.ready_on,
+    mom_weight_lb: body.mom && body.mom.weight_lb, dad_weight_lb: body.dad && body.dad.weight_lb, mom_id: mom.id, dad_id: dad.id,
+  });
+  if (!lf.born_on) throw bad('The puppy needs a birth date.');
+  // Littermates share one litter here: the same breed, parents and birth date.
+  const litter = await env.DB.prepare(
+    `SELECT id FROM litters WHERE breeder_id = ? AND breed_id = ? AND born_on = ? AND mom_id IS ? AND dad_id IS ? AND archived_at IS NULL
+      ORDER BY created_at LIMIT 1`,
+  ).bind(breeder.id, breed.id, lf.born_on, mom.id, dad.id).first();
+  const litterId = litter ? litter.id : ulid();
+  const id = ulid();
+  const stmts = [...mom.stmts, ...dad.stmts];
+  if (!litter) {
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO litters (id, breeder_id, breed_id, born_on, ready_on, mom_weight_lb, dad_weight_lb, mom_id, dad_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(litterId, breeder.id, breed.id, lf.born_on, lf.ready_on, lf.mom_weight_lb, lf.dad_weight_lb, mom.id, dad.id, t, t),
+      auditStmt(env, ...EDITOR_ACTOR, 'litter.create', 'litter', litterId, null, lf),
+    );
+  }
+  stmts.push(
+    env.DB.prepare(
+      `INSERT INTO puppies (id, breeder_id, litter_id, slug, ${PUPPY_EDIT_COLS.join(', ')}, source_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ${PUPPY_EDIT_COLS.map(() => '?').join(', ')}, ?, ?, ?)`,
+    ).bind(id, breeder.id, litterId, puppySlug(f.name, breed.name, id), ...puppyValues(f), src, t, t),
+    auditStmt(env, ...EDITOR_ACTOR, 'puppy.create', 'puppy', id, null, { ...f, source_id: src }),
+  );
+  try { await env.DB.batch(stmts); } catch (e) {
+    // The same puppy sent twice at once: the unique index refused this one, and the other saved it.
+    const had = await find();
+    if (had) return answer(had, { created: false, linked: false, changed: false });
+    throw e;
+  }
+  return answer(await find(), { created: true, linked: false, changed: true }, 201);
+}
+
+// ------------------------------------------------------------------ going live on a plan
+
+/**
+ * POST /api/auto/puppies/<source id>/publish. The editor asks this once a puppy and its photos have
+ * arrived. Whether it goes live with no checkout is lib/plans.js's answer and nobody else's: this
+ * calls its two functions and touches nothing on the publish and payment path. A kennel with no plan,
+ * or no room on it, gets { published: false, reason } and the listing waits unpaid for the checkout.
+ */
+export async function autoPublish(request, env, ctx, source) {
+  const breeder = await keyBreeder(request, env);
+  const src = sourceId(source);
+  const find = () => env.DB.prepare('SELECT * FROM puppies WHERE breeder_id = ? AND source_id = ?').bind(breeder.id, src).first();
+  const p = await find();
+  if (!p) throw notFound();
+  if (p.publication_state === 'archived') throw new HttpError(409, `${p.name} was removed on Puppy Connection.`, { removed: true });
+  const s = await settings(env);
+  if (p.publication_state === 'published') return json({ ...(await puppyState(env, p, s)), published: true, reason: null });
+  const can = await canPublishWithoutCheckout(env, breeder.id, 1);
+  if (!can.ok) return json({ ...(await puppyState(env, p, s)), published: false, reason: can.reason });
+  let went = false, reason = null, problems = null;
+  try {
+    const r = await publishOnPlan(env, breeder.id, [p.id], { type: EDITOR_ACTOR[0], email: EDITOR_ACTOR[1] });
+    went = r.ids.includes(p.id);
+    if (!went) reason = 'at_limit';
+  } catch (e) {
+    // Not ready (a photo sent back, say) or the last place went a moment ago. Either way it waits.
+    if (!(e instanceof HttpError) || (e.status !== 400 && e.status !== 409)) throw e;
+    reason = (e.extra && e.extra.reason) || 'not_ready';
+    problems = (e.extra && e.extra.problems) || null;
+  }
+  return json({ ...(await puppyState(env, await find(), s)), published: went, reason, ...(problems ? { problems } : {}) });
+}
+
+// ------------------------------------------------------------------ photos
+
+const unit = (v) => { const n = Number(v); return v !== null && v !== '' && Number.isFinite(n) && n >= 0 && n <= 1 ? Math.round(n * 1000) / 1000 : null; };
+
+/**
+ * POST /api/auto/puppies/<source id>/photos?source=<the editor's name for the file>. The body is the
+ * photo. It is stored as an upload is: location data stripped, display and card copies made, and the
+ * usual photo check run before the answer, so the editor can say at once when a photo was sent back.
+ * A photo already here under that name is answered as it stands and nothing is stored again.
+ */
+export async function autoPhoto(request, env, ctx, source, { sim = null } = {}) {
+  const breeder = await keyBreeder(request, env);
+  const puppy = await env.DB.prepare('SELECT * FROM puppies WHERE breeder_id = ? AND source_id = ?').bind(breeder.id, sourceId(source)).first();
+  if (!puppy) throw notFound();
+  if (puppy.publication_state === 'archived') throw new HttpError(409, `${puppy.name} was removed on Puppy Connection.`, { removed: true });
+  const url = new URL(request.url);
+  const file = fileSource(url.searchParams.get('source'));
+  const s = await settings(env);
+  const shape = (ph) => ({ id: ph.id, source_id: file, quality: ph.quality, messages: ph.quality === 'sent_back' || ph.quality === 'review' ? reasonText(ph.quality_reasons) : [] });
+  const had = () => env.DB.prepare('SELECT id, quality, quality_reasons FROM photos WHERE puppy_id = ? AND source_id = ?').bind(puppy.id, file).first();
+  const before = await had();
+  if (before) return json({ ...shape(before), repeated: true });
+  const count = await env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(position), -1) + 1 AS next FROM photos WHERE puppy_id = ?').bind(puppy.id).first();
+  if (count.n >= s.maxPhotos) throw new HttpError(409, `A puppy can have up to ${s.maxPhotos} photos on Puppy Connection.`, { full: true });
+
+  const raw = new Uint8Array(await request.arrayBuffer());
+  const img = cleanImage(raw);
+  const id = ulid();
+  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[img.type];
+  const key = `uploads/${breeder.id}/${id}.${ext}`;
+  await env.FILES.put(key, img.bytes, { httpMetadata: { contentType: img.type } });
+  const aspect = img.size && img.size.h ? Math.round((img.size.w / img.size.h) * 1000) / 1000 : null;
+  const quality = photoCheckMode(env) === 'off' ? null : 'pending';
+  const fx = unit(url.searchParams.get('fx')), fy = unit(url.searchParams.get('fy'));
+  const focus = fx != null && fy != null;
+  const t = now();
+  const stmts = [
+    env.DB.prepare(
+      `INSERT INTO photos (id, breeder_id, puppy_id, r2_key, content_type, bytes, position, aspect, width, height, focus_x, focus_y, created_at, quality, source_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, breeder.id, puppy.id, key, img.type, img.bytes.length, count.next, aspect, img.size ? img.size.w : null, img.size ? img.size.h : null,
+      focus ? fx : null, focus ? fy : null, t, quality, file),
+    auditStmt(env, ...EDITOR_ACTOR, 'photo.add', 'puppy', puppy.id, null, { photo: id, source_id: file, bytes: img.bytes.length, stripped: raw.length - img.bytes.length }),
+  ];
+  if (!quality) stmts.push(...await photoPassedStmts(env, puppy.id, t, { type: EDITOR_ACTOR[0], email: EDITOR_ACTOR[1] }));
+  if (await env.DB.prepare('SELECT 1 AS x FROM public_puppies WHERE id = ?').bind(puppy.id).first()) stmts.push(dirtyStmt(env));
+  try { await env.DB.batch(stmts); } catch (e) {
+    // The same photo sent twice at once. The other request stored it, so this file is not needed.
+    const other = await had();
+    if (!other) throw e;
+    await env.FILES.delete(key);
+    return json({ ...shape(other), repeated: true });
+  }
+  await saveWebpCopies(env, key, img.bytes, img.type);
+  if (quality) {
+    const row = await env.DB.prepare('SELECT * FROM photos WHERE id = ?').bind(id).first();
+    const r = await checkPhoto(env, row, s.photoCheckRoute, { sim });
+    if (r.judged && r.quality !== 'pass') {
+      await auditStmt(env, 'system', 'photo check', `photo.${r.quality}`, 'puppy', puppy.id, null, { photo: id, reasons: r.reasons }).run();
+    }
+    // The point the kennel tapped on the face in its editor stands over the detector's.
+    if (focus) await env.DB.prepare('UPDATE photos SET focus_x = ?, focus_y = ? WHERE id = ?').bind(fx, fy, id).run();
+  }
+  return json(shape(await had()), 201);
+}
+
+// ------------------------------------------------------------------ a new parent's photo and health papers
+
+async function editorParent(env, breeder, id) {
+  const p = await env.DB.prepare('SELECT * FROM parent_dogs WHERE id = ? AND breeder_id = ?').bind(String(id || ''), breeder.id).first();
+  if (!p) throw notFound();
+  // Only a parent a send made. One the kennel saved by hand keeps what the kennel gave it.
+  if (!p.source_id) throw new HttpError(409, `${p.name} was saved on Puppy Connection by the kennel, so the editor does not change it.`);
+  return p;
+}
+const publicParent = async (env, id) => !!(await env.DB.prepare('SELECT 1 AS x FROM public_parents WHERE id = ?').bind(id).first());
+
+/** POST /api/auto/parents/<id>/photo. The first photo of a parent a send made, through the usual check. */
+export async function autoParentPhoto(request, env, ctx, id, { sim = null } = {}) {
+  const breeder = await keyBreeder(request, env);
+  const p = await editorParent(env, breeder, id);
+  if (p.photo_key) return json({ ok: true, repeated: true });
+  const raw = new Uint8Array(await request.arrayBuffer());
+  const r = await storeParentPhoto(env, p, raw, (action, after) => auditStmt(env, ...EDITOR_ACTOR, action, 'parent', p.id, null, after), { sim });
+  if (r.refused) {
+    await auditStmt(env, ...EDITOR_ACTOR, 'parent.photo.sent_back', 'parent', p.id, null, { reasons: r.refused.reasons }).run();
+    return json({ ok: false, sent_back: true, messages: r.refused.messages }, 200);
+  }
+  if (await publicParent(env, p.id)) r.stmts.push(dirtyStmt(env));
+  await env.DB.batch(r.stmts);
+  // The card copy the browser makes for a parent in the portal, made here instead.
+  const img = cleanImage(raw);
+  await saveWebpCopies(env, r.key, img.bytes, img.type);
+  return json({ ok: true }, 201);
+}
+
+/**
+ * POST /api/auto/parents/<id>/documents?source=<the editor's name for the file>&title=<what it is>. One
+ * health certificate scan of a parent a send made, stored as a health record families can see, as the
+ * kennel's own website already shows it.
+ */
+export async function autoParentDocument(request, env, ctx, id) {
+  const breeder = await keyBreeder(request, env);
+  const p = await editorParent(env, breeder, id);
+  const url = new URL(request.url);
+  const file = fileSource(url.searchParams.get('source'));
+  const had = await env.DB.prepare('SELECT id FROM documents WHERE parent_id = ? AND source_id = ?').bind(p.id, file).first();
+  if (had) return json({ id: had.id, repeated: true });
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM documents WHERE parent_id = ?').bind(p.id).first();
+  if (n.n >= MAX_DOCS) throw new HttpError(409, `Each mom or dad can have up to ${MAX_DOCS} documents.`, { full: true });
+  if (Number(request.headers.get('content-length') || 0) > MAX_DOC_BYTES) throw bad('Documents can be up to 10 MB.');
+  const params = new URLSearchParams({ kind: 'health', visibility: 'public', title: clean(url.searchParams.get('title'), 120) || 'Health certificate' });
+  const { row, stmt } = await storeDocument(env, { breederId: breeder.id, parentId: p.id, raw: new Uint8Array(await request.arrayBuffer()), params, fileName: 'Health certificate' });
+  const stmts = [
+    stmt,
+    env.DB.prepare('UPDATE documents SET source_id = ? WHERE id = ?').bind(file, row.id),
+    auditStmt(env, ...EDITOR_ACTOR, 'document.add', 'parent', p.id, null, { document: row.id, kind: row.kind, visibility: row.visibility, bytes: row.bytes, source_id: file }),
+  ];
+  if (await publicParent(env, p.id)) stmts.push(dirtyStmt(env));
+  try { await env.DB.batch(stmts); } catch (e) {
+    const other = await env.DB.prepare('SELECT id FROM documents WHERE parent_id = ? AND source_id = ?').bind(p.id, file).first();
+    if (!other) throw e;
+    await env.FILES.delete(row.r2_key);
+    return json({ id: other.id, repeated: true });
+  }
+  return json({ id: row.id }, 201);
+}

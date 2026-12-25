@@ -365,12 +365,15 @@ CREATE TABLE IF NOT EXISTS parent_dogs (
   focus_x           REAL,
   focus_y           REAL,
   archived_at       TEXT,
+  -- migrations/0130. The owner editor's own id for this record, for a record automated listing sent (lib/autolist.js).
+  source_id         TEXT,
   created_at        TEXT NOT NULL,
   updated_at        TEXT NOT NULL,
   version           INTEGER NOT NULL DEFAULT 1,
   UNIQUE (id, breeder_id)
 );
 CREATE INDEX IF NOT EXISTS parent_dogs_breeder ON parent_dogs(breeder_id);
+CREATE UNIQUE INDEX IF NOT EXISTS parent_dogs_source ON parent_dogs(breeder_id, source_id) WHERE source_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS litters (
   id            TEXT PRIMARY KEY,
@@ -456,11 +459,14 @@ CREATE TABLE IF NOT EXISTS puppies (
   hold_at           TEXT,
   -- migrations/0129. 1 on a puppy listed under the kennel's plan (lib/plans.js). A live one uses a place.
   plan_listed       INTEGER NOT NULL DEFAULT 0 CHECK (plan_listed IN (0,1)),
+  -- migrations/0130. The owner editor's own id for this record, for a record automated listing sent (lib/autolist.js).
+  source_id         TEXT,
   UNIQUE (id, breeder_id),
   FOREIGN KEY (litter_id, breeder_id) REFERENCES litters (id, breeder_id)
 );
 CREATE INDEX IF NOT EXISTS puppies_breeder ON puppies(breeder_id);
 CREATE INDEX IF NOT EXISTS puppies_litter ON puppies(litter_id);
+CREATE UNIQUE INDEX IF NOT EXISTS puppies_source ON puppies(breeder_id, source_id) WHERE source_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS puppies_inactive ON puppies(inactive_stage, last_update_at);
 CREATE UNIQUE INDEX IF NOT EXISTS puppies_still_token ON puppies(still_token_hash) WHERE still_token_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS puppies_photo_clock ON puppies(inactive_stage, last_photo_at);
@@ -514,10 +520,13 @@ CREATE TABLE IF NOT EXISTS photos (
   quality_reasons    TEXT,
   quality_checked_at TEXT,
   quality_note       TEXT,
+  -- migrations/0130. The editor's name for the file, for a photo automated listing sent.
+  source_id          TEXT,
   CHECK (r2_key IS NOT NULL OR external_url IS NOT NULL),
   FOREIGN KEY (puppy_id, breeder_id) REFERENCES puppies (id, breeder_id)
 );
 CREATE INDEX IF NOT EXISTS photos_puppy ON photos(puppy_id, position);
+CREATE UNIQUE INDEX IF NOT EXISTS photos_source ON photos(puppy_id, source_id) WHERE source_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS photos_quality ON photos(quality) WHERE quality IS NOT NULL;
 
 -- Videos stored and played by Cloudflare Stream (migrations/0016, lib/stream.js). Only ready
@@ -552,12 +561,29 @@ CREATE TABLE IF NOT EXISTS documents (
   bytes        INTEGER NOT NULL,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
+  -- migrations/0130. The editor's name for the file, for a health paper automated listing sent.
+  source_id    TEXT,
   CHECK ((puppy_id IS NULL) <> (parent_id IS NULL)),
   FOREIGN KEY (puppy_id, breeder_id) REFERENCES puppies (id, breeder_id),
   FOREIGN KEY (parent_id, breeder_id) REFERENCES parent_dogs (id, breeder_id)
 );
 CREATE INDEX IF NOT EXISTS documents_puppy ON documents(puppy_id);
 CREATE INDEX IF NOT EXISTS documents_parent ON documents(parent_id);
+CREATE UNIQUE INDEX IF NOT EXISTS documents_source ON documents(parent_id, source_id) WHERE source_id IS NOT NULL;
+
+-- migrations/0130. One key per kennel for automated listing (lib/autolist.js), stored as its SHA-256 only.
+-- The admin issues it and can switch it off, and a new key switches the old one off.
+CREATE TABLE IF NOT EXISTS listing_keys (
+  id           TEXT PRIMARY KEY,
+  breeder_id   TEXT NOT NULL REFERENCES breeders(id),
+  key_hash     TEXT NOT NULL UNIQUE,
+  created_at   TEXT NOT NULL,
+  created_by   TEXT NOT NULL,
+  last_used_at TEXT,
+  revoked_at   TEXT,
+  revoked_by   TEXT
+);
+CREATE INDEX IF NOT EXISTS listing_keys_breeder ON listing_keys(breeder_id, created_at);
 
 -- migrations/0105. Each kennel's one health guarantee, and the signing links sent to families.
 CREATE TABLE IF NOT EXISTS breeder_guarantees (

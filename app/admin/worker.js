@@ -44,6 +44,7 @@ import {
 } from '../lib/checklist.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
+import { adminPlans, adminKennelPlan, setPlanSettings, plansOn, planRow, setPlanStopping } from '../lib/plans.js';
 import { breederReports, pickMonth, reportMonths, reportPage, monthName } from '../lib/breeder-report.js';
 
 /** The scheduled jobs, their last run, and a way to run one now (lib/jobs.js). */
@@ -88,6 +89,8 @@ async function stats(req, env) {
     held: await one('SELECT COUNT(*) AS n FROM puppies WHERE operator_hold = 1'),
     open_checkouts: await one("SELECT COUNT(*) AS n FROM checkouts WHERE status = 'open' AND expires_at > ?", t),
     needs_review: await one("SELECT COUNT(*) AS n FROM checkouts WHERE status = 'needs_review'"),
+    // Subscription plans. Kennels whose plan card failed, shown before any listing comes down.
+    plan_failed: await one("SELECT COUNT(*) AS n FROM breeder_plans WHERE status = 'past_due'"),
     unpublished_changes: site.generation - site.published_generation,
     // Plan P2.7. Breeders who asked to close their account and have not been followed up yet.
     close_requests: await one('SELECT COUNT(DISTINCT breeder_id) AS n FROM account_requests WHERE withdrawn_at IS NULL AND resolved_at IS NULL'),
@@ -258,7 +261,7 @@ async function breederDetail(req, env, ctx, id) {
   // print to give the breeder a paper copy (the client, 2026-11-28).
   const guarantee = guaranteeView(await loadGuarantee(env, id), `/guarantees/${id}/file`);
   const signings = (await signingsFor(env, id)).map((r) => signingView(r, '/guarantee-signings'));
-  return json({ breeder: b, litters, added, parents, checkouts, audit, extras, members, people, access, portal: !!env.PORTAL_ORIGIN, reference, close_request: closeRequest || null, guarantee, signings,
+  return json({ breeder: b, plan: await adminKennelPlan(env, id), litters, added, parents, checkouts, audit, extras, members, people, access, portal: !!env.PORTAL_ORIGIN, reference, close_request: closeRequest || null, guarantee, signings,
     closed: closed ? { ...closed, remove_after: new Date(Date.parse(closed.resolved_at) + KEEP.closeDays * 86400000).toISOString().slice(0, 19) + 'Z' } : null, notes: await notesFor(env, id),
     terms: { current: terms.version, accepted: b.terms_version || null }, breeds, registries: (await settings(env)).registries });
 }
@@ -296,6 +299,12 @@ async function resolveClose(req, env, ctx, id, who) {
     auditStmt(env, 'operator', who.email, 'account.close_handled', 'breeder', id, null, null),
   ]);
   if (!r[0].meta.changes) throw notFound();
+  // A closed account's plan stops at the end of the paid month, so the card is not charged again.
+  const plan = plansOn(env) ? await planRow(env, id) : null;
+  if (plan && ['active', 'past_due'].includes(plan.status) && !plan.cancel_at_period_end) {
+    try { await setPlanStopping(env, { id }, true, ctx); }
+    catch (e) { console.error('the plan of a closed account could not be stopped', id, e); }
+  }
   return breederDetail(req, env, ctx, id);
 }
 
@@ -537,6 +546,14 @@ async function setAccessAdmin(req, env, ctx, id, who) {
   if (on !== !!b.manage_access) {
     await env.DB.batch(accessStmts(env, b.id, on, { by: who.email, how: on ? ACCESS_HOW.existing : ACCESS_HOW.operator_off, actor: opActor(who), before: b.manage_access }));
   }
+  return breederDetail(req, env, ctx, id);
+}
+
+/** Subscription plans. Turn Premier on or off for a kennel, or set a limit of your own for it. Owners only. */
+async function setPlanAdmin(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  await breederOr404(env, id);
+  await setPlanSettings(env, id, await readJson(req), { type: 'operator', email: who.email });
   return breederDetail(req, env, ctx, id);
 }
 
@@ -1406,7 +1423,7 @@ async function devMail(req, env) {
   const { results } = await env.DB.prepare('SELECT * FROM dev_mailbox ORDER BY id DESC LIMIT 60').all();
   const e = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rows = results.map((m) => `<article class="mail"><header><b>${e(m.subject)}</b><span>${e(m.to_addr)} at ${e(m.sent_at)}</span></header><pre>${e(m.body)}</pre></article>`).join('');
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>All test mail | Puppy Connection</title><meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="/portal.css?v=63"></head>
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>All test mail | Puppy Connection</title><meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="/portal.css?v=64"></head>
 <body class="plain"><main class="plain-card"><p class="sim-flag">Every test email, newest first. Nothing is really sent.</p><h1>All test mail</h1>${rows || '<p>No mail yet.</p>'}<p><a href="/">Back to the admin</a></p></main></body></html>`,
   { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
@@ -2430,6 +2447,8 @@ const ROUTES = [
   ['POST', /^\/api\/breeders\/([\w-]+)\/people\/main$/, makeMainAdmin],
   ['POST', /^\/api\/breeders\/([\w-]+)\/people\/reset-authenticator$/, resetAuthenticator],
   ['PUT', /^\/api\/breeders\/([\w-]+)\/access$/, setAccessAdmin],
+  ['PUT', /^\/api\/breeders\/([\w-]+)\/plan$/, setPlanAdmin],
+  ['GET', /^\/api\/plans$/, async (r, e) => json(await adminPlans(e))],
   ['POST', /^\/api\/breeders\/([\w-]+)\/manage$/, manageAs],
   ['PUT', /^\/api\/breeders\/([\w-]+)\/profile$/, editProfile],
   ['POST', /^\/api\/breeders\/([\w-]+)\/notes$/, addNote],

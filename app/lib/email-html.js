@@ -67,6 +67,8 @@ export const TEMPLATE_HTML = {
   expiring_soon: { opener: 'Hi, here is a quick reminder about your listings.', button: 'Renew in the breeder portal' },
   expired: { opener: 'Hi, here is a quick update on your listings.', button: 'Renew in the breeder portal' },
   listing_refunded: { opener: 'Hi, here is an update about your listing payment.', button: 'Open the breeder portal' },
+  plan_started: { opener: 'Hi, thank you for starting a plan.', button: 'Open your Plan page' },
+  plan_ended: { opener: 'Hi, here is an update about your plan.', button: 'Open your Plan page' },
   family_deposit: { opener: 'Hi, good news about one of your puppies.', button: 'Open the breeder portal' },
   photo_reminder: { opener: 'Hi, families love seeing how your puppies look today.', button: 'Open the breeder portal' },
   listing_offline: { opener: 'Hi, here is an update on your listings and how to bring them back.', button: 'Open the breeder portal' },

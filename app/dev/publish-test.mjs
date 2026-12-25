@@ -333,6 +333,9 @@ async function part1() {
     return m ? [`${f}: ${m[0]}`] : [];
   });
   check('no page says how many breeders there are', tally.length === 0, tally.slice(0, 5).join(', '));
+  // Alex, 2026-12-25: a card gives what a family can ask about today, never a running total.
+  check('a breeder card shows the puppies available and no listed total', /<span class="card-ready">(\d+ available|All placed)<\/span>/.test(hub) && !/card-ready">\d+ listed/.test(hub));
+  check('no breeder page says 0 puppies', !fs.readdirSync(out).some((f) => /^breeder-.*\.html$/.test(f) && /<h2>0 puppies/.test(fs.readFileSync(path.join(out, f), 'utf8'))));
   check('the breeders hub names its one state in the opening sentence, linked, with no By state line', hub.includes('in <a href="dog-breeders-in-indiana.html">Indiana</a>.') && !hub.includes('By state'));
   const info = Object.fromEntries(['about', 'how-it-works', 'tips-on-buying-a-puppy', 'reviews', 'contact'].map((f) => [f, fs.existsSync(path.join(out, `${f}.html`)) ? fs.readFileSync(path.join(out, `${f}.html`), 'utf8') : '']));
   check('the five site pages are built, each with one h1 and the footer linking all five', Object.values(info).every((s) => (s.match(/<h1>/g) || []).length === 1 && s.includes('href="tips-on-buying-a-puppy.html"') && s.includes('href="contact.html"')) && sm.includes('how-it-works.html'));

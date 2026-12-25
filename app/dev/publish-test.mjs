@@ -326,6 +326,24 @@ async function part1() {
   const inBreeders = fs.readFileSync(path.join(out, 'dog-breeders-in-indiana.html'), 'utf8');
   check('Indiana gets a "puppies for sale in" page listing the puppies of breeders there', inPups.includes('<title>Puppies for Sale in Indiana | Puppy Connection</title>') && inPups.includes('<h1>Puppies for sale in Indiana</h1>') && inPups.includes('puppy-pepper-havanese-test.html') && inPups.includes('"@type":"ItemList"'));
   check('Indiana gets a "dog breeders in" page listing its breeders, and each state page links the other', inBreeders.includes('<title>Dog Breeders in Indiana | Puppy Connection</title>') && inBreeders.includes('breeder-publish-test-kennel.html') && inBreeders.includes('puppies-for-sale-in-indiana.html') && inPups.includes('dog-breeders-in-indiana.html'));
+  // Amber, 2026-12-25: families read about breeders, never how many there are. Puppy counts stay.
+  const tally = fs.readdirSync(out).filter((f) => f.endsWith('.html')).flatMap((f) => {
+    const text = fs.readFileSync(path.join(out, f), 'utf8').replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ').replace(/<\/?(?:a|b|strong|em|span)\b[^>]*>/g, '').replace(/<[^>]+>/g, ' | ').replace(/\s+/g, ' ');
+    const m = text.match(/(?<![$,.\d])\d+ (?!each\b)(?:[a-z]+ ){0,2}breeders?\b(?!'s)/i);
+    return m ? [`${f}: ${m[0]}`] : [];
+  });
+  // Alex, 2026-12-25: no running totals of puppies or breeds in what a family reads. Google descriptions keep theirs, and list-with-us.html gives plan sizes.
+  const totals = fs.readdirSync(out).filter((f) => f.endsWith('.html') && f !== 'list-with-us.html').flatMap((f) => {
+    const body = fs.readFileSync(path.join(out, f), 'utf8').replace(/^[\s\S]*?<body/, '<body').replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, '|');
+    return (body.match(/\b\d+ (?:listed|breeds?(?=\s*\||\s+with no)|puppies listed|puppies from this breeder|listings here|puppies are available|available now)|See all \d+/g) || []).map((m) => `${f}: ${m}`);
+  });
+  check('no page gives a running total of puppies or breeds', totals.length === 0, totals.slice(0, 5).join(', '));
+  const mainJs = fs.readFileSync(path.join(out, 'js/main.js'), 'utf8');
+  check('the puppies page says available now, newest first, and Show more gives no total', /Puppies available now<\/span> <span class="count-sort">Newest first/.test(fs.readFileSync(path.join(out, 'puppies.html'), 'utf8')) && mainJs.includes("Puppies available now") && !mainJs.includes("' more of '"));
+  check('no page says how many breeders there are', tally.length === 0, tally.slice(0, 5).join(', '));
+  // Alex, 2026-12-25: a card gives what a family can ask about today, never a running total.
+  check('a breeder card shows the puppies available and no listed total', /<span class="card-ready">(\d+ available|All placed)<\/span>/.test(hub) && !/card-ready">\d+ listed/.test(hub));
+  check('no breeder page says 0 puppies', !fs.readdirSync(out).some((f) => /^breeder-.*\.html$/.test(f) && /<h2>0 puppies/.test(fs.readFileSync(path.join(out, f), 'utf8'))));
   check('the breeders hub names its one state in the opening sentence, linked, with no By state line', hub.includes('in <a href="dog-breeders-in-indiana.html">Indiana</a>.') && !hub.includes('By state'));
   const info = Object.fromEntries(['about', 'how-it-works', 'tips-on-buying-a-puppy', 'reviews', 'contact'].map((f) => [f, fs.existsSync(path.join(out, `${f}.html`)) ? fs.readFileSync(path.join(out, `${f}.html`), 'utf8') : '']));
   check('the five site pages are built, each with one h1 and the footer linking all five', Object.values(info).every((s) => (s.match(/<h1>/g) || []).length === 1 && s.includes('href="tips-on-buying-a-puppy.html"') && s.includes('href="contact.html"')) && sm.includes('how-it-works.html'));

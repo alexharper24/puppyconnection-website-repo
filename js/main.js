@@ -301,7 +301,7 @@
     var bestBreed = null;
     BREEDS.forEach(function (b) {
       var sc = score(rest.length ? rest : typed, breedNames(b));
-      if (sc) out.push({ kind: 'Breed', label: b.name, sub: (b.live_count || b.demo_count || 0) + ' listed', href: pageHref('breed', b.slug), s: sc + 5, breed: b.name });
+      if (sc) out.push({ kind: 'Breed', label: b.name, sub: '', href: pageHref('breed', b.slug), s: sc + 5, breed: b.name });
     });
     out.sort(function (a, b) { return b.s - a.s; });
     bestBreed = out[0] || null;
@@ -321,7 +321,7 @@
     });
     Object.keys(places).forEach(function (p) {
       var sc = score(typed, [p]);
-      if (sc) out.push({ kind: 'Place', label: 'Puppies in ' + p, sub: places[p] + ' available', href: 'puppies.html?q=' + encodeURIComponent(p), s: sc });
+      if (sc) out.push({ kind: 'Place', label: 'Puppies in ' + p, sub: '', href: 'puppies.html?q=' + encodeURIComponent(p), s: sc });
     });
     /* A puppy's name shows as soon as three letters of it are typed (Alex, 2026-10-29: "rom" did not
        find Romeo until the whole name was typed). A name that only starts with what was typed ranks
@@ -500,7 +500,7 @@
             '" alt="' + esc(b.name) + '" loading="lazy" decoding="async" ' +
             (b.photo_small ? 'srcset="' + esc(b.photo_small) + ' 400w, ' + esc(b.photo) + ' 800w" sizes="(max-width:760px) 46vw, 25vw" ' : '') + (PHONE.matches ? 'width="480" height="600"' : 'width="600" height="400"') + '>' : '') + '</div>' +
           '<div class="card-body"><div class="card-name">' + esc(b.name) + '</div>' +
-          '<div class="card-breed">' + b.demo_count + ' listed</div></div></a>';
+          '<div class="card-breed">' + (L.some(function (l) { return l.breed === b.name && !isPlaced(l); }) ? 'Available now' : 'Between litters') + '</div></div></a>';
       }).join('');
       reveal('breedList', 8, 12, 'breeds.html', 'See all breeds');
     }
@@ -518,7 +518,7 @@
     if (brd) {
       brd.innerHTML = realBreeders().slice(0, 6).map(function (b) {
         return '<a class="card" href="breeder.html?slug=' + esc(b.slug) + '" style="padding:1.3rem 1.4rem">' +
-          '<div class="eyebrow">' + b.listings.length + ' puppies listed</div>' +
+          '<div class="eyebrow">Meet the breeder</div>' +
           '<div class="card-name" style="margin-bottom:.35rem">' + esc(b.name) + '</div>' +
           '<p style="font-size:.94rem;color:var(--ink-soft);margin:0">' + esc(b.domain) + '</p></a>';
       }).join('');
@@ -560,7 +560,7 @@
       var n = {};
       L.forEach(function (l) { if (state.show || !isPlaced(l)) n[l.breed] = (n[l.breed] || 0) + 1; });
       FIELDS.breed.opts = BREEDS.filter(function (b) { return n[b.name] || b.name === state.breed; })
-        .map(function (b) { return [b.name, b.name + ' (' + (n[b.name] || 0) + ')', b.name]; });
+        .map(function (b) { return [b.name, b.name, b.name]; });
     };
     countBreeds();
     var shortOf = function (k) {
@@ -615,7 +615,7 @@
       var more = document.querySelector('#moreRow');
       var left = current.length - shown;
       more.innerHTML = left > 0
-        ? '<button type="button" id="moreBtn">Show ' + Math.min(left, PAGE) + ' more of ' + left + '</button>'
+        ? '<button type="button" id="moreBtn">Show ' + Math.min(left, PAGE) + ' more</button>'
         : '';
     };
 
@@ -633,11 +633,11 @@
       if (!ONLY) current.sort(function (a, b) { return String(b.listed || '').localeCompare(String(a.listed || '')) || (a.price || 0) - (b.price || 0); });
       shown = PAGE;
       paint();
-      var label = current.length + (current.length === 1 ? ' puppy' : ' puppies');
-      document.querySelector('#resultCount').textContent = label;
+      // No running totals, so the page reads like families' puppies and not a catalog (Alex, 2026-12-25).
+      document.querySelector('#resultCount').textContent = !current.length ? 'No matches' : state.show ? 'Puppies available and adopted' : 'Puppies available now';
       fEmpty.hidden = current.length > 0;
       var showBtn = fsheet.querySelector('.f-show');
-      if (showBtn) showBtn.textContent = current.length ? 'Show ' + label : 'No matches';
+      if (showBtn) showBtn.textContent = current.length ? 'Show puppies' : 'No matches';
       var h = document.querySelector('#browseTitle');
       if (h) h.textContent = state.breed ? state.breed + ' puppies for sale' : 'Puppies for sale';
       renderTags();
@@ -966,7 +966,8 @@
   }
 })();
 
-/* ---------- Let's Chat, on every page (launch workplan A15) ----------
+/* ---------- Contact Us, on every page (launch workplan A15) ----------
+   Named Let's Chat until 2026-12-25, when Alex asked for Contact Us.
    One button in the bottom corner that opens Puppy Connection's own contact details, for a
    family looking for a puppy and for a breeder who wants to list. A question about one puppy
    still goes to its breeder, whose details stay on the puppy and breeder pages.
@@ -1008,18 +1009,18 @@
   fab.type = 'button';
   fab.setAttribute('aria-expanded', 'false');
   fab.setAttribute('aria-controls', 'chatPanel');
-  fab.setAttribute('aria-label', 'Let\u2019s chat with Puppy Connection');
+  fab.setAttribute('aria-label', 'Contact us at Puppy Connection');
   fab.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 '
     + '8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 '
-    + '8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="fab-label">Let\u2019s Chat</span>';
+    + '8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span class="fab-label">Contact Us</span>';
 
   var panel = document.createElement('div');
   panel.className = 'chat-panel';
   panel.id = 'chatPanel';
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Talk to Puppy Connection');
+  panel.setAttribute('aria-label', 'Contact Puppy Connection');
   panel.innerHTML = '<button type="button" class="shut" aria-label="Close">&times;</button>'
-    + '<h2>Talk to Puppy Connection</h2>'
+    + '<h2>Contact Puppy Connection</h2>'
     + '<p>We help families find a puppy and help breeders list theirs. For a question about one puppy, '
     + 'its breeder\u2019s details are on the listing.</p>'
     + row('Call or text', phone)

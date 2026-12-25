@@ -1620,7 +1620,7 @@ ${withGuides.map((b) => {
       + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-breed">${esc(place(b) || host(b.website))}</div>`
       + (between
         ? `<p class="meta" style="margin-top:.6rem">Between litters${bslugs.size ? ` · ${esc([...bslugs].map((x) => (D.breeds.find((y) => y.slug === x) || {}).name || x).join(', '))}` : ''}</p></div></a>`
-        : `<div class="card-foot"><span class="card-ready">${open} available</span><span class="card-ready">${theirs.length} listed</span></div></div></a>`);
+        : `<div class="card-foot"><span class="card-ready">${open ? `${open} available` : 'All placed'}</span></div></div></a>`);
   };
   // A breeder with no logo of their own keeps the one the concept took from their website, where
   // js/main.js lists it (LOGOS), with a dark card for a white mark.
@@ -1694,8 +1694,8 @@ ${withGuides.map((b) => {
 ${top}
 <section class="band band-warm" id="their">
   <div class="wrap">
-    <div class="sec-head"><div><p class="eyebrow">Currently listed</p><h2>${theirs.length} ${theirs.length === 1 ? 'puppy' : 'puppies'} from this breeder</h2></div>${listedStateOf(b) ? `<a class="link-more" href="${pageFor.statePuppies(listedStateOf(b))}">More puppies for sale in ${esc(listedStateOf(b))}</a>` : '<a class="link-more" href="puppies.html">All puppies</a>'}</div>
-    ${grid(theirs, 'No puppies are listed by this breeder right now.')}
+    <div class="sec-head"><div><p class="eyebrow">Currently listed</p><h2>${theirs.length ? `${theirs.length} ${theirs.length === 1 ? 'puppy' : 'puppies'} from this breeder` : 'No puppies listed right now'}</h2></div>${listedStateOf(b) ? `<a class="link-more" href="${pageFor.statePuppies(listedStateOf(b))}">More puppies for sale in ${esc(listedStateOf(b))}</a>` : '<a class="link-more" href="puppies.html">All puppies</a>'}</div>
+    ${grid(theirs, 'Their next puppies will appear here once they are listed.')}
   </div>
 </section>
 ${others.length ? `<section class="band">

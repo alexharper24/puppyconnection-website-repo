@@ -64,7 +64,7 @@ function editor(key) {
   return {
     list: () => call('GET', '/api/auto/listings'),
     put: (source, json) => call('PUT', `/api/auto/puppies/${encodeURIComponent(source)}`, { json }),
-    photo: (source, file, bytes = PHOTO) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/photos?source=${encodeURIComponent(file)}&fx=0.4&fy=0.3`, { bytes }),
+    photo: (source, file, bytes = PHOTO, at = null) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/photos?source=${encodeURIComponent(file)}&fx=0.4&fy=0.3${at == null ? '' : `&at=${at}`}`, { bytes }),
     unlist: (source, remove = false) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/unlist`, { json: { remove } }),
     checkout: () => call('POST', '/api/auto/checkout', { json: {} }),
     publish: (source) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/publish`, { json: {} }),
@@ -233,6 +233,17 @@ async function main() {
   check('and listing her after that makes a new listing', r.status === 201 && rows.length === 1 && rows[0].id !== theirs, [r.status, rows]);
   rows = read("SELECT action FROM audit_log WHERE entity_id = ? AND action IN ('puppy.unlink', 'puppy.archive')", theirs);
   check('both are in the audit log', rows.filter((x) => x.action === 'puppy.unlink').length === 2 && rows.filter((x) => x.action === 'puppy.archive').length === 1, rows);
+
+  // ---------------------------------------------------------------- several photos at once
+  await EB.put('trio', pup({ name: 'Trio' }));
+  const four = await Promise.all([3, 1, 0, 2].map((n) => EB.photo('trio', `puppies/trio-${n}.jpg`, PHOTO, n)));
+  rows = read("SELECT ph.source_id FROM photos ph JOIN puppies p ON p.id = ph.puppy_id WHERE p.source_id = 'trio' AND p.breeder_id = ? ORDER BY ph.position", B.id);
+  check('photos sent together keep the order the editor gave them', four.every((x) => x.status === 201) && rows.map((x) => x.source_id.slice(-5, -4)).join('') === '0123', [four.map((x) => x.status), rows]);
+  r = await EB.put('trio', pup({ name: 'Trio' }));
+  check('and the answer says where the next one goes', r.data.next_position === 4, r.data.next_position);
+  r = await EB.photo('trio', 'puppies/trio-9.jpg');
+  rows = read("SELECT position FROM photos WHERE source_id = 'puppies/trio-9.jpg' AND breeder_id = ?", B.id);
+  check('a photo sent with no place goes last', rows.length === 1 && rows[0].position === 4, rows);
 
   // ---------------------------------------------------------------- replacing and switching off
   r = await admin.post(`/api/breeders/${A.id}/listing-key`, {});

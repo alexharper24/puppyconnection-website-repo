@@ -67,3 +67,46 @@
 .ps-row input[type=checkbox] { width: 20px; height: 20px; margin: 0; }
 .ps-row input[type=number] { width: 6.5rem; min-height: 36px; padding: .3rem .6rem; text-align: right; }
 .ps-foot { display: flex; justify-content: flex-end; padding-top: .3rem; }
+/* The breeder screen on one page (Alex, 2026-12-24): lower headings, tighter rows, and the profile in two columns
+   where its panel has the room. */
+.drawer.fit .pn { margin-bottom: 10px; }
+.drawer.fit .pn-hd { min-height: 40px; padding-block: .2rem; }
+.drawer.fit .pn-bd { padding-block: .55rem; gap: .45rem; }
+.drawer.fit .pn-bd > :empty { display: none; }
+.drawer.fit .clamp { -webkit-line-clamp: 3; }
+.drawer.fit .crow { padding-block: .28rem; }
+.drawer.fit .crow > img, .drawer.fit .crow > .thumb-empty { width: 42px; height: 42px; }
+.drawer.fit [data-show-all] { justify-self: center; }
+.drawer.fit #pf-more[hidden] { display: none; }
+.drawer.fit .pf-more { border-top: 1px solid var(--line); padding-top: .45rem; }
+.pn:has(> .pn-bd > .pf) { container-type: inline-size; }
+.pf { display: grid; gap: .15rem 1.6rem; }
+.pf .facts, .pf-more .facts { align-content: start; grid-template-columns: 7.6rem minmax(0, 1fr); gap: .15rem .7rem; }
+@container (min-width: 560px) {
+  .pf { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  .pf .facts:first-child { grid-template-columns: 4.6rem minmax(0, 1fr); }
+}
+.pf .facts > span, .pf-more .facts > span { min-width: 0; }
+.pf .pill { white-space: normal; }
+/* One line a row: a long breed name is cut short, and hovering shows all of it. */
+@container (min-width: 421px) {
+  .drawer.fit .c-pup .crow > .c-a, .drawer.fit .c-lit .crow > .c-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .drawer.fit .c-lit .crow { grid-template-columns: minmax(0, 1fr) 5.8rem 4.8rem 10rem; }
+  .drawer.fit .c-lit .crow .ra { flex-wrap: nowrap; white-space: nowrap; }
+}
+/* A laptop's window is shorter, so the lists and the description start shorter. Show all still opens the rest. */
+@media (min-width: 1200px) and (max-height: 840px) {
+  .drawer.fit .pn { margin-bottom: 7px; }
+  .drawer.fit .pn-hd { min-height: 34px; padding-block: .05rem; }
+  .drawer.fit .pn-hd .btn { min-height: 28px; padding-block: .05rem; }
+  .drawer.fit .pn-bd { padding-block: .4rem; gap: .3rem; }
+  .drawer.fit .crow { padding-block: .2rem; }
+  .drawer.fit .chead { padding-block: 0 .2rem; }
+  .drawer.fit .clamp { -webkit-line-clamp: 2; }
+  .drawer.fit .c-pup:not(.all):has(+ [data-show-all]) > .crow:nth-child(n+6),
+  .drawer.fit .c-lit:not(.all):has(+ [data-show-all]) > .crow:nth-child(n+5) { display: none; }
+}
+@media (min-width: 1200px) and (max-height: 700px) {
+  .drawer.fit .c-pup:not(.all):has(+ [data-show-all]) > .crow:nth-child(n+5),
+  .drawer.fit .c-lit:not(.all):has(+ [data-show-all]) > .crow:nth-child(n+4) { display: none; }
+}

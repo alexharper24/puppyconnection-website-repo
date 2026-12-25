@@ -230,6 +230,7 @@ node app/dev/publish-test.mjs   # plan P4.3 and P4.4: the publish against a stan
 node app/dev/plans-test.mjs          # subscription plans, no server: places in use, the publish check the Automated Listing work calls, listing on a plan up to the limit
 node app/dev/plans-billing-test.mjs  # subscription plans, no server: a subscription's whole life as Stripe reports it, a failed card, a plan ending, a closed kennel, plan income
 node app/dev/plans-http-test.mjs     # subscription plans over HTTP in practice mode: subscribe, list with no checkout, reach the limit, pay for an extra puppy, change plan, a failed card, stop, the plan ending, Amber's admin. Set PORTAL and ADMIN
+node app/dev/plans-stripe-test.mjs   # subscription plans against a Stripe sandbox on the local Workers, with test keys only. See "Subscription plans"
 node app/dev/plans-fixture.mjs       # two practice kennels for looking at the Plan page by hand, one with no plan and one at its limit
 node app/dev/puppy-address-test.mjs   # a puppy's address follows her name, old addresses forward with a 301 (Amber, 2026-12-11), no server
 node app/dev/draft-reminder-test.mjs [--http]   # draft reminder emails (migrations/0115, Amber 2026-12-12): first after 2 days, none within 7, weekly after, stops once listed or removed, the opt-out, never to suspended, pending or closed kennels
@@ -671,23 +672,27 @@ time. `lib/plans.js` holds all of it and `migrations/0129_subscription_plans.sql
 - **When a plan ends,** its available and pending puppies come off the site and each can be listed
   again for $14.99. Placed puppies and single listings stay. Closing an account in the admin sets
   its plan to stop at the end of the paid month.
-- **Plans are off until three settings exist.** In `PAYMENTS_MODE=stripe` the Plan page and every
-  plan route stay hidden until `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_PLUS` and
+- **Plans are on in production (2026-12-24).** In `PAYMENTS_MODE=stripe` the Plan page and every
+  plan route show only while `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_PLUS` and
   `STRIPE_PRICE_PREMIER` are set in the portal and admin config, each the id of a monthly recurring
-  price on Amber's Stripe account. The Stripe webhook endpoint also needs these events added:
-  `customer.subscription.created`, `customer.subscription.updated`,
-  `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`. In practice mode
-  plans are always on and a practice checkout stands in for Stripe.
+  price on Amber's Stripe account. Taking the three out hides plans again. The live Stripe webhook
+  endpoint listens for `customer.subscription.created`, `customer.subscription.updated`,
+  `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed` beside the listing
+  events. In practice mode plans are always on and a practice checkout stands in for Stripe.
+- **The public List with us page** shows Starter and Plus beside the single listing price in its
+  top band, with a third card for kennels above 50 puppies that emails Puppy Connection. Premier
+  and its price are never shown there, and the page carries no calculator (Alex, 2026-12-24).
+- **Stripe test mode.** `app/dev/plans-stripe-test.mjs` runs every plan flow against a Stripe
+  sandbox on the local Workers. It refuses any key that does not start `sk_test_`, reads Stripe's
+  events through the API and posts them, signed, to the local webhook, and waits while each
+  Checkout page it names is paid by hand with a Stripe test card. It needs sandbox prices with the
+  lookup keys `pc_single`, `pc_plan_starter`, `pc_plan_plus` and `pc_plan_premier`. Every check
+  passed on 2026-12-24.
 
 ## Pending
 
-- [ ] Subscription plans go live (2026-12-24). Alex creates the three monthly prices on Amber's
-      Stripe account, adds the five webhook events, and puts the three price ids in
-      `wrangler.production.jsonc` for the portal and the admin. Alex also approves the wording of
-      the line for kennels above 50 puppies, and decides whether the calculator goes on the public
-      List with us page. Until then the code is deployed with plans hidden
-- [ ] A run of every plan flow against Stripe in test mode. The flows pass in practice mode, and
-      Stripe's own test mode needs a sandbox key and three test prices that Alex sets
+- [ ] One live plan checked end to end with Alex (2026-12-24). Plans are on, and no real card
+      has paid for one yet
 
 - [ ] Password hashing and the Workers CPU limit (launch workplan A26). One PBKDF2 hash at the
       100,000 maximum measured about 13 ms in Node and 50 to 122 ms in local workerd across four runs (2026-10-24),

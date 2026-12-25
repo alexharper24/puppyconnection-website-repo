@@ -880,11 +880,11 @@
         }).join('') + '</div></details>';
 
       openDrawer(name,
-        alerts + profile + kennel + peopleSection(data) + notes +
+        alerts + profile + kennel + peopleSection(data) + planPanel(data.plan) + notes +
         SPLIT +
         puppies + litterPn +
         // Workplan A19 and A20. The saved moms and dads, and every document, private ones included.
-        parentsAdmin(data.parents || [], pups, id) + guaranteeAdmin(data) + planPanel(data.plan) + payments + activity,
+        parentsAdmin(data.parents || [], pups, id) + guaranteeAdmin(data) + payments + activity,
         function (d) {
           $$('[data-do]', d).forEach(function (btn) { btn.addEventListener('click', function () { decide(d, b, btn.dataset.do); }); });
           wireHolds(d, function () { breederDrawer(id); });

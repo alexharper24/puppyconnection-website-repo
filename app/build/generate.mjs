@@ -1769,16 +1769,38 @@ ${others.length ? `<section class="band">
         itemListElement: shown.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}${pageFor.puppy(p.slug)}`, name: `${p.name}, ${p.b.name}` })) }],
       images: shown.slice(0, 20).map((p) => imageUrl(p.photos[0])),
     });
+    // Amber's wording, 2026-12-26 (Alex approved the layout the same day). Her first two paragraphs sit above the
+    // breeders and the other three below them, so the breeders stay near the top on a phone. A state with more than
+    // eight breeds names the six with the most puppies, and the breeds question lists them all. The deposit and
+    // goes-home figures sit in the answers, so each state's page says something the others do not.
+    const breedCount = (b) => shown.filter((p) => p.b.slug === b.slug).length;
+    const named = breedsHere.length > 8
+      ? [...breedsHere].sort((a, c) => breedCount(c) - breedCount(a) || a.name.localeCompare(c.name)).slice(0, 6).sort((a, c) => a.name.localeCompare(c.name))
+      : breedsHere;
+    const breedLinks = named.map((x) => `<a href="${pageFor.breed(x.slug)}">${esc(x.name)}</a>`);
+    const heartSet = breedLinks.length ? `${/^[AEIOU]/.test(named[0].name) ? 'an' : 'a'} ${breedLinks.length > 2 ? `${breedLinks.slice(0, -1).join(', ')}, or ${breedLinks.at(-1)}` : breedLinks.join(' or ')}` : '';
+    const breederFaq = [
+      [`How do I find a reputable dog breeder in ${S}?`,
+        ['<p>Look for a breeder who puts health, temperament and responsible breeding first, and who is happy to answer your questions. Visit in person when you can and see where the puppies are raised. If you live too far away, ask for a video call so you can watch the puppy play.</p>',
+          `<p>Each breeder on this page has a profile with their town, their breeds and their puppies, so you can learn about them before you get in touch. Our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a> cover what to look for.</p>`]],
+      ['What questions should I ask a dog breeder before buying a puppy?',
+        ['<p>Ask how the puppies are raised and socialized, what the parents are like, and whether you can meet them. Ask what health testing the parents have had, which vaccinations, deworming and vet checkups the puppy has had, and what goes home with the puppy. Ask what the health guarantee covers and whether a deposit can be refunded, and get both in writing.</p>']],
+      [`What dog breeds are available in ${S}?`,
+        [breedsHere.length ? `<p>${open.length ? `Breeders in ${esc(S)} have these breeds listed right now` : `Breeders in ${esc(S)} have recently listed these breeds`}: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : `<p>No breeds are listed in ${esc(S)} right now.</p>`, stateFacts(shown)]],
+      ['What health testing should I look for when choosing a puppy?',
+        ['<p>It depends on the breed. Ask whether the parents have been tested for the conditions common to their breed, such as hip dysplasia, heart issues and eye disorders, and ask to see the results. When a breeder has added the parents\' health testing, it shows on the puppy\'s page. Your vet can tell you which tests matter most for the breed you choose.</p>']],
+      ['How do I contact a breeder through Puppy Connection?',
+        ['<p>Open a puppy\'s page or the breeder\'s page and use the contact details there, such as a phone number, an email address or a website. You will talk with the breeder or their designated representative, and you buy the puppy from the breeder, not from Puppy Connection.</p>']],
+    ];
+    const faqText = (h) => h.replace(/<\/p><p>/g, ' ').replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').trim();
     const brBody = `<main id="stateBreeders">\n<span id="content" tabindex="-1"></span>
 <section class="band" style="padding-bottom:1.4rem">
   <div class="wrap">
     <p class="eyebrow"><a href="breeders.html" style="color:inherit">Breeders</a></p>
     <h1>Dog breeders in ${esc(S)}</h1>
     <div class="prose" style="margin-top:1rem">
-      <p>These small family breeders in ${esc(S)} list their puppies on Puppy Connection. Each breeder's page shows their town, the breeds they raise, their puppies and how to reach them. The sale, the paperwork and the conversation are between you and the breeder.</p>
-      ${breedsHere.length ? `<p>Between them, breeders in ${esc(S)} have listed ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}
-      ${stateFacts(shown)}
-      <p>See the <a href="${pageFor.statePuppies(S)}">puppies for sale in ${esc(S)}</a> from these breeders, or read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a> before you get in touch.</p>
+      <p>Finding the right puppy starts with finding the right breeder. If you're looking for dog breeders in ${esc(S)}, we'd love to introduce you to some of the small, family breeders who share their puppies here on Puppy Connection.</p>
+      <p>${heartSet ? `Whether you have your heart set on ${heartSet}, or you're still discovering which breed might be the best fit for your family, this is a wonderful place to start.` : `If you're still discovering which breed might be the best fit for your family, this is a wonderful place to start.`}</p>
     </div>
   </div>
 </section>
@@ -1788,6 +1810,24 @@ ${others.length ? `<section class="band">
     <div class="grid grid-4">${brs.map((b) => breederCard(b)).join('')}</div>
   </div>
 </section>
+<section class="band" id="questions">
+  <div class="wrap split">
+    <div>
+    <h2>Get to know your breeder</h2>
+    <div class="prose no-cap">
+      <p>We believe that getting to know the people behind your puppy is an important part of welcoming a new four-legged family member. Take some time to explore our ${esc(S)} breeder profiles, learn about their breeding programs, meet their available puppies, and ask questions about personality, parent dogs, health testing, and how their puppies are raised.</p>
+      <p>One of the things we love about Puppy Connection is that you get to connect with the breeder or their designated representative. It's your opportunity to build a relationship, have meaningful conversations, and make an informed decision without unnecessary complications.</p>
+      <p>Ready to meet your new best friend? Explore our available <a href="${pageFor.statePuppies(S)}">puppies for sale in ${esc(S)}</a>, get to know the breeders above, or browse our <a href="breeds.html">breed information</a> and <a href="tips-on-buying-a-puppy.html">helpful resources for bringing home a new puppy</a>. We're glad you're here!</p>
+    </div>
+    </div>
+    <div>
+    <h2>Questions families ask</h2>
+    <div class="prose qa no-cap" style="margin-top:1.2rem">
+      ${breederFaq.map(([q, a]) => `<h3>${esc(q)}</h3>${a.join('')}`).join('\n      ')}
+    </div>
+    </div>
+  </div>
+</section>
 </main>`;
     write(pageFor.stateBreeders(S), {
       noindex: !pups.length,
@@ -1795,7 +1835,8 @@ ${others.length ? `<section class="band">
       desc: withTail(`The small family dog breeders in ${S} who list puppies on Puppy Connection.`, 'See each breeder\'s puppies and connect with the breeder or their designated representative.', 155),
       body: brBody, trail: [['Breeders', `${base}breeders.html`], [`Breeders in ${S}`, `${base}${pageFor.stateBreeders(S)}`]],
       ld: [{ '@type': 'ItemList', name: `Dog breeders in ${S}`, numberOfItems: brs.length,
-        itemListElement: brs.map((b, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}${pageFor.breeder(b.slug)}`, name: b.name })) }],
+        itemListElement: brs.map((b, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}${pageFor.breeder(b.slug)}`, name: b.name })) },
+      { '@type': 'FAQPage', mainEntity: breederFaq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: faqText(a.filter(Boolean).join('')) } })) }],
     });
   }
   // ---- the first city page, puppies near Fort Wayne (Alex, 2026-12-18; the first city test chosen in the strategy

@@ -514,6 +514,8 @@ h1+:is(p,.lede,.split){margin-top:1.1rem}
 /* A paragraph after a contact list is a note, not an opening: no drop cap, and room above it (Contact, Alex 2026-10-26). */
 .prose .contact-list + p{margin-top:1.6rem}
 .prose .contact-list ~ p::first-letter{font:inherit;float:none;line-height:inherit;padding:0;color:inherit}
+/* Text that does not open the page, such as the state breeder pages below the breeders (2026-12-26): no drop cap. */
+.prose.no-cap p:first-of-type::first-letter{font:inherit;float:none;line-height:inherit;padding:0;color:inherit}
 
 /* ---------- pricing (list with us) ---------- */
 .price-card{border:2px solid var(--ink);background:var(--paper);padding:2rem;text-align:center;max-width:420px}

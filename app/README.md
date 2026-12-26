@@ -686,6 +686,9 @@ time. `lib/plans.js` holds all of it and `migrations/0129_subscription_plans.sql
 - **The public List with us page** shows Starter and Plus beside the single listing price in its
   top band, with a third card for kennels above 50 puppies that emails Puppy Connection. Premier
   and its price are never shown there, and the page carries no calculator (Alex, 2026-12-24).
+- **The home page** repeats the single listing, Starter, Plus and the premium options link in its For
+  breeders section, as four equal boxes on a computer and one connected card on a phone (Alex,
+  2026-12-26). When a price or limit changes, change `index.html` and `list-with-us.html` together.
 - **Stripe test mode.** `app/dev/plans-stripe-test.mjs` runs every plan flow against a Stripe
   sandbox on the local Workers. It refuses any key that does not start `sk_test_`, reads Stripe's
   events through the API and posts them, signed, to the local webhook, and waits while each

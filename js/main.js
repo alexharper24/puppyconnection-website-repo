@@ -1032,6 +1032,25 @@
   document.body.appendChild(panel);
   document.body.appendChild(fab);
 
+  // The button is sage, so it turns gold while its middle is over a sage section (Alex, 2026-12-26).
+  var sage = document.querySelectorAll('.site-footer, .brand-message-dark');
+  var waiting = false;
+  function overSage() {
+    waiting = false;
+    var f = fab.getBoundingClientRect(), y = f.top + f.height / 2, on = false;
+    for (var i = 0; i < sage.length; i++) {
+      var r = sage[i].getBoundingClientRect();
+      if (r.top <= y && r.bottom >= y) on = true;
+    }
+    fab.classList.toggle('on-sage', on);
+  }
+  function queueSage() { if (!waiting) { waiting = true; requestAnimationFrame(overSage); } }
+  window.addEventListener('scroll', queueSage, { passive: true });
+  window.addEventListener('resize', queueSage);
+  window.addEventListener('load', queueSage);
+  document.addEventListener('toggle', queueSage, true);
+  overSage();
+
   function set(open) {
     panel.classList.toggle('open', open);
     fab.setAttribute('aria-expanded', open ? 'true' : 'false');

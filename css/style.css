@@ -199,10 +199,25 @@ h1+:is(p,.lede,.split){margin-top:1.1rem}
 .band-cream{background:var(--cream)}
 .band-cream .eyebrow{color:#5c4f2f}
 .band-cream a:not(.btn){color:#5c4f2f}
-/* The price card in the cream band matches the See how listing works button (Alex, 2026-10-17,
-   option A): charcoal with cream text, 11.3:1, no other border */
-.price-card.price-card-dark{background:var(--ink);border-color:var(--ink);color:var(--cream-text)}
-.price-card.price-card-dark .meta{color:var(--cream-text)}
+/* The home page listing choices, in the charcoal of the See how listing works button (Alex, 2026-10-17).
+   Four boxes of equal weight on a computer, and one card divided by gold lines on a phone
+   (Alex, 2026-12-26). The prices and wording match list-with-us.html. */
+.offers{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%;max-width:560px;align-self:center}
+.offer{background:var(--ink);color:var(--cream-text);text-align:center;padding:1.3rem 1rem 1.4rem;display:flex;flex-direction:column;justify-content:center}
+.offer p{margin:0;max-width:none;color:var(--cream-text)}
+.offer h3{margin:0;color:var(--cream-text)}
+.offer h3.meta{font-weight:400;line-height:inherit}
+.offer-price{line-height:1}
+.offer-price b{font-family:var(--serif);font-weight:600;font-size:2.6rem;line-height:1.1;margin-right:.2rem}
+.offer-price sup{font-size:.45em;vertical-align:super;line-height:0;margin-right:.05em}
+.offer .offer-limit{font-size:.95rem;margin-top:.6rem}
+.offer-ask h3{font-size:1.2rem;line-height:1.3}
+.offer-ask .offer-limit{margin-top:.2rem}
+.band-cream .offer-ask a:not(.btn){color:var(--gold);display:inline-block;padding:.45rem 0}
+@media(max-width:700px){
+  .offers{grid-template-columns:1fr;gap:0}
+  .offer + .offer{border-top:1px solid var(--gold)}
+}
 .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:1.5rem;flex-wrap:wrap;margin-bottom:1.6rem}
 .sec-head .link-more{font-family:var(--cond);letter-spacing:.12em;text-transform:uppercase;font-size:.92rem;
   color:var(--olive);text-decoration:none;border-bottom:1px solid var(--bronze);padding-bottom:2px}

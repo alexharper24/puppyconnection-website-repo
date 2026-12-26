@@ -1811,8 +1811,8 @@ ${others.length ? `<section class="band">
   </div>
 </section>
 <section class="band" id="questions">
-  <div class="wrap split">
-    <div>
+  <div class="wrap">
+    <div class="side-row">
     <h2>Get to know your breeder</h2>
     <div class="prose no-cap">
       <p>We believe that getting to know the people behind your puppy is an important part of welcoming a new four-legged family member. Take some time to explore our ${esc(S)} breeder profiles, learn about their breeding programs, meet their available puppies, and ask questions about personality, parent dogs, health testing, and how their puppies are raised.</p>
@@ -1820,12 +1820,8 @@ ${others.length ? `<section class="band">
       <p>Ready to meet your new best friend? Explore our available <a href="${pageFor.statePuppies(S)}">puppies for sale in ${esc(S)}</a>, get to know the breeders above, or browse our <a href="breeds.html">breed information</a> and <a href="tips-on-buying-a-puppy.html">helpful resources for bringing home a new puppy</a>. We're glad you're here!</p>
     </div>
     </div>
-    <div>
-    <h2>Questions families ask</h2>
-    <div class="prose qa no-cap" style="margin-top:1.2rem">
-      ${breederFaq.map(([q, a]) => `<h3>${esc(q)}</h3>${a.join('')}`).join('\n      ')}
-    </div>
-    </div>
+    <h2 class="side-title">Questions families ask</h2>
+    ${breederFaq.map(([q, a]) => `<div class="side-row side-q"><h3>${esc(q)}</h3><div class="prose no-cap">${a.join('')}</div></div>`).join('\n    ')}
   </div>
 </section>
 </main>`;

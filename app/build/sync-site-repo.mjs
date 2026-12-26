@@ -41,6 +41,7 @@ export function fileList() {
     ['build/generate.mjs', 'app/build/generate.mjs'],
     ['build/info-pages.mjs', 'app/build/info-pages.mjs'],
     ['build/guides.mjs', 'app/build/guides.mjs'],
+    ['build/state-shapes.json', 'app/build/state-shapes.json'],
     ['build/legacy-pages.tsv', 'app/build/legacy-pages.tsv'],
     ['build/legacy-products.txt', 'app/build/legacy-products.txt'],
     ['build/ci-build.sh', 'app/build/ci-build.sh'],

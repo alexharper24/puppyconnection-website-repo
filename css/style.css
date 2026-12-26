@@ -1154,17 +1154,25 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
   .ls-grid .card-media img[style*="--pos-tall"]{object-position:var(--pos-tall) !important}
 }
 
-/* A heading or question on the left with its text on the right, stacked in rows, so no column runs out before
-   the other (state breeder pages; Alex, 2026-12-26). One column from 940px down. */
-.side-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);gap:.4rem clamp(1.5rem,4vw,3.4rem);align-items:start}
-.side-row .prose{max-width:none;margin-top:0}
-.side-row .prose p:first-child{margin-top:0}
-.side-row .prose p{max-width:44em}
-.side-row .prose p:last-child{margin-bottom:0}
-.side-title{margin-top:clamp(2.4rem,5vw,3.6rem)}
-.side-q{border-top:1px solid var(--line-strong);padding:1.3rem 0;margin-top:1.1rem}
-.side-q + .side-q{margin-top:0}
-.side-q h3{font-family:var(--sans);font-weight:600;font-size:1.1rem;line-height:1.35;margin:0}
-@media(max-width:940px){.side-row{grid-template-columns:1fr}}
+/* One column at two thirds of the page width, each heading or question above its text (state breeder pages;
+   Alex, 2026-12-26). Full width from 940px down. */
+.two-thirds{width:66.667%}
+.two-thirds .prose,.two-thirds .prose p{max-width:none}
+.two-thirds .prose p:last-child{margin-bottom:0}
+.stack-title{margin-top:clamp(2.2rem,4.5vw,3.2rem)}
+.stack-q{margin-top:1.5rem}
+.stack-q h3{font-family:var(--sans);font-weight:600;font-size:1.1rem;line-height:1.35;margin:0 0 .35rem}
+.stack-q .prose{margin-top:0}
+.stack-q .prose p:first-child{margin-top:0}
+@media(max-width:940px){.two-thirds{width:auto}}
+/* The state's outline sits right beside the opening paragraphs, on wide screens only so a phone still reaches
+   the breeders on its first screen (Alex, 2026-12-26). */
+.state-shape{display:none}
+@media(min-width:941px){
+  .state-top{display:flex;align-items:center;gap:clamp(2rem,4vw,3.5rem)}
+  .state-top > div{flex:0 1 auto;min-width:0}
+  .state-shape{display:block;flex:none;width:auto;height:auto;max-width:270px;max-height:240px}
+  .state-shape path{fill:var(--sage);stroke:var(--bronze);stroke-width:2.5;stroke-linejoin:round}
+}
 /* Room for the Contact Us button, which covered Privacy and Listing terms at the end of the page. */
 @media(min-width:701px){.foot-base{padding-right:10.5rem}}

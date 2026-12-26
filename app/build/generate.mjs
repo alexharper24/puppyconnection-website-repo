@@ -47,6 +47,13 @@ export function templatesDir(given) {
   const beside = path.resolve(HERE, '../templates');
   return fs.existsSync(path.join(beside, 'index.html')) ? beside : REPO;
 }
+// The outline beside each state breeder page's opening (Alex, 2026-12-26), every state by name. Drawn from the
+// US Census Bureau's cartographic boundary files, 2017, which are in the public domain, through us-atlas 3.
+const STATE_SHAPES = JSON.parse(fs.readFileSync(path.join(HERE, 'state-shapes.json'), 'utf8'));
+const stateShape = (S) => {
+  const v = STATE_SHAPES[S];
+  return v ? `<svg class="state-shape" viewBox="-3 -3 ${v.w + 6} ${v.h + 6}" aria-hidden="true" focusable="false"><path d="${v.d}"/></svg>` : '';
+};
 const CONCEPT_BASE = 'https://alexharper24.github.io/puppyconnection-website-repo/';
 const FOOTER_ANCHOR = '<li><a href="list-with-us.html#pricing">Pricing</a></li>';
 
@@ -1795,13 +1802,16 @@ ${others.length ? `<section class="band">
     const faqText = (h) => h.replace(/<\/p><p>/g, ' ').replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').trim();
     const brBody = `<main id="stateBreeders">\n<span id="content" tabindex="-1"></span>
 <section class="band" style="padding-bottom:1.4rem">
-  <div class="wrap">
+  <div class="wrap state-top">
+    <div>
     <p class="eyebrow"><a href="breeders.html" style="color:inherit">Breeders</a></p>
     <h1>Dog breeders in ${esc(S)}</h1>
     <div class="prose" style="margin-top:1rem">
       <p>Finding the right puppy starts with finding the right breeder. If you're looking for dog breeders in ${esc(S)}, we'd love to introduce you to some of the small, family breeders who share their puppies here on Puppy Connection.</p>
       <p>${heartSet ? `Whether you have your heart set on ${heartSet}, or you're still discovering which breed might be the best fit for your family, this is a wonderful place to start.` : `If you're still discovering which breed might be the best fit for your family, this is a wonderful place to start.`}</p>
     </div>
+    </div>
+    ${stateShape(S)}
   </div>
 </section>
 <section class="band band-warm">
@@ -1812,16 +1822,16 @@ ${others.length ? `<section class="band">
 </section>
 <section class="band" id="questions">
   <div class="wrap">
-    <div class="side-row">
+    <div class="two-thirds">
     <h2>Get to know your breeder</h2>
     <div class="prose no-cap">
       <p>We believe that getting to know the people behind your puppy is an important part of welcoming a new four-legged family member. Take some time to explore our ${esc(S)} breeder profiles, learn about their breeding programs, meet their available puppies, and ask questions about personality, parent dogs, health testing, and how their puppies are raised.</p>
       <p>One of the things we love about Puppy Connection is that you get to connect with the breeder or their designated representative. It's your opportunity to build a relationship, have meaningful conversations, and make an informed decision without unnecessary complications.</p>
       <p>Ready to meet your new best friend? Explore our available <a href="${pageFor.statePuppies(S)}">puppies for sale in ${esc(S)}</a>, get to know the breeders above, or browse our <a href="breeds.html">breed information</a> and <a href="tips-on-buying-a-puppy.html">helpful resources for bringing home a new puppy</a>. We're glad you're here!</p>
     </div>
+    <h2 class="stack-title">Questions families ask</h2>
+    ${breederFaq.map(([q, a]) => `<div class="stack-q"><h3>${esc(q)}</h3><div class="prose no-cap">${a.join('')}</div></div>`).join('\n    ')}
     </div>
-    <h2 class="side-title">Questions families ask</h2>
-    ${breederFaq.map(([q, a]) => `<div class="side-row side-q"><h3>${esc(q)}</h3><div class="prose no-cap">${a.join('')}</div></div>`).join('\n    ')}
   </div>
 </section>
 </main>`;

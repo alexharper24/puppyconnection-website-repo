@@ -123,6 +123,10 @@ h1+:is(p,.lede,.split){margin-top:1.1rem}
 :root.hdr-slim{--hdr-h:var(--hdr-slim)}
 .site-header{background:var(--sage);position:sticky;top:0;z-index:50;height:var(--hdr-h);margin-bottom:calc(var(--hdr-full) - var(--hdr-h));
   transition:height .2s ease,margin-bottom .2s ease}
+/* The same green stays in the full header's place at the top of the page, so a quick scroll up shows green rather than
+   the page's background while the bar grows back (Alex, 2026-12-27). */
+body::before{content:"";position:absolute;top:0;left:0;right:0;height:var(--hdr-full);background:var(--sage)}
+@media print{body::before{display:none}}
 .hdr{
   height:100%;max-width:var(--maxw);margin-inline:auto;padding:0 var(--gut);
   display:flex;align-items:center;gap:2rem;

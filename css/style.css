@@ -882,6 +882,51 @@ aside .guide-panel{margin-top:1rem}
 .bb-price{font-family:var(--cond);font-size:1.2rem;letter-spacing:.05em}
 .bb-note{font-size:.92rem;color:var(--muted);line-height:1.5;margin:.8rem 0 1.1rem}
 .bb-btn{display:block;width:100%;text-align:center}
+/* The breed push pages (Alex, 2026-12-23): the breed section and questions sit under the puppies. On a phone
+   or tablet the live figures and the button come straight under the heading, where an ad visitor lands. On a
+   desktop the price card stays beside the photo as on every breed page (Alex, 2026-12-27). */
+.bf{display:none}
+.bf-facts{margin:0;border-bottom:var(--rule);display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.bf-facts > div{padding:1.1rem 1.2rem;border-right:var(--rule)}
+.bf-facts > div:last-child{border-right:0}
+.bf-facts dt{font-family:var(--cond);font-size:.82rem;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+.bf-facts dd{margin:.25rem 0 0}
+.bf-facts b{display:block;font-family:var(--serif);font-size:1.25rem;font-weight:600;line-height:1.25}
+.bf-facts span{display:block;margin-top:.25rem;font-size:.9rem;line-height:1.4;color:var(--muted)}
+.bf-go{padding:1.1rem 1.2rem}
+.bf-go .btn{display:block;text-align:center}
+.bf-go p{margin:.6rem 0 0;font-size:.86rem;line-height:1.4;color:var(--muted)}
+/* The breed text and its guides sit in a green panel that follows the questions down the page, the way the photo
+   column does on a puppy's page, and stops level with the last answer (Alex, 2026-12-27). */
+.bq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:2rem clamp(1.5rem,4vw,3.4rem);align-items:start}
+.bq-panel{background:var(--sage);color:var(--cream-text);padding:clamp(1.4rem,2.4vw,2.1rem)}
+.bq-panel h2{color:#fff;margin:.35rem 0 .9rem}
+.bq-panel p:not(.eyebrow){color:var(--cream-text);line-height:1.6;margin:0 0 .85rem}
+.bq-guides{margin-top:1.5rem}
+.bq-guides .eyebrow{margin-bottom:.6rem}
+.bq-links{list-style:none;margin:0;padding:0}
+.bq-guides a{display:block;padding:.65rem 0;border-top:1px solid var(--sage-line);color:#fff;font-weight:500;text-decoration:none}
+.bq-guides a:hover{text-decoration:underline}
+.bq-guides > a{padding-bottom:0}
+.bq-list h2{margin:0 0 1.1rem}
+.bq-q{border-top:var(--rule);padding:1.2rem 0 1.3rem}
+.bq-q:last-child{padding-bottom:0}
+.bq-q h3{font-size:1.15rem;line-height:1.3;margin:0 0 .45rem}
+.bq-q p{margin:0 0 .6rem;max-width:70ch;line-height:1.6}
+.bq-q p:last-child{margin-bottom:0}
+@media(min-width:941px){.bq-panel{position:sticky;top:calc(var(--hdr-h) + 1.5rem);transition:top .2s ease}}
+@media(max-width:940px){
+  .bf{display:block;margin-top:1.4rem;border:2px solid var(--ink);background:var(--paper)}
+  .is-push .bt-buy{display:none}
+  .bq{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:760px){
+  .bf-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bf-facts > div,.bf-go{padding:.8rem .85rem}
+  .bf-facts > div:nth-child(2n){border-right:0}
+  .bf-facts > div:nth-child(n+3){border-top:var(--rule)}
+  .bf-facts b{font-size:1.1rem}
+}
 
 
 /* Buttons near the top of puppy and breeder pages, so a phone visitor reaches the breeder first (Alex, 2026-10-11) */

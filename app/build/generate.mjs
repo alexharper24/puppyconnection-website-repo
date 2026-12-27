@@ -1431,6 +1431,53 @@ ${shownMates.length ? `<section class="band band-warm">
       : BREED_FALLBACK[b.slug] ? `<img src="${BREED_FALLBACK[b.slug].file}-800.webp" style="object-position:${BREED_FALLBACK[b.slug].pos}" alt="${esc(b.name)}" loading="lazy" decoding="async" width="${w}" height="${hh}">` : ''}</div>`
       + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-foot"><span class="card-ready">${open ? `${open} available` : 'Between litters'}</span><span class="card-ready">${guidesFor(b.slug).length ? 'Guides' : ''}</span></div></div></a>`;
   };
+  // ---- the breed push (Alex, 2026-12-23): figures worked out from the live listings on every publish.
+  // The typical ready age is the middle half of the listed litters, birth to ready date in whole weeks. An age
+  // outside 6 to 26 weeks is left out as a likely typing slip, such as a ready date in the wrong year.
+  const readyAge = (list) => {
+    const litters = [...new Map(list.map((p) => [p.l.id, p.l])).values()];
+    const w = litters.map((l) => (Date.parse(l.ready_on) - Date.parse(l.born_on)) / 6048e5).filter((x) => x >= 6 && x <= 26).map(Math.round).sort((a, c) => a - c);
+    if (!w.length) return '';
+    const at = (q) => w[Math.round((w.length - 1) * q)];
+    return at(0.25) === at(0.75) ? `${at(0.25)} weeks` : `${at(0.25)} to ${at(0.75)} weeks`;
+  };
+  // No page says how many breeders there are (Amber through Alex, 2026-12-25), so the box names none, and
+  // none gives a running total of puppies (Alex, 2026-12-25), so the box and the answers say what is here in words.
+  const pushFigures = (b, open, shown, by) => {
+    const n = open.length, price = priceSpan(shown), age = readyAge(shown);
+    const sexes = ['male', 'female'].map((x) => open.filter((p) => p.sex === x).length);
+    const per = {};
+    for (const p of open) { const st = stateOf(p.br); if (st) per[st] = (per[st] || 0) + 1; }
+    const states = Object.keys(per).sort((a, c) => per[c] - per[a] || a.localeCompare(c));
+    const elsewhere = states.filter((s) => s !== 'Indiana');
+    const cell = (label, value, note) => `<div><dt>${label}</dt><dd><b>${value}</b><span>${note}</span></dd></div>`;
+    return {
+      tokens: { ...guideTokens(b, shown),
+        ready_age: age ? `The typical age for going home, across the litters listed here, is ${age}.` : '',
+        sexes: sexes[0] && sexes[1] ? `Both male and female ${b.name} puppies are listed right now.` : sexes[0] + sexes[1] === n && n > 1 ? `The ${b.name} puppies listed right now are all ${sexes[0] ? 'male' : 'female'}.` : '',
+        in_indiana: per.Indiana ? `Indiana breeders have ${b.name} puppies listed on Puppy Connection right now${elsewhere.length ? `, and more come from ${andList(elsewhere)}` : ''}.`
+          : `No ${b.name} puppies are listed by Indiana breeders right now${elsewhere.length ? `, and the ones here come from ${andList(elsewhere)}` : ''}.` },
+      strip: `<div class="bf"><dl class="bf-facts">${[
+        cell(`${esc(b.name)} puppies`, n ? 'Available now' : 'None listed today', by.length ? `${n ? 'From' : 'Recent litters from'} ${by.length === 1 ? 'a small family breeder' : 'small family breeders'}` : 'New litters appear here'),
+        price ? cell(n ? 'Price range' : 'Recent prices', price, 'Each breeder sets their own') : '',
+        age ? cell('Typical ready age', age, 'Each listing has its own date') : '',
+        cell('Delivery', 'Furry Freight', 'Can deliver. <a href="transportation.html">How it works</a>'),
+      ].join('')}</dl>
+      <div class="bf-go"><a class="btn btn-primary" href="#available">See the puppies</a><p>You connect with the breeder or their designated representative.</p></div></div>
+`,
+    };
+  };
+  const LINK = /\[([^\]]+)\]\(([a-z0-9-]+\.html)\)/g;
+  // A guide can be unpublished and a state page goes when its last breeder does, so a sentence linking a page
+  // this build does not write drops out. A broken link would fail site-checks and stop the publish.
+  const linkBuilt = (file) => (/^guide-/.test(file) ? GUIDES.some((g) => pageFor.guide(g.slug) === file)
+    : /^puppies-for-sale-in-/.test(file) ? statesListed.some((st) => pageFor.statePuppies(st) === file) : true);
+  const pushFill = (t, tokens) => String(t).replace(/\{\{(\w+)\}\}/g, (m, k) => {
+    if (!(k in tokens)) throw new Error(`breed page: unknown figure ${m}`);
+    return tokens[k];
+  }).replace(/\s+/g, ' ').trim().split(/(?<=[.?!]) (?=[A-Z])/).filter((x) => [...x.matchAll(LINK)].every((m) => linkBuilt(m[2]))).join(' ');
+  const pushHtml = (t, tokens) => { const s = esc(pushFill(t, tokens)).replace(LINK, '<a href="$2">$1</a>'); return s ? `<p>${s}</p>` : ''; };
+  const pushText = (t, tokens) => pushFill(t, tokens).replace(LINK, '$1');
   for (const b of listedBreeds) {
     const pups = D.puppies.filter((p) => p.b.slug === b.slug).sort(byStanding);
     const open = pups.filter((p) => !p.placed);
@@ -1460,16 +1507,18 @@ ${shownMates.length ? `<section class="band band-warm">
     // rest of the old guide folded under More about the breed. A breed without a highlights file
     // keeps the full guide layout.
     const hl = HIGHLIGHTS[b.slug];
+    const push = !!(hl && hl.faq.length);
+    const figures = push ? pushFigures(b, open, shown, by) : null;
     const seeAlso = alsoBreeds.length ? `<p>Comparing sizes? See ${linkList(alsoBreeds.map((x) => [pageFor.breed(x.slug), `${x.name} puppies`]))} too, since breeders draw the line between Bernedoodle sizes in different places.</p>` : '';
     const body = `<main id="breedPage">\n<span id="content" tabindex="-1"></span>
 <section class="band" style="padding-bottom:1.4rem">
   <div class="wrap">
     <p class="eyebrow"><a href="breeds.html" style="color:inherit">Breeds</a></p>
     <h1>${esc(b.name)} puppies for sale${where ? ` in ${esc(where)}` : ''}</h1>
-  </div>
+${push ? figures.strip : ''}  </div>
 </section>
 ${hl ? `<section class="band" style="padding-top:0">
-  <div class="wrap breed-top${guidesFor(b.slug).length ? ' has-guides' : ''}">
+  <div class="wrap breed-top${push ? ' is-push' : guidesFor(b.slug).length ? ' has-guides' : ''}">
     <div class="guide bt-text">
       <p class="breed-intro">${esc(hl.intro)}${bySentence}${stateSentence}</p>
       <ul class="highlights">${hl.points.map((x) => `<li><b>${esc(x.lead)}</b> ${esc(fillHighlight(x.text, b))}</li>`).join('')}</ul>
@@ -1478,7 +1527,7 @@ ${hl ? `<section class="band" style="padding-top:0">
     ${BREED_PHOTO[b.slug] ? `<figure class="breed-photo bt-photo">${photoImg(BREED_PHOTO[b.slug], '(max-width:940px) 1px, 40vw', { wh: false })}</figure>`
       : lead ? `<figure class="breed-photo bt-photo">${sidePhoto(lead, 720, 900, b.name)}${lead.local ? '' : `<span class="photo-cap">A ${esc(b.name)} ${lead.recent ? 'recently placed' : 'currently listed'}</span>`}</figure>`
       : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo bt-photo">${fallbackImg(b, '(max-width:940px) 1px, 40vw')}</figure>` : ''}
-    ${guidesFor(b.slug).length ? `<section class="guide-panel bt-guides" aria-label="${esc(b.name)} guides"><p class="eyebrow">${esc(b.name)} guides</p>${guideList(b.slug)}<a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}
+    ${!push && guidesFor(b.slug).length ? `<section class="guide-panel bt-guides" aria-label="${esc(b.name)} guides"><p class="eyebrow">${esc(b.name)} guides</p>${guideList(b.slug)}<a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}
     <div class="breed-buy bt-buy">
       <p class="eyebrow">${open.length ? `${esc(b.name)} puppies` : 'Recently listed'}</p>
       <div class="bb-row"><span class="bb-count">${open.length ? 'Available now' : 'None listed today'}</span>${priceSpan(shown) ? `<span class="bb-price">${priceSpan(shown)}</span>` : ''}</div>
@@ -1508,7 +1557,21 @@ ${hl ? `<section class="band" style="padding-top:0">
     ${grid(open.length ? open : pups, `No ${esc(b.name)} puppies are listed at the moment.`)}
   </div>
 </section>
-${others.length ? `<section class="band">
+${push ? `<section class="band" id="about-breed">
+  <div class="wrap bq">
+    <div class="bq-panel">
+      <p class="eyebrow eyebrow-light">The breed</p>
+      <h2>${esc(hl.about.heading)}</h2>
+      ${hl.about.paragraphs.map((t) => pushHtml(t, figures.tokens)).join('')}
+      ${guidesFor(b.slug).length ? `<section class="bq-guides" aria-label="${esc(b.name)} guides"><p class="eyebrow eyebrow-light">${esc(b.name)} guides</p>${guideList(b.slug, 'bq-links')}<a href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}
+    </div>
+    <div class="bq-list">
+      <h2>Questions families ask</h2>
+      ${hl.faq.map((x) => `<div class="bq-q"><h3>${esc(x.heading)}</h3>${x.paragraphs.map((t) => pushHtml(t, figures.tokens)).join('')}</div>`).join('\n      ')}
+    </div>
+  </div>
+</section>
+` : ''}${others.length ? `<section class="band${push ? ' band-warm' : ''}">
   <div class="wrap">
     <div class="sec-head"><div><p class="eyebrow">Also listed</p><h2>Other breeds</h2></div><a class="link-more" href="breeds.html">All breeds</a></div>
     <div class="grid grid-4">${others.map((x) => breedCard(x, 480, 320)).join('')}</div>
@@ -1526,7 +1589,8 @@ ${others.length ? `<section class="band">
       body, trail: [['Breeds', `${base}breeds.html`], [b.name, `${base}${pageFor.breed(b.slug)}`]], image: absolute(lead && (isWix(lead.src) ? wix(lead.src, 1200, 630) : shareSrc(lead.src))),
       // SEO plan P14. The puppies the page lists, in the order it shows them.
       ld: [{ '@type': 'ItemList', name: `${b.name} puppies`, numberOfItems: shown.length,
-        itemListElement: shown.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}${pageFor.puppy(p.slug)}`, name: `${p.name}, ${p.b.name}` })) }],
+        itemListElement: shown.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}${pageFor.puppy(p.slug)}`, name: `${p.name}, ${p.b.name}` })) },
+        ...(push ? [{ '@type': 'FAQPage', mainEntity: hl.faq.map((x) => ({ '@type': 'Question', name: x.heading, acceptedAnswer: { '@type': 'Answer', text: x.paragraphs.map((t) => pushText(t, figures.tokens)).filter(Boolean).join(' ') } })) }] : [])],
       images: [imageUrl(lead)],
     });
   }

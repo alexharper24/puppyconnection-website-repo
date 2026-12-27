@@ -541,10 +541,14 @@
     var scrim = document.querySelector('.f-scrim'), fsheet = document.querySelector('.f-sheet');
     var sheetBody = fsheet.querySelector('.f-sheet-body');
     var LENS = head.querySelector('.ft-search svg').outerHTML;
+    fEmpty.insertAdjacentHTML('beforebegin', '<p class="f-breed" hidden></p>');
+    var fBreed = document.querySelector('.f-breed');
     var blank = function () { return { breed: '', max: '', show: '', name: '' }; };
     var state = blank();
     var asked = qs('breed') || '';
-    if (BREEDS.some(function (b) { return b.name === asked; })) state.breed = asked;
+    // The home page search sends a breed's name, and a filtered address carries its slug.
+    var askedBreed = BREEDS.filter(function (b) { return b.name === asked || b.slug === asked; })[0];
+    if (askedBreed) state.breed = askedBreed.name;
     /* From the home page search: ?max= sets the price, ?q= fills the search box. A price that
        is not one of the menu's steps is added to the menu so it shows as chosen. */
     var askedMax = +(qs('max') || 0);
@@ -640,9 +644,25 @@
       if (showBtn) showBtn.textContent = current.length ? 'Show puppies' : 'No matches';
       var h = document.querySelector('#browseTitle');
       if (h) h.textContent = state.breed ? state.breed + ' puppies for sale' : 'Puppies for sale';
+      var br = BREEDS.filter(function (b) { return b.name === state.breed; })[0];
+      fBreed.hidden = !br;
+      fBreed.innerHTML = br ? '<a href="' + pageHref('breed', br.slug) + '">Learn more about the ' + esc(br.name) + '</a>' : '';
       renderTags();
     };
-    var setF = function (k, v) { state[k] = v; apply(); };
+    /* The address follows the breed, price and search, so a copied link opens to the same puppies
+       (Amber, 2026-12-26). It calls the browser's own replaceState, because Google's tag replaces
+       history.replaceState and would count every filter choice as a page view. */
+    var syncUrl = function () {
+      try {
+        var u = new URL(location.href), p = u.searchParams;
+        var b = BREEDS.filter(function (x) { return x.name === state.breed; })[0];
+        [['breed', b && b.slug], ['max', state.max], ['q', state.name.trim()]].forEach(function (x) {
+          if (x[1]) p.set(x[0], x[1]); else p.delete(x[0]);
+        });
+        History.prototype.replaceState.call(history, history.state, '', u.pathname + u.search + u.hash);
+      } catch (e) { /* the filter works without the address */ }
+    };
+    var setF = function (k, v) { state[k] = v; apply(); syncUrl(); };
 
     /* From the grid, the next click is almost always a listing, so warm the
        larger gallery rendition for the first few results. */
@@ -706,7 +726,7 @@
     });
     scrim.addEventListener('click', closeSheet);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !fsheet.hidden) closeSheet(); });
-    document.querySelector('[data-reset]').addEventListener('click', function () { state = blank(); apply(); });
+    document.querySelector('[data-reset]').addEventListener('click', function () { state = blank(); apply(); syncUrl(); });
     /* On a phone the bar stays pinned under the header, whose height changes with the
        width, so measure it rather than guess. */
     var pin = function () { var hd = document.querySelector('.site-header'); head.style.setProperty('--pin', (hd ? hd.offsetHeight : 0) + 'px'); };

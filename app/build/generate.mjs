@@ -275,7 +275,7 @@ const SEARCH_JS = `/* Puppy Connection breed search counts. Written by app/build
   'use strict';
   var sent = {};
   function slugOf(name) {
-    var b = (window.PC_BREEDS || []).filter(function (x) { return x.name === name; })[0];
+    var b = (window.PC_BREEDS || []).filter(function (x) { return x.name === name || x.slug === name; })[0]; // a filtered address carries the slug
     return b && b.slug;
   }
   function count(name) {

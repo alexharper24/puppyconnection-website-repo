@@ -1549,13 +1549,16 @@ ${hl ? `<section class="band" style="padding-top:0">
 </section>
 ${push ? `<section class="band" id="about-breed">
   <div class="wrap bq">
-    <div class="qa bq-text">
+    <div class="bq-panel">
+      <p class="eyebrow eyebrow-light">The breed</p>
       <h2>${esc(hl.about.heading)}</h2>
       ${hl.about.paragraphs.map((t) => pushHtml(t, figures.tokens)).join('')}
-      <h2>Questions families ask</h2>
-      ${hl.faq.map((x) => `<h3>${esc(x.heading)}</h3>${x.paragraphs.map((t) => pushHtml(t, figures.tokens)).join('')}`).join('\n      ')}
+      ${guidesFor(b.slug).length ? `<section class="bq-guides" aria-label="${esc(b.name)} guides"><p class="eyebrow eyebrow-light">${esc(b.name)} guides</p>${guideList(b.slug, 'bq-links')}<a href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}
     </div>
-    ${guidesFor(b.slug).length ? `<section class="guide-panel bq-guides" aria-label="${esc(b.name)} guides"><p class="eyebrow">${esc(b.name)} guides</p>${guideList(b.slug)}<a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}
+    <div class="bq-list">
+      <h2>Questions families ask</h2>
+      ${hl.faq.map((x) => `<div class="bq-q"><h3>${esc(x.heading)}</h3>${x.paragraphs.map((t) => pushHtml(t, figures.tokens)).join('')}</div>`).join('\n      ')}
+    </div>
   </div>
 </section>
 ` : ''}${others.length ? `<section class="band${push ? ' band-warm' : ''}">

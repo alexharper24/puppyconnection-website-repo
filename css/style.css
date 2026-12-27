@@ -70,9 +70,8 @@
 
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;
-  /* In-page links land below the sticky header (G1). --hdr-h is the header's measured height,
-     set by main.js; 152px is the tallest header measured without it (desktop, 2026-10-17). */
-  scroll-padding-top:calc(var(--hdr-h,152px) + .75rem)}
+  /* In-page links land below the sticky header (G1), which is always the slim bar by then. */
+  scroll-padding-top:calc(var(--hdr-slim) + 1.25rem)}
 body{
   margin:0;
   background:var(--paper);
@@ -117,17 +116,27 @@ h1+:is(p,.lede,.split){margin-top:1.1rem}
 .meta{font-family:var(--cond);font-size:.9rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 
 /* ---------- header ---------- */
-.site-header{background:var(--sage);position:sticky;top:0;z-index:50}
+/* A smaller header that becomes a slim bar once the page scrolls (Alex, 2026-12-26). js/main.js puts hdr-slim on
+   <html>. The margin takes up the height the bar gives back, so the page below never moves, and everything pinned
+   under the header reads --hdr-h. */
+:root{--hdr-full:7.2rem;--hdr-slim:4.4rem;--hdr-h:var(--hdr-full)}
+:root.hdr-slim{--hdr-h:var(--hdr-slim)}
+.site-header{background:var(--sage);position:sticky;top:0;z-index:50;height:var(--hdr-h);margin-bottom:calc(var(--hdr-full) - var(--hdr-h));
+  transition:height .2s ease,margin-bottom .2s ease}
 .hdr{
-  max-width:var(--maxw);margin-inline:auto;padding:.85rem var(--gut);
+  height:100%;max-width:var(--maxw);margin-inline:auto;padding:0 var(--gut);
   display:flex;align-items:center;gap:2rem;
 }
 .brand{display:flex;flex-direction:column;gap:.15rem;flex:0 1 auto;min-width:0;text-decoration:none}
-.brand img{width:clamp(150px,17vw,208px);height:auto}
+.brand img{width:150px;height:auto;transition:width .2s ease}
 .brand small{
   font-family:var(--serif);font-size:.72rem;font-style:italic;
   color:var(--cream-text);letter-spacing:.01em;
+  max-height:1.6em;white-space:nowrap;transition:max-height .2s ease,opacity .15s ease;
 }
+.hdr-slim .brand{gap:0}
+.hdr-slim .brand img{width:112px}
+.hdr-slim .brand small{max-height:0;opacity:0}
 .nav{margin-left:auto;display:flex;align-items:center;gap:clamp(.9rem,2.2vw,2rem)}
 .nav a{
   font-family:var(--cond);font-size:1rem;letter-spacing:.12em;text-transform:uppercase;
@@ -140,15 +149,16 @@ h1+:is(p,.lede,.split){margin-top:1.1rem}
 .nav .btn-list:hover{background:var(--gold);color:var(--ink);border-bottom-color:var(--gold)}
 .burger{display:none;margin-left:auto;background:none;border:1px solid var(--sage-line);color:var(--cream-text);
   font-family:var(--cond);letter-spacing:.12em;text-transform:uppercase;padding:.5rem .8rem;cursor:pointer}
+@media(min-width:901px) and (max-width:1000px){.nav{gap:.9rem}}
 @media(max-width:900px){
   /* Full height rather than a short dropdown with the page showing beneath it.
-     Sits below the sticky header (z-index 50) so the logo and close stay put;
-     --hdr-h is measured in main.js because the header height is not fixed. */
+     Sits below the sticky header (z-index 50) so the logo and close stay put. */
+  :root{--hdr-full:6.2rem;--hdr-slim:3.75rem}
   .nav{
     display:none;position:fixed;inset:0;z-index:40;
     background:var(--sage);overflow-y:auto;overscroll-behavior:contain;
     flex-direction:column;align-items:stretch;gap:0;
-    padding:calc(var(--hdr-h,86px) + 1.6rem) var(--gut) 2.4rem;
+    padding:calc(var(--hdr-h) + 1.6rem) var(--gut) 2.4rem;
   }
   .nav.open{display:flex}
   .nav a{
@@ -167,8 +177,8 @@ h1+:is(p,.lede,.split){margin-top:1.1rem}
   .burger{display:block}
   /* Alex, 2026-11-01: a smaller logo so the sticky header takes less of a phone screen, and a menu button
      that is easier to read and tap (44px). */
-  .hdr{padding-top:.55rem;padding-bottom:.55rem}
   .brand img{width:118px}
+  .hdr-slim .brand img{width:92px}
   .brand small{font-size:max(.64rem,12px)}
   .burger{font-size:.95rem;padding:.65rem 1.05rem;min-height:44px}
   body.nav-open{overflow:hidden}
@@ -392,7 +402,7 @@ h1+:is(p,.lede,.split){margin-top:1.1rem}
 .profile-top .profile-actions{margin-bottom:2rem}
 /* G10: on a wide screen a short sidebar beside long text travels with the reader and comes to
    rest level with the end of the text, so the right column never sits empty beside the prose. */
-@media(min-width:941px){.split > aside{position:sticky;top:calc(var(--hdr-h,152px) + 1.5rem)}}
+@media(min-width:941px){.split > aside{position:sticky;top:calc(var(--hdr-h) + 1.5rem);transition:top .2s ease}}
 .gallery-main{aspect-ratio:3/2;overflow:hidden;border:var(--rule);background:var(--paper-warm)}
 /* Contain here, not cover. At 3:2 the landscape majority fills the box
    exactly, so only a portrait letterboxes, and on the page where you are
@@ -741,7 +751,7 @@ h1+:is(p,.lede,.split){margin-top:1.1rem}
 
 /* ---------- browse filter bar on a phone ---------- */
 @media(max-width:760px){
-  .avail-head{position:sticky;top:var(--pin,64px);z-index:40;background:var(--paper);
+  .avail-head{position:sticky;top:var(--hdr-h);transition:top .2s ease;z-index:40;background:var(--paper);
     margin-inline:calc(var(--gut) * -1);padding:.6rem var(--gut) .7rem;border-bottom:var(--rule);
     box-shadow:0 8px 14px -12px rgba(38,38,38,.5)}
   .avail-head .count-sort{display:none}

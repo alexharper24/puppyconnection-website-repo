@@ -225,14 +225,15 @@
   var burger = document.querySelector('.burger');
   if (burger) {
     var nav = document.querySelector('.nav');
-    var header = document.querySelector('.site-header');
-    /* The full-height menu starts below the sticky header, whose height varies
-       with the logo and tagline, so measure it rather than guess. */
-    var sizeNav = function () {
-      document.documentElement.style.setProperty('--hdr-h', header.offsetHeight + 'px');
+    /* The header becomes a slim bar once the page scrolls (Alex, 2026-12-26). It turns on and off at different
+       points, so a small scroll back and forth cannot make it flicker. css/style.css holds both heights. */
+    var root = document.documentElement, slim = false;
+    var sizeHeader = function () {
+      var y = window.scrollY, want = slim ? y > 45 : y > 80;
+      if (want !== slim) { slim = want; root.classList.toggle('hdr-slim', slim); }
     };
-    sizeNav();
-    addEventListener('resize', sizeNav);
+    sizeHeader();
+    addEventListener('scroll', sizeHeader, { passive: true });
 
     var setNav = function (open) {
       nav.classList.toggle('open', open);
@@ -762,10 +763,6 @@
     scrim.addEventListener('click', closeSheet);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !fsheet.hidden) closeSheet(); });
     document.querySelector('[data-reset]').addEventListener('click', function () { state = blank(); apply(); syncUrl(); });
-    /* On a phone the bar stays pinned under the header, whose height changes with the
-       width, so measure it rather than guess. */
-    var pin = function () { var hd = document.querySelector('.site-header'); head.style.setProperty('--pin', (hd ? hd.offsetHeight : 0) + 'px'); };
-    pin(); window.addEventListener('resize', pin);
     apply();
   }
 

@@ -37,6 +37,7 @@ import { publishSite, publishIfDue, publishNow } from '../lib/publish.js';
 import { exportSite } from '../lib/shape.js';
 import { dirtyStmt } from '../lib/store.js';
 import { build } from '../build/generate.mjs';
+import { RECORD_VERSION, indianaDate, nextRecord } from '../build/page-dates.mjs';
 import { INFO_PAGES } from '../build/info-pages.mjs';
 import { loadTopics } from '../build/guides.mjs';
 import { exportData } from './export-data.mjs';
@@ -278,7 +279,7 @@ async function part1() {
   }
   const g = build({ dataDir, out, guides: path.join(APP, 'dev/fixtures/guides') });
   const pupCount = JSON.parse(fs.readFileSync(path.join(dataDir, 'data/puppies.json'), 'utf8')).length;
-  check('the generator builds one page per puppy, breed and breeder, and two per state', g.puppies === pupCount && g.states >= 1 && g.pages === pupCount + g.breeds + g.breederPages + 5 + INFO_PAGES.length + 2 * g.states + g.guides + g.topics + (g.guides + g.topics ? 1 : 0) + g.cities, JSON.stringify(g));
+  check('the generator builds one page per puppy, breed and breeder, and two per state', g.puppies === pupCount && g.states >= 1 && g.pages === pupCount + g.breeds + g.breederPages + 6 + INFO_PAGES.length + 2 * g.states + g.guides + g.topics + (g.guides + g.topics ? 1 : 0) + g.cities, JSON.stringify(g));
   const chk = siteChecks(out);
   check('the generated site passes check_site.py (breeder dash check off)', chk.ok, chk.out.split('\n').filter((l) => /ERROR|error\(s\)/.test(l)).slice(0, 6).join('\n'));
   const pup = fs.readFileSync(path.join(out, 'puppy-pepper-havanese-test.html'), 'utf8');
@@ -395,6 +396,50 @@ async function part1() {
   }
   const sitemap = fs.readFileSync(path.join(out, 'sitemap.xml'), 'utf8');
   check('sitemap.xml lists every generated page but the noindex ones', (sitemap.match(/<loc>/g) || []).length === g.pages - g.unlisted && sitemap.includes('/puppy-pepper-havanese-test.html') && sitemap.includes('/puppies-for-sale-in-indiana.html'));
+  // Page dates in the sitemap (Alex, 2026-12-27, build/page-dates.mjs).
+  const rec0 = JSON.parse(fs.readFileSync(path.join(out, 'page-dates.json'), 'utf8'));
+  check('with no record of the live site, no page is given a date', !sitemap.includes('<lastmod>') && Object.keys(rec0.pages).length === g.pages - g.unlisted && Object.values(rec0.pages).every((x) => x[1] === null));
+  const redo = (dir, name, days, prev) => {
+    const to = path.join(TMP, name);
+    build({ dataDir: dir, out: to, guides: path.join(APP, 'dev/fixtures/guides'), pageDates: prev, now: Date.now() + days * 864e5 });
+    return { rec: JSON.parse(fs.readFileSync(path.join(to, 'page-dates.json'), 'utf8')), map: fs.readFileSync(path.join(to, 'sitemap.xml'), 'utf8') };
+  };
+  const moved = (a, b) => Object.keys(b.pages).filter((f) => (a.pages[f] || [])[1] !== b.pages[f][1]).sort();
+  const later = redo(dataDir, 'out-dates1', 3, rec0);
+  check('a later publish with no data change moves no date', moved(rec0, later.rec).length === 0 && !later.map.includes('<lastmod>'), moved(rec0, later.rec).slice(0, 5).join(' '));
+  const editDir = path.join(TMP, 'repo-edit'), pupFile = path.join(editDir, 'data/puppies.json');
+  fs.cpSync(dataDir, editDir, { recursive: true });
+  const edited = JSON.parse(fs.readFileSync(pupFile, 'utf8'));
+  edited.find((p) => p.slug === 'pepper-havanese-test').about.push('She now sleeps through the night.');
+  fs.writeFileSync(pupFile, JSON.stringify(edited));
+  const firstEdit = redo(editDir, 'out-dates2', 4, later.rec);
+  const day4 = indianaDate(Date.now() + 4 * 864e5);
+  check("one puppy's new description dates her page and no other", moved(later.rec, firstEdit.rec).join() === 'puppy-pepper-havanese-test.html' && firstEdit.rec.pages['puppy-pepper-havanese-test.html'][1] === day4
+    && (firstEdit.map.match(/<lastmod>/g) || []).length === 1 && firstEdit.map.includes(`/puppy-pepper-havanese-test.html</loc><lastmod>${day4}</lastmod>`), moved(later.rec, firstEdit.rec).slice(0, 5).join(' '));
+  const again = redo(editDir, 'out-dates3', 6, firstEdit.rec);
+  check('the publish after that gives the same dates to the byte', again.map === firstEdit.map && JSON.stringify(again.rec) === JSON.stringify(firstEdit.rec));
+  check('a page new since the last publish is dated that day, and a new way of taking fingerprints moves nothing',
+    nextRecord({ 'a.html': 'x', 'b.html': 'y' }, { version: RECORD_VERSION, pages: { 'a.html': ['x', '2026-12-01'] } }, '2026-12-27').pages['b.html'][1] === '2026-12-27'
+    && nextRecord({ 'a.html': 'new' }, { version: RECORD_VERSION - 1, pages: { 'a.html': ['x', '2026-12-01'] } }, '2026-12-27').pages['a.html'][1] === '2026-12-01');
+  // New arrivals (Alex, 2026-12-27): first listed in the last 14 days, by published_at, and the 12 newest when none were.
+  const arrivals = (days) => {
+    const list = JSON.parse(fs.readFileSync(path.join(dataDir, 'data/puppies.json'), 'utf8'));
+    const open = list.filter((p) => p.availability === 'available');
+    for (const p of list) p.published_at = iso(Date.now() - 90 * 864e5);
+    open.slice(0, days.length).forEach((p, i) => { p.published_at = iso(Date.now() - days[i] * 864e5); });
+    fs.writeFileSync(pupFile, JSON.stringify(list));
+    const to = path.join(TMP, 'out-new');
+    build({ dataDir: editDir, out: to, guides: path.join(APP, 'dev/fixtures/guides') });
+    const h = fs.readFileSync(path.join(to, 'new-puppies.html'), 'utf8');
+    const main = h.slice(h.indexOf('<main'), h.indexOf('</main>'));
+    return { h: main, cards: [...main.matchAll(/<a class="card" href="puppy-([^"]+)\.html">/g)].map((m) => m[1]), open: open.map((p) => p.slug), map: fs.readFileSync(path.join(to, 'sitemap.xml'), 'utf8'), home: fs.readFileSync(path.join(to, 'index.html'), 'utf8') };
+  };
+  const na = arrivals([13, 2, 15]);
+  check('New arrivals lists the available puppies first listed in the last 14 days, newest first, each with its date',
+    na.cards.join() === [na.open[1], na.open[0]].join() && (na.h.match(/>Listed [A-Z][a-z]+ \d+, \d{4}</g) || []).length === 2 && !/\d+ (new )?puppies/.test(na.h), na.cards.join(' '));
+  check('New arrivals is in the sitemap and the footer, and not in the menu', na.map.includes('/new-puppies.html</loc>') && na.home.split('href="new-puppies.html"').length === 2 && na.home.indexOf('href="new-puppies.html"') > na.home.indexOf('<footer'));
+  const old = arrivals([]);
+  check('with nothing new in 14 days it shows the 12 newest and says so', old.cards.length === Math.min(12, old.open.length) && old.h.includes('No breeder has listed a new puppy in the last 14 days.'), String(old.cards.length));
   const dataJs = fs.readFileSync(path.join(out, 'data/data.js'), 'utf8');
   check('each listing carries a 4:5 phone photo cropped around its focus point, Cap\'n Crunch at its hand-set 0.6 (migration 0007)',
     /"lead_tall":"https:\/\/static\.wixstatic\.com\/media\/8d80ac_f00c67917ee9451d8a12729457e762ee~mv2\.jpg\/v1\/crop\/x_360,y_0,w_576,h_720\/fill\/w_480,h_600,/.test(dataJs)

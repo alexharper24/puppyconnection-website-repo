@@ -1126,6 +1126,9 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
 /* Amber's tagline, option A (2026-10-28): the line on a charcoal band, FAMILY in the gold capitals of the current site. */
 .brand-message-dark{background:var(--sage)}
 .brand-message-dark p{color:#f3efe4}
+/* One line on a computer, so the band under the home photo is a caption rather than a second bar as tall as the header
+   (Alex, 2026-12-27). Phones keep two lines. */
+@media(min-width:941px){.brand-message-dark{padding:1.1rem 0}.brand-message-dark p{max-width:none}}
 .brand-message .fam{font-family:var(--cond);font-style:normal;font-weight:600;letter-spacing:.16em;color:var(--gold);font-size:1.12em}
 
 /* How it works as four photo cards (Amber, 2026-10-28): an arched photo, a numbered circle on the

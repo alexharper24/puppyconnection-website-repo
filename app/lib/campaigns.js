@@ -249,7 +249,7 @@ export async function startBreederCampaign(env, id) {
   return n;
 }
 
-async function deliver(env, messages, template = 'campaign') {
+export async function deliver(env, messages, template = 'campaign') {
   const mode = env.EMAIL_MODE;
   if (mode === 'log') {
     const t = now();

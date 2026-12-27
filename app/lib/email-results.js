@@ -15,6 +15,8 @@
 
 import { now, timingSafeEqual, sha256hex } from './util.js';
 import { auditStmt } from './store.js';
+import { clearAlertStmts } from './subscribers.js';
+import { alertAddress, stopEverythingStmts } from './breed-alerts.js';
 
 export const RESULT_KINDS = ['delivered', 'bounced', 'complained', 'opened', 'clicked', 'unsubscribed'];
 const EVENT_KIND = {
@@ -82,10 +84,12 @@ async function count(env, campaignId, providerId, kind, at = now()) {
 }
 
 /** Take an address off after a permanent bounce or a spam report, as the email's own unsubscribe link would. */
-function takeOff(env, send, why) {
+async function takeOff(env, send, why) {
   const t = now();
   if (send.subscriberId) {
+    const who = await env.DB.prepare('SELECT email FROM subscribers WHERE id = ?').bind(send.subscriberId).first();
     return [
+      ...(who ? clearAlertStmts(env, who.email) : []),
       env.DB.prepare("UPDATE subscribers SET status = 'unsubscribed', unsubscribed_at = ?, name = NULL, source = NULL, import_batch = NULL, created_at = ? WHERE id = ? AND status != 'unsubscribed'")
         .bind(t, t, send.subscriberId),
       auditStmt(env, 'system', 'resend', `subscriber.${why}`, 'subscriber', send.subscriberId, null, null),
@@ -102,14 +106,20 @@ export async function recordResendEvent(env, event) {
   const kind = EVENT_KIND[event && event.type];
   const providerId = event && event.data && event.data.email_id;
   if (!kind || !providerId) return { ignored: 'kind' };
-  const send = await sendFor(env, String(providerId));
-  if (!send) return { ignored: 'not a list or breeder email' };
-  const fresh = await count(env, send.campaignId, String(providerId), kind);
   // Resend's email.bounced is a permanent rejection (resend.com/docs/dashboard/webhooks/event-types). A bounce
   // marked Temporary or Transient is counted and the address stays.
   const bounceType = String((event.data.bounce && event.data.bounce.type) || '').toLowerCase();
   const off = kind === 'complained' ? 'complained' : kind === 'bounced' && !/^(temporary|transient)/.test(bounceType) ? 'bounced' : null;
-  if (off) await env.DB.batch(takeOff(env, send, off));
+  const send = await sendFor(env, String(providerId));
+  if (!send) {
+    // A breed alert (lib/breed-alerts.js). A permanent bounce or a spam report stops everything to the address.
+    const email = off && await alertAddress(env, String(providerId));
+    if (!email) return { ignored: 'not a list or breeder email' };
+    await env.DB.batch([...stopEverythingStmts(env, email), auditStmt(env, 'system', 'resend', `breed_alert.${off}`, 'breed_alert', String(providerId), null, null)]);
+    return { alert: true, kind, off };
+  }
+  const fresh = await count(env, send.campaignId, String(providerId), kind);
+  if (off) await env.DB.batch(await takeOff(env, send, off));
   return { campaign: send.campaignId, kind, fresh, off: off || null };
 }
 

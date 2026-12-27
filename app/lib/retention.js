@@ -11,6 +11,8 @@
 //   unsubscribed       the address, its state, the date and its unsubscribe link stay, so it is
 //                      never emailed again. The name, how and when it joined, the import batch,
 //                      its send rows for finished emails and its list emails in the email log go
+//   breed alerts       breeds picked go when the family unsubscribes. The record of which puppies each
+//                      address was sent, and those emails in the email log, go after 90 days
 //   closed accounts    30 days after an operator marks the close request closed, the profile,
 //                      breeds raised, photos, videos, documents, litters, puppies, saved parents,
 //                      people on the account and every session go, with their files in R2 and
@@ -32,6 +34,7 @@
 import { now } from './util.js';
 import { auditStmt, dirtyStmt } from './store.js';
 import { streamMode, removeVideo } from './stream.js';
+import { tidyAlerts } from './breed-alerts.js';
 import { deleteSignings, expireSignings } from './guarantees.js';
 
 const DAY = 86400000;
@@ -153,7 +156,7 @@ async function tidyUnsubscribed(env) {
      WHERE s.status = 'unsubscribed' AND c.status = 'sent' LIMIT ?`;
   // to_addr first, so the comparison uses email_log_to (migrations/0060). Both columns hold the
   // address as lowercased by lib/subscribers.js.
-  const logs = `SELECT e.id FROM subscribers s JOIN email_log e ON e.to_addr = s.email WHERE s.status = 'unsubscribed' AND e.template = 'campaign' LIMIT ?`;
+  const logs = `SELECT e.id FROM subscribers s JOIN email_log e ON e.to_addr = s.email WHERE s.status = 'unsubscribed' AND e.template IN ('campaign', 'breed_alert') LIMIT ?`;
   const n = async (sql) => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM (${sql})`).bind(lim).first()).n;
   const counts = { rows: await n(tidy), sends: await n(sends), log: await n(logs) };
   if (!counts.rows && !counts.sends && !counts.log) return { ...counts, batches: 0 };
@@ -289,6 +292,8 @@ export async function retentionJob(env, { nowMs = Date.now() } = {}) {
   for (const a of await dueAccounts(env, cut.close)) accounts.push(await removeAccount(env, a, budget));
   const payments = await prunePayments(env, cut.payment);
   const unsubscribed = await tidyUnsubscribed(env);
+  // migrations/0131. Breed alerts.
+  const alerts = await tidyAlerts(env, nowMs);
   const notes = await pruneOld(env, 'operator_notes', cut.audit);
   const reports = await pruneOld(env, 'listing_reports', cut.audit);
   // migrations/0105. Signing links that ran out unsigned.
@@ -307,5 +312,6 @@ export async function retentionJob(env, { nowMs = Date.now() } = {}) {
     unsubscribed_tidied: unsubscribed.rows,
     unsubscribed_sends_deleted: unsubscribed.sends,
     unsubscribed_log_deleted: unsubscribed.log,
+    breed_alert_rows_deleted: alerts,
   };
 }

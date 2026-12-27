@@ -10,6 +10,7 @@ import {
 } from '../lib/util.js';
 import { privacyPage, termsPage } from './legal.js';
 import { addSubscriber, unsubscribeToken } from '../lib/subscribers.js';
+import { alertSettings, alertBreeds, addAlerts, alertPerson, setAlerts, unsubscribeAlertToken, MAX_BREEDS } from '../lib/breed-alerts.js';
 import { verifyResendSignature, recordResendEvent, recordUnsubscribe, recordBreederStop } from '../lib/email-results.js';
 import {
   owned, loadBreeder, requireApproved, requireDrafting, settings, auditStmt, dirtyStmt, checkVersion,
@@ -3008,7 +3009,8 @@ async function dataPublished(request, env) {
 
 async function dataExport(request, env) {
   const exp = await exportSite(env);
-  return json({ generation: exp.generation, counts: exp.counts, files: exp.files }, 200, { 'cache-control': 'no-store' });
+  const { form } = await alertSettings(env);
+  return json({ generation: exp.generation, counts: exp.counts, files: exp.files, features: { breed_alerts: form } }, 200, { 'cache-control': 'no-store' });
 }
 
 // ------------------------------------------------------------------ the mailing list
@@ -3031,6 +3033,63 @@ async function subscribe(request, env) {
   const r = await addSubscriber(env, { email: form.get('email'), name: form.get('name'), source: 'site' });
   if (!r.ok) return done('That address did not look right', 'Go back and check the email address, then try again.', 400);
   return done("You're on the list", 'Thanks for signing up. We will email you about new puppies and news from Puppy Connection, and every email has a link to unsubscribe.');
+}
+
+// ------------------------------------------------------------------ breed alerts (lib/breed-alerts.js, migrations/0131)
+
+const TOO_MANY = `You can pick up to ${MAX_BREEDS} breeds. Go back and leave some out.`;
+
+/** The form on the site. The answer is the same whether or not the address had alerts already, so it tells nobody who is signed up. */
+async function alertSignup(request, env) {
+  const origin = request.headers.get('origin');
+  const site = siteOrigin(env);
+  if (origin && origin !== new URL(request.url).origin && origin !== site) throw forbidden('Cross-site request refused.');
+  const back = site ? `${site}/new-puppies.html` : '/';
+  const done = (title, text, status = 200) => html(page(title, `<h1>${esc(title)}</h1><p>${text}</p><p><a class="btn btn-primary" href="${esc(back)}">Back to Puppy Connection</a></p>`), status);
+  if (!(await alertSettings(env)).form) return done('Breed alerts are not open yet', 'Please check back soon.', 404);
+  const form = await request.formData();
+  if (String(form.get('website') || '')) return done('We will email you', 'Thanks for signing up.');
+  if (env.AUTH_LIMITER) {
+    const { success } = await env.AUTH_LIMITER.limit({ key: `sub:${request.headers.get('cf-connecting-ip') || 'local'}` });
+    if (!success) return done('Please try again in a minute', 'Too many sign-ups came from here just now.', 429);
+  }
+  const r = await addAlerts(env, { email: form.get('email'), slugs: form.getAll('breed').map(String).filter(Boolean) });
+  if (!r.ok) {
+    return r.reason === 'email' ? done('That address did not look right', 'Go back and check the email address, then try again.', 400)
+      : r.reason === 'many' ? done('That is a lot of breeds', TOO_MANY, 400) : done('Pick a breed first', 'Go back and pick at least one breed, then try again.', 400);
+  }
+  const news = String(form.get('news') || '') === '1';
+  if (news) await addSubscriber(env, { email: form.get('email'), source: 'site' });
+  const names = r.breeds.map(esc);
+  const said = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
+  return done('We will email you', `We will email you when a breeder lists a new ${said} puppy, once a day at most. Every email has a link to change your breeds and a link to stop.${news ? ' You are on the list for Puppy Connection news as well.' : ''}`);
+}
+
+const alertGone = () => html(page('Link not recognized', '<h1>That link no longer works</h1><p>You may have stopped these emails already. You can sign up again on our New arrivals page.</p>'), 400);
+
+/** The change link in every alert. GET changes nothing. */
+async function alertPage(request, env) {
+  const p = await alertPerson(env, new URL(request.url).searchParams.get('t') || '');
+  if (!p) return alertGone();
+  const all = await alertBreeds(env);
+  const have = all.filter((b) => p.slugs.includes(b.slug)), rest = all.filter((b) => !p.slugs.includes(b.slug));
+  const options = rest.map((b) => `<option value="${esc(b.slug)}">${esc(b.name)}</option>`).join('');
+  return html(page('Change your breeds', `<h1>Change your breeds</h1>
+<p>We email ${esc(p.email)} when a breeder lists a new puppy of these breeds. Untick a breed to stop its emails.</p>
+<form method="post" action="/alerts"><input type="hidden" name="t" value="${esc(p.token)}">
+${have.map((b) => `<label class="check"><input type="checkbox" name="breed" value="${esc(b.slug)}" checked> ${esc(b.name)}</label>`).join('\n')}
+${[1, 2, 3].map((n) => `<div class="field"><label for="add-${n}">${n === 1 ? 'Add a breed' : 'Add another breed'}</label><select id="add-${n}" name="breed"><option value="">Choose a breed</option>${options}</select></div>`).join('\n')}
+<button class="btn btn-primary" type="submit">Save my breeds</button></form>
+<form method="post" action="/unsubscribe"><input type="hidden" name="t" value="${esc(p.token)}"><input type="hidden" name="a" value="1">
+<p>Or stop every email from Puppy Connection.</p><button class="btn" type="submit">Unsubscribe from everything</button></form>`));
+}
+
+async function alertSave(request, env) {
+  const form = await request.formData();
+  const r = await setAlerts(env, String(form.get('t') || ''), form.getAll('breed').map(String).filter(Boolean));
+  if (!r.ok) return r.reason === 'many' ? html(page('That is a lot of breeds', `<h1>That is a lot of breeds</h1><p>${TOO_MANY}</p>`), 400) : alertGone();
+  if (!r.breeds.length) return html(page('Breed alerts are off', `<h1>Breed alerts are off</h1><p>We will not send ${esc(r.email)} any more breed alerts. If you also get Puppy Connection news, those emails still come and each has its own link to stop.</p>`));
+  return html(page('Your breeds are saved', `<h1>Your breeds are saved</h1><p>We will email ${esc(r.email)} about these breeds.</p><ul>${r.breeds.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>`));
 }
 
 // ------------------------------------------------------------------ report a listing (workplan A5)
@@ -3068,10 +3127,10 @@ async function reportSubmit(request, env, ctx) {
 
 /** GET changes nothing, because mail scanners open links first. The button posts. */
 function unsubscribePage(request) {
-  const q = new URL(request.url).searchParams, t = q.get('t') || '', c = q.get('c') || '';
+  const q = new URL(request.url).searchParams, t = q.get('t') || '', c = q.get('c') || '', a = q.get('a') === '1' ? '1' : '';
   return html(page('Unsubscribe', `<h1>Unsubscribe from Puppy Connection emails</h1>
 <p>Press the button and we will stop sending you our emails.</p>
-<form method="post" action="/unsubscribe"><input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="c" value="${esc(c)}">
+<form method="post" action="/unsubscribe"><input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="c" value="${esc(c)}"><input type="hidden" name="a" value="${a}">
 <button class="btn btn-primary" type="submit">Unsubscribe</button></form>`));
 }
 
@@ -3079,7 +3138,14 @@ function unsubscribePage(request) {
 async function unsubscribe(request, env) {
   const url = new URL(request.url);
   let t = url.searchParams.get('t') || '', c = url.searchParams.get('c') || '';
-  if (!t) { const form = await request.formData().catch(() => null); t = String(form?.get('t') || ''); c = String(form?.get('c') || ''); }
+  let a = url.searchParams.get('a') || '';
+  if (!t) { const form = await request.formData().catch(() => null); t = String(form?.get('t') || ''); c = String(form?.get('c') || ''); a = String(form?.get('a') || ''); }
+  // a=1 marks the link in a breed alert, which stops everything as a list email's link does. The family's row goes
+  // with it, so the same link pressed again has nothing left to stop and says so.
+  if (a === '1') {
+    const gone = await unsubscribeAlertToken(env, t);
+    return html(page('Unsubscribed', `<h1>You are unsubscribed</h1><p>${gone ? esc(gone.email) : 'This address'} will not get Puppy Connection emails any more, and the breeds you picked are cleared. If that was a mistake, you can sign up again on the site.</p>`));
+  }
   const row = await unsubscribeToken(env, t);
   if (!row) return html(page('Link not recognized', '<h1>That link was not recognized</h1><p>If you still get our emails, reply to one and we will take you off the list.</p>'), 400);
   // The email the link came in counts the unsubscribe, once, and only if this person was still on the list.
@@ -3458,6 +3524,9 @@ const ROUTES = [
   ['POST', /^\/auth\/google\/onetap$/, oneTapSignIn],
   ['GET', /^\/api\/config$/, config],
   ['POST', /^\/subscribe$/, subscribe],
+  ['POST', /^\/alerts\/signup$/, alertSignup],
+  ['GET', /^\/alerts$/, alertPage],
+  ['POST', /^\/alerts$/, alertSave],
   ['GET', /^\/report$/, reportPage],
   ['POST', /^\/report$/, reportSubmit],
   ['GET', /^\/unsubscribe$/, (r) => unsubscribePage(r)],

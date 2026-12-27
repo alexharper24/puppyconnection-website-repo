@@ -177,12 +177,12 @@ async function body() {
   }
 
   // The jobs only the timers run, run once here, because a freshly reset database has no run of them (2026-12-05).
-  for (const j of ['campaigns', 'videos', 'photos', 'inactivity']) {
+  for (const j of ['campaigns', 'videos', 'photos', 'inactivity', 'drafts']) {
     const ran = await req(ADMIN, 'POST', `/api/jobs/${j}/run`, {});
     check(`Run now runs the ${j} job`, ran.status === 200 && ran.data.ok, JSON.stringify(ran.data));
   }
   const jobs = (await req(ADMIN, 'GET', '/api/jobs')).data;
-  check('the admin shows a last run for all ten jobs, sending to the mailing list, the video and photo checks, the inactivity schedule and retention included', jobs.length === 10 && jobs.some((j) => j.job === 'retention') && jobs.some((j) => j.job === 'campaigns') && jobs.some((j) => j.job === 'videos') && jobs.some((j) => j.job === 'photos') && jobs.some((j) => j.job === 'inactivity') && jobs.every((j) => j.last_run_at && !j.last_error), JSON.stringify(jobs));
+  check('the admin shows all eleven jobs that are on, and not breed alerts while they are off, sending to the mailing list, the video and photo checks, the inactivity schedule and retention included', jobs.length === 11 && !jobs.some((j) => j.job === 'breed_alerts') && jobs.some((j) => j.job === 'retention') && jobs.some((j) => j.job === 'campaigns') && jobs.some((j) => j.job === 'videos') && jobs.some((j) => j.job === 'photos') && jobs.some((j) => j.job === 'inactivity') && jobs.every((j) => j.last_run_at && !j.last_error), JSON.stringify(jobs));
   check('an unknown job is refused', (await req(ADMIN, 'POST', '/api/jobs/nothing/run', {})).status === 404);
   check('Run now refuses a request from another site', (await fetch(`${ADMIN}/api/jobs/expiry/run`, { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'application/json' }, body: '{}' })).status === 403);
 

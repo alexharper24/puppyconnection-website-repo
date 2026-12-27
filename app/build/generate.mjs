@@ -38,6 +38,8 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { INFO_PAGES, PHOTO_SLOTS, photoImg } from './info-pages.mjs';
 import { loadGuides, loadHighlights, loadTopics } from './guides.mjs';
+import { MERGED_BREEDS } from '../lib/merged-breeds.js';
+import { ALERT_PLACES, alertForm } from './alert-form.mjs';
 import { fingerprint, indianaDate, nextRecord } from './page-dates.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -692,10 +694,8 @@ function parentCard(role, par, weight, puppyName) {
       </article>`;
 }
 
-// Two breeds a breeder can still choose that share one page (Alex, 2026-12-20, page-map item 8). The F1b
-// Mini Goldendoodle page had the description and no puppies and the Mini Goldendoodle page the puppies and no
-// description, so both now build one Mini Goldendoodle page, and the F1b page and its guides redirect there.
-export const MERGED_BREEDS = { 'f1b-mini-goldendoodle': 'mini-goldendoodle' };
+// Breeds that share one page (Alex, 2026-12-20). lib/merged-breeds.js holds the list, which the breed alerts read too.
+export { MERGED_BREEDS };
 
 /** Read the data files and join them into what the pages need. */
 export function loadData(dataDir) {
@@ -776,11 +776,17 @@ const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } 
 const order = { available: 0, pending: 1, placed: 2 };
 const byStanding = (a, b) => (order[a.availability] - order[b.availability]) || String(b.published_at).localeCompare(String(a.published_at)) || a.slug.localeCompare(b.slug);
 
-export function build({ now = Date.now(), pageDates = null, dataDir, out, templates, guides = path.resolve(HERE, '../content/guides'), highlights = path.resolve(HERE, '../content/breeds'), topics = path.resolve(HERE, '../content/topics'), base = 'https://site.puppyconnection.workers.dev/', portal = 'https://portal.puppyconnection.workers.dev', indexable = false, strictCopy = false }) {
+export function build({ now = Date.now(), pageDates = null, dataDir, out, templates, guides = path.resolve(HERE, '../content/guides'), highlights = path.resolve(HERE, '../content/breeds'), topics = path.resolve(HERE, '../content/topics'), base = 'https://site.puppyconnection.workers.dev/', portal = 'https://portal.puppyconnection.workers.dev', indexable = false, strictCopy = false, alertPlaces = ALERT_PLACES }) {
   const buildNow = now;
   if (!base.endsWith('/')) base += '/';
   const T = templatesDir(templates);
   const D = loadData(dataDir);
+  // Breed alerts (migrations/0131). features.json comes from the portal with the data (fetch-data.mjs), so the form
+  // shows only while breed_alert_form_on is 1.
+  const featuresFile = path.join(dataDir, 'features.json');
+  const alertsOn = fs.existsSync(featuresFile) && JSON.parse(fs.readFileSync(featuresFile, 'utf8')).breed_alerts === true;
+  const alertBreeds = D.breeds.filter((b) => !MERGED_BREEDS[b.slug]);
+  const alertBox = (place, opts = {}) => (alertsOn && alertPlaces[place] ? alertForm(place, { esc, portal, breeds: alertBreeds, ...opts }) : '');
   // A breeder link that several puppies share is the breeder's listings page, not one puppy's own
   // page, so it is labeled that way (Alex, 2026-10-11: each puppy's own page as a button).
   const urlUses = {};
@@ -847,6 +853,8 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     + '        </form>\n      </div>';
   const withSignup = (s) => { if (!s.includes(BLURB_END)) throw new Error('generate.mjs: the footer blurb the sign-up box follows has changed'); return s.replace(BLURB_END, signup); };
   ftr = withSignup(ftr);
+  const withAlerts = (s) => (alertBox('footer') ? s.replace('<form class="foot-signup"', `${alertBox('footer')}\n        <form class="foot-signup"`) : s);
+  ftr = withAlerts(ftr);
   const robots = indexable ? '' : '<meta name="robots" content="noindex, nofollow">\n';
   const headBase = head0.replace(/<meta name="robots"[^>]*>\n/, '') + robots;
   if (!/color-scheme" content="light only"/.test(headBase)) throw new Error('generate.mjs: the concept head lost its light-mode lock');
@@ -1399,7 +1407,7 @@ ${shownMates.length ? `<section class="band band-warm">
     <div class="sec-head"><div><p class="eyebrow">Same litter</p><h2>${p.placed ? `${shownMates.length === 1 ? 'Littermate' : 'Littermates'} who ${shownMates.length === 1 ? 'has' : 'have'} gone home` : `${shownMates.length} ${shownMates.length === 1 ? 'littermate' : 'littermates'}`}</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
     ${grid(shownMates, '', undefined, false)}
   </div>
-</section>` : ''}
+</section>` : ''}${alertBox('puppy', { breed: { slug: p.b.slug, name: p.b.name } })}
 </main>`;
     const who = b ? ` from ${b.name}${place(b) ? ` in ${place(b)}` : ''}` : '';
     const when = p.placed ? 'Adopted.' : readyHolds(p.l, buildNow) ? `Ready to go home ${longDate(p.l.ready_on)}.` : tooYoung(p.l.born_on, buildNow) ? '' : p.l.ready_on ? `Ready to go home ${longDate(p.l.ready_on)}.` : 'Available now.';
@@ -1508,7 +1516,7 @@ ${hl ? `<section class="band" style="padding-top:0">
     ${grid(open.length ? open : pups, `No ${esc(b.name)} puppies are listed at the moment.`)}
   </div>
 </section>
-${others.length ? `<section class="band">
+${alertBox('breed', { breed: b })}${others.length ? `<section class="band">
   <div class="wrap">
     <div class="sec-head"><div><p class="eyebrow">Also listed</p><h2>Other breeds</h2></div><a class="link-more" href="breeds.html">All breeds</a></div>
     <div class="grid grid-4">${others.map((x) => breedCard(x, 480, 320)).join('')}</div>
@@ -2100,7 +2108,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
     <div class="sec-head"><div><h2>${recent.length ? 'Listed in the last 14 days' : 'Most recently listed'}</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
     ${cards ? `<div class="grid grid-4">${cards}</div>` : ''}
   </div>
-</section>
+</section>${alertBox('arrivals', { listed: alertBreeds.filter((b) => listedBreeds.some((x) => x.slug === b.slug)) })}
 </main>`,
       ld: shown.length ? [{ '@type': 'ItemList', name: 'New arrivals', numberOfItems: shown.length,
         itemListElement: shown.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}${pageFor.puppy(p.slug)}`, name: `${p.name}, ${p.b.name}` })) }] : [],
@@ -2188,7 +2196,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
         itemListElement: first.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}${pageFor.puppy(p.slug)}`, name: `${p.name}, ${p.b.name}` })) })}</script>\n</head>`);
     }
     s = withLegal(s);
-    s = withSignup(withInfo(s));
+    s = withAlerts(withSignup(withInfo(s)));
     s = s.replace(FOOTER_BREEDS, FOOTER_NEW + FOOTER_BREEDS + FOOTER_CITIES);
     if (GUIDES.length) s = s.replace('<li><a href="breeds.html">Breeds</a></li>', '<li><a href="breeds.html">Breeds</a></li><li><a href="guides.html">Breed guides</a></li>');
     fs.writeFileSync(path.join(out, f), s);

@@ -2,7 +2,7 @@
 name: puppyconnection-website-repo
 description: Project state for Puppy Connection, read first every session
 kind: other                 # listing directory, not a breeder. See pc-strategy-row
-updated: 2026-12-23
+updated: 2026-12-27
 gate: G5                    # live since 2026-11-01 and in Grow (moved from G1 on 2026-12-18 by the search review). Earlier-gate items still open below stay open until each is verified
 review_url: "https://alexharper24.github.io/puppyconnection-website-repo/"
 live_url: "https://www.puppy-connection.com/"
@@ -105,6 +105,7 @@ open:
   - {id: pc-breeder-link-badge, gate: G5, blocked_on: alex, item: "Ask each breeder to link their Puppy Connection page from their own site, with a ready-made badge in the portal. Breeder pages convert best (23% of organic landings contact the breeder, GA4 Nov 1 to Dec 17)"}
   - {id: pc-ahrefs-credits, gate: G5, blocked_on: alex, item: "Ahrefs crawls skip since 2026-12-06 because the free workspace is out of monthly credits (overview read 2026-12-18). Last completed crawl 2026-12-05, health 99"}
 closed:
+  - {id: pc-breed-push-pages, closed: 2026-12-27, evidence: "A breed section and the questions families ask are on six breed pages: Pomeranian, Yorkshire Terrier, Miniature Schnauzer, Cavapoo, Miniature Dachshund and Golden Retriever. Alex chose the design and approved the release 2026-12-27. PR 351 merged (cdef228), site repo c8e3a1a. Publish test 112 pass, site-checks 0 errors. Read live at 1400 and 390 pixels: all six answer 200 with stylesheet 117, FAQ markup and working links. The content sits under ## headings in app/content/breeds, and a page with questions gets the new layout"}
   - {id: pc-editor-reserved-pending, closed: 2026-12-25, evidence: "A puppy reserved in a kennel's own editor shows as Pending, with a tag beside the price and one sentence above the buttons for every breeder's pending puppy (Alex chose the word Pending over Reserved, 2026-12-25). PR 330 merged, portal ac14045f and admin bb725cfa deployed, site repo ea60085. Lenny, Samuel and Adira read back as pending in the export and on their live pages, and Ruggles took the new tag"}
   - {id: pc-fort-wayne-page, closed: 2026-12-18, evidence: "PR 290 merged and synced (site repo 4ce0868). puppies-for-sale-near-fort-wayne-indiana.html lists puppies and breeders within about 90 road miles, linked from the Indiana puppies page and in the sitemap. Photo chosen by Alex from Unsplash. Measure it in Search Console before a second city"}
   - {id: pc-org-sameas, closed: 2026-12-18, evidence: "PR 289 merged and synced. Home page Organization sameAs and every footer link Facebook, Instagram and Google reviews, the accounts the Business Profile lists. Read live 2026-12-18"}

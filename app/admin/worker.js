@@ -31,7 +31,8 @@ import { KEEP } from '../lib/retention.js';
 import { provider, handleEvent } from '../lib/payments.js';
 import { siteStatus, publishNow } from '../lib/publish.js';
 import { csvResponse } from '../lib/csv.js';
-import { addSubscriber, parseSubscriberCsv, readSubscriberRows, EMAIL_OK, FAMILY_LIST, mailingLists, listById, resolveList } from '../lib/subscribers.js';
+import { alertReport, alertSettings } from '../lib/breed-alerts.js';
+import { clearAlertStmts, addSubscriber, parseSubscriberCsv, readSubscriberRows, EMAIL_OK, FAMILY_LIST, mailingLists, listById, resolveList } from '../lib/subscribers.js';
 import { mailingAddress, startCampaign, runCampaigns, sendCampaignTest, audienceCount, audienceOf, renderCampaign, unknownFields, pictureIds, ADDRESS_NOT_SET, campaignList,
   isBreederAudience, breederRecipients, campaignKennel, startBreederCampaign } from '../lib/campaigns.js';
 import { emailLogoUrl } from '../lib/email-html.js';
@@ -52,7 +53,9 @@ import { breederReports, pickMonth, reportMonths, reportPage, monthName } from '
 async function listJobs(req, env) {
   const { results } = await env.DB.prepare('SELECT * FROM job_runs').all();
   const by = Object.fromEntries(results.map((r) => [r.job, r]));
-  return json(Object.keys(JOBS).map((job) => ({ job, ...(by[job] || {}), last_result: by[job]?.last_result ? JSON.parse(by[job].last_result) : null })));
+  // Breed alerts show once sending is on (migrations/0131).
+  const { send } = await alertSettings(env);
+  return json(Object.keys(JOBS).filter((j) => j !== 'breed_alerts' || send).map((job) => ({ job, ...(by[job] || {}), last_result: by[job]?.last_result ? JSON.parse(by[job].last_result) : null })));
 }
 async function runJobNow(req, env, ctx, name, who) {
   requireSameOrigin(req);
@@ -1636,6 +1639,9 @@ async function unsubscribeAdmin(req, env, ctx, id, who) {
   const t = now();
   const r = await env.DB.prepare("UPDATE subscribers SET status = 'unsubscribed', unsubscribed_at = ?, name = NULL, source = NULL, import_batch = NULL, created_at = ? WHERE id = ? AND status IN ('subscribed', 'contact')").bind(t, t, id).run();
   if (r.meta.changes !== 1) throw notFound();
+  // Unsubscribing stops everything, so the breeds picked for alerts go too (migrations/0131).
+  const { email } = await env.DB.prepare('SELECT email FROM subscribers WHERE id = ?').bind(id).first();
+  await env.DB.batch(clearAlertStmts(env, email));
   await auditStmt(env, 'operator', who.email, 'subscriber.unsubscribe', 'subscriber', id, null, null).run();
   return json({ ok: true });
 }
@@ -2325,6 +2331,7 @@ const STAFF_ALLOWED = [
   // The email log is owner-only (Alex, 2026-10-24), because list emails name the people on the mailing list.
   // The overview (Alex, 2026-12-21). Staff see the figures and nudges; overviewFigures leaves the owner block out for them.
   ['GET', /^\/api\/(whoami|stats|attention|overview|listings|breeds|site|audit)$/],
+  ['GET', /^\/api\/breed-alerts$/],
   ['GET', /^\/api\/breeders(\/[\w-]+)?$/],
   // Alex, 2026-11-05. Staff add a breeder, because Hope is staff, and open one with Manage as this breeder to
   // add its litters and puppies. Turning access on or off and the people on a kennel stay with the owners.
@@ -2450,6 +2457,8 @@ const ROUTES = [
   ['POST', /^\/api\/photos\/([\w-]+)\/use$/, adminUsePhoto],
   ['DELETE', /^\/api\/photos\/([\w-]+)$/, adminDeletePhoto],
   ['GET', /^\/api\/subscribers$/, listSubscribers],
+  // migrations/0131. Families waiting for each breed, as counts with no address, so staff see it too.
+  ['GET', /^\/api\/breed-alerts$/, async (r, e) => json(await alertReport(e))],
   ['POST', /^\/api\/subscribers$/, addSubscriberAdmin],
   ['POST', /^\/api\/subscribers\/import$/, importSubscribers],
   ['POST', /^\/api\/subscribers\/move$/, moveSubscribers],

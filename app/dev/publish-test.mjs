@@ -440,6 +440,18 @@ async function part1() {
   check('New arrivals is in the sitemap and the footer, and not in the menu', na.map.includes('/new-puppies.html</loc>') && na.home.split('href="new-puppies.html"').length === 2 && na.home.indexOf('href="new-puppies.html"') > na.home.indexOf('<footer'));
   const old = arrivals([]);
   check('with nothing new in 14 days it shows the 12 newest and says so', old.cards.length === Math.min(12, old.open.length) && old.h.includes('No breeder has listed a new puppy in the last 14 days.'), String(old.cards.length));
+  // Breed alerts (migrations/0131). No form without the portal's word, then only on New arrivals until the other places are let out.
+  const formOn = (opts, on) => {
+    const flag = path.join(editDir, 'features.json'), to = path.join(TMP, 'out-alerts');
+    if (on) fs.writeFileSync(flag, JSON.stringify({ breed_alerts: true })); else fs.rmSync(flag, { force: true });
+    build({ dataDir: editDir, out: to, guides: path.join(APP, 'dev/fixtures/guides'), ...opts });
+    fs.rmSync(flag, { force: true });
+    return fs.readdirSync(to).filter((x) => x.endsWith('.html') && fs.readFileSync(path.join(to, x), 'utf8').includes('/alerts/signup"'));
+  };
+  const shownOn = formOn({}, true);
+  check('the breed alert form is on no page while it is off, and only on New arrivals while it is on', !formOn({}, false).length && shownOn.join() === 'new-puppies.html', shownOn.slice(0, 5).join(' '));
+  const everywhere = formOn({ alertPlaces: { arrivals: true, breed: true, puppy: true, footer: true } }, true);
+  check('the held breed page, puppy page and footer versions build', everywhere.some((x) => x.startsWith('breed-')) && everywhere.some((x) => x.startsWith('puppy-')) && everywhere.includes('index.html'), String(everywhere.length));
   const dataJs = fs.readFileSync(path.join(out, 'data/data.js'), 'utf8');
   check('each listing carries a 4:5 phone photo cropped around its focus point, Cap\'n Crunch at its hand-set 0.6 (migration 0007)',
     /"lead_tall":"https:\/\/static\.wixstatic\.com\/media\/8d80ac_f00c67917ee9451d8a12729457e762ee~mv2\.jpg\/v1\/crop\/x_360,y_0,w_576,h_720\/fill\/w_480,h_600,/.test(dataJs)

@@ -808,6 +808,19 @@ body::before{content:"";position:absolute;top:0;left:0;right:0;height:var(--hdr-
 .foot-signup input[type=email]::placeholder{color:#a8a8a8}
 .foot-signup input[type=email]:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 .foot-signup .btn{min-height:44px;flex:0 0 auto}
+/* Breed alert sign-up (Alex, 2026-12-27, migrations/0131), shown only while breed_alert_form_on is 1. */
+.alert-form{max-width:62rem}
+.alert-form fieldset{border:0;margin:0 0 1.2rem;padding:0}
+.alert-form legend,.alert-form label:not(.alert-check){display:block;padding:0;font-weight:600;margin-bottom:.45rem}
+.alert-breeds{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:0 1.2rem}
+.alert-check{display:flex;align-items:center;gap:.6rem;min-height:44px;cursor:pointer}
+.alert-check input{width:20px;height:20px;flex:0 0 auto;accent-color:var(--olive)}
+.alert-more{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:1rem;max-width:40rem;margin-bottom:1.2rem}
+.alert-form select,.alert-form input[type=email]{width:100%;min-height:46px;padding:.5rem .7rem;border:1px solid #7a7a7a;background:#fff;color:#1a1a1a;font:inherit}
+.alert-row{display:flex;gap:.6rem;max-width:34rem}
+.alert-row input[type=email]{flex:1 1 0;min-width:0}
+.alert-row .btn{flex:0 0 auto}
+.alert-note{max-width:62ch;margin-top:.6rem;font-size:.94rem}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 /* Breed guide links: the panel on a breed page, a guide page and a puppy page, and the hub (2026-10-11). */
 /* Plain on the page ground, with no box or accent rule (G4, Alex 2026-10-17: the thin borders read as AI) */

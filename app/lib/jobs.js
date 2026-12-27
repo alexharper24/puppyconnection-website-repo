@@ -11,7 +11,8 @@
 //                  publish     the site, when changes have waited a minute (lib/publish.js, plan P4.4)
 //   0 13 * * *     daily       expiry warnings and expiry, the inactivity schedule, draft reminders (lib/drafts.js),
 //                              housekeeping, retention
-//                              (lib/retention.js), the backup, then the breeder link check
+//                              (lib/retention.js), the backup, the breeder link check, then breed alerts
+//                              (lib/breed-alerts.js) while they are on
 // 13:00 UTC is 8 or 9 in the morning in Indiana, so warnings arrive at the start of the day.
 // Each job records its last run in job_runs, which the admin shows.
 
@@ -27,6 +28,7 @@ import { photoJob } from './photocheck.js';
 import { inactivityJob } from './inactivity.js';
 import { draftReminderJob } from './drafts.js';
 import { retentionJob } from './retention.js';
+import { breedAlertJob, alertSettings } from './breed-alerts.js';
 
 const DAY = 86400000;
 const iso = (ms) => new Date(ms).toISOString().slice(0, 19) + 'Z';
@@ -163,7 +165,9 @@ const BACKUP_TABLES = ['breeders', 'breeder_profiles', 'breeder_references', 'pe
   // Added 2026-12-12 (migrations/0115). When each kennel was last sent a draft reminder, and who turned them off.
   'draft_reminders', 'draft_reminder_stops',
   // Added 2026-12-12 (migrations/0116). Which link each click was, kept for the breeder report.
-  'click_kinds'];
+  'click_kinds',
+  // Added 2026-12-27 (migrations/0131). Breed alerts: who waits for which breeds, what each was sent, and sign-ups a day.
+  'breed_alert_people', 'breed_alert_breeds', 'breed_alert_sends', 'breed_alert_signups'];
 async function backup(env) {
   const dump = { taken_at: now(), tables: {} };
   let rows = 0;
@@ -241,12 +245,14 @@ const photos = (env) => photoJob(env, async (e) => (await settings(e)).photoChec
 const inactivity = (env) => inactivityJob(env);
 // Reminders to breeders whose puppies are still drafts (lib/drafts.js, migrations/0115). Off until draft_reminder_on is 1.
 const drafts = (env) => draftReminderJob(env);
+// Emails to families about new puppies of the breeds they picked (lib/breed-alerts.js, migrations/0131). Off until breed_alert_send_on is 1.
+const breedAlerts = (env) => breedAlertJob(env);
 // What the privacy policy says is kept and for how long, and closed accounts removed (lib/retention.js, workplan D1).
 const retention = (env) => retentionJob(env);
 // What an alert calls each job, the same names the admin's Jobs screen uses.
 const JOB_TITLES = { expiry: 'listing expiry', housekeeping: 'housekeeping', backup: 'nightly backup', reconcile: 'checkout check', links: 'breeder link check',
-  campaigns: 'mailing list sending', videos: 'video check', photos: 'photo check', inactivity: 'inactivity schedule', drafts: 'draft reminders', retention: 'retention', publish: 'site publish', build: 'site build check', alerts: 'held alerts' };
-export const JOBS = { expiry, housekeeping, reconcile, backup, links, campaigns, videos, photos, inactivity, drafts, retention };
+  campaigns: 'mailing list sending', videos: 'video check', photos: 'photo check', inactivity: 'inactivity schedule', drafts: 'draft reminders', breed_alerts: 'breed alerts', retention: 'retention', publish: 'site publish', build: 'site build check', alerts: 'held alerts' };
+export const JOBS = { expiry, housekeeping, reconcile, backup, links, campaigns, videos, photos, inactivity, drafts, breed_alerts: breedAlerts, retention };
 
 export function runJob(env, name) {
   if (!JOBS[name]) throw new Error(`Unknown job ${name}`);
@@ -267,5 +273,7 @@ export async function scheduled(event, env) {
   if (event.cron !== '0 13 * * *') return [];
   const out = [];
   for (const j of ['expiry', 'inactivity', 'drafts', 'housekeeping', 'retention', 'backup', 'links']) out.push(await runJob(env, j));
+  // Last, so nothing above waits on it. It leaves no row on the Jobs screen until it is turned on.
+  if ((await alertSettings(env)).send) out.push(await runJob(env, 'breed_alerts'));
   return out;
 }

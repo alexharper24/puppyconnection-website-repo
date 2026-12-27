@@ -92,10 +92,22 @@ export async function addSubscriber(env, { email, name, source, batch = null, ac
   return { ok: true, result: 'added', id, actor };
 }
 
+/** Remove an address's breed alerts (lib/breed-alerts.js, migrations/0131): its breeds, its send records and its row. */
+export function clearAlertStmts(env, email) {
+  const who = 'SELECT id FROM breed_alert_people WHERE email = ?';
+  return [
+    env.DB.prepare(`DELETE FROM breed_alert_breeds WHERE person_id IN (${who})`).bind(email),
+    env.DB.prepare(`DELETE FROM breed_alert_sends WHERE person_id IN (${who})`).bind(email),
+    env.DB.prepare('DELETE FROM breed_alert_people WHERE email = ?').bind(email),
+  ];
+}
+
 /** Unsubscribe by the token in an email link. Answers whether a row matched. */
 export async function unsubscribeToken(env, token) {
   const row = await env.DB.prepare('SELECT id, email, status FROM subscribers WHERE unsub_token = ?').bind(String(token || '')).first();
   if (!row) return null;
+  // Unsubscribing stops everything, so any breeds the address picked for alerts go too.
+  await env.DB.batch(clearAlertStmts(env, row.email));
   if (row.status !== 'unsubscribed') {
     // Only what keeps the address from being emailed again stays. The daily retention job removes
     // the rest, such as the send records and the list emails in the email log (lib/retention.js).

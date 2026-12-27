@@ -1738,10 +1738,19 @@
   }
 
   // ------------------------------------------------------------ breeds (plan P3.3)
+  // Families waiting for each breed (migrations/0131). Nothing shows until breed alerts are on or a family has signed up.
+  function waitingCard(a) {
+    if (!a.form && !a.send && !a.families && !a.breeds.length) return '';
+    return '<section class="card" id="waiting-card"><h2>Families waiting for a breed</h2><p class="small muted">' +
+      (a.send ? 'Each family gets one email a day at most when a puppy of a breed they picked is listed.' : 'Alert emails are off, so nothing is being sent yet.') + ' ' +
+      plural(a.families, 'family', 'families') + ' waiting now, and ' + plural(a.signups, 'sign-up') + ' in the last 60 days.</p>' +
+      (a.breeds.length ? '<div class="table-wrap"><table class="list"><thead><tr><th>Breed</th><th class="num">Families waiting</th><th class="num">Sign-ups, 60 days</th></tr></thead><tbody>' +
+        a.breeds.map(function (b) { return '<tr><td>' + esc(b.name) + '</td><td class="num">' + b.families + '</td><td class="num">' + b.signups + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') + '</section>';
+  }
   function breedsScreen() {
-    Promise.all([refreshStats(), api('GET', '/api/breeds')]).then(function (r) {
+    Promise.all([refreshStats(), api('GET', '/api/breeds'), api('GET', '/api/breed-alerts')]).then(function (r) {
       shell(head('Breeds', 'The breeds breeders list under, with how many puppies each has live. The guide text is for each breed\'s page on the site.',
-        '<button class="btn btn-primary" id="add-breed">Add a breed</button>') + listPanel({ id: 'breeds', find: 'Search breeds' }));
+        '<button class="btn btn-primary" id="add-breed">Add a breed</button>') + waitingCard(r[2]) + listPanel({ id: 'breeds', find: 'Search breeds' }));
       list($('#breeds'), { rows: r[1], text: function (b) { return [b.name, b.slug].join(' '); },
         head: sh('name', 'Breed') + sh('live', 'Live', 'num') + sh('puppies', 'All puppies', 'num hide-sm') + sh('breeders', 'Breeders', 'num hide-sm') + sh('guide', 'Guide', 'hide-sm'),
         sorts: { name: function (b) { return b.name; }, live: function (b) { return b.live; }, puppies: function (b) { return b.puppies; }, breeders: function (b) { return b.breeders; }, guide: function (b) { return b.guide ? 0 : 1; } },
@@ -1851,6 +1860,7 @@
     alerts: ['Held alerts', 'Every 15 minutes. Sends alerts that were held back once their hour is up.', 'auto'],
     inactivity: ['Photo reminders', 'Every morning. Emails breeders whose listings need a new photo, and takes listings off the site on the photo schedule.'],
     drafts: ['Draft reminders', 'Every morning, while the setting is on. Emails breeders whose puppies are still drafts, first after a few days and then once a week.'],
+    breed_alerts: ['Breed alerts', 'Every morning, while alerts are on. Emails families about new puppies of the breeds they picked, one email a day at most.'],
     links: ['Breeder link check', 'Every morning. Checks each puppy\'s link and each breeder\'s website, and lists the ones that fail.'],
     retention: ['Retention', 'Every morning. Removes a closed account 30 days after it is marked closed, deletes activity older than 2 years and payment records older than 7 years, and keeps only the address of anyone who unsubscribed.'],
   };
@@ -1861,6 +1871,7 @@
     if (!r) return '';
     if (job === 'expiry') return r.off ? 'Off, because listings do not expire' : plural(r.warned || 0, 'warning') + ' sent, ' + plural(r.expired || 0, 'listing') + ' expired';
     if (job === 'drafts') return r.off ? 'Off. ' + plural(r.would_remind || 0, 'kennel') + ' would be reminded' : plural(r.reminded || 0, 'kennel') + ' reminded, ' + plural(r.emails || 0, 'email') + ' sent';
+    if (job === 'breed_alerts') return r.off ? 'Off' : plural(r.families || 0, 'family', 'families') + ' emailed' + (r.failed ? ', ' + r.failed + ' refused' : '') + (r.waiting ? ', ' + r.waiting + ' waiting for tomorrow' : '');
     if (job === 'housekeeping') return (r.tokens || 0) + ' links, ' + (r.sessions || 0) + ' sessions and ' + (r.holds || 0) + ' holds cleared';
     if (job === 'retention') return plural(r.accounts_removed || 0, 'closed account') + ' removed, ' + plural(r.activity_deleted || 0, 'old activity row') + ' and ' + plural(r.checkouts_deleted || 0, 'old payment') + ' deleted';
     if (job === 'backup') return r.rows ? r.rows.toLocaleString('en-US') + ' rows, ' + Math.round((r.bytes || 0) / 1024) + ' KB' : '';
@@ -1936,7 +1947,8 @@
   function settings() {
     Promise.all([refreshStats(), api('GET', '/api/settings')]).then(function (r) {
       var rows = r[1].filter(function (s) { return SETTING_LABELS[s.key]; });
-      var fixed = r[1].filter(function (s) { return !SETTING_LABELS[s.key]; });
+      // The breed alert switches are Alex's to turn on, so they stay off this screen (migrations/0131).
+      var fixed = r[1].filter(function (s) { return !SETTING_LABELS[s.key] && !/^breed_alert_/.test(s.key); });
       shell(head('Settings', 'How listings behave. A change here applies to the next listing, payment or expiry check.') +
         '<form id="settings" class="card"><h2>Listings</h2>' + rows.map(function (s) {
           var l = SETTING_LABELS[s.key];
@@ -1989,7 +2001,7 @@
   var TEMPLATE_NAMES = {
     signin_link: 'Sign-in code and link (retired)', signup_verify: 'New account confirmation', password_reset: 'Password link', invitation: 'Invitation', member_added: 'Added to a kennel', contact_changed: 'Contact details changed', profile_submitted: 'New breeder to approve', approved: 'Approved',
     declined: 'Not approved', suspended: 'Paused', reinstated: 'Active again', listings_live: 'Listings live', expiring_soon: 'Listings ending soon',
-    expired: 'Listings ended', draft_reminder: 'Draft reminder', listing_refunded: 'Payment refunded', ops_alert: 'Alert to operators',
+    expired: 'Listings ended', draft_reminder: 'Draft reminder', breed_alert: 'Breed alert', listing_refunded: 'Payment refunded', ops_alert: 'Alert to operators',
   };
   function emailStatus(s) {
     if (s === 'sent') return '<span class="pill pill-ok">Sent</span>';

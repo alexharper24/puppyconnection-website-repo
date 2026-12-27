@@ -972,6 +972,9 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
   ('draft_reminder_on', '0'),
   ('draft_reminder_first_days', '2'),
   ('draft_reminder_repeat_days', '7');
+INSERT OR IGNORE INTO settings (key, value) VALUES
+  ('breed_alert_form_on', '0'),
+  ('breed_alert_send_on', '0');
 
 -- Plan P3.4. The terms start as Amber's placeholder, marked, both as the version on file and
 -- as the first draft. The admin's Terms screen replaces the draft and publishes new versions.
@@ -1158,6 +1161,39 @@ CREATE TABLE IF NOT EXISTS breeder_mail_prefs (
 
 -- migrations/0115. Draft reminder emails (Amber via Alex, 2026-12-12). One row per kennel, claimed before a reminder
 -- goes, and each address that turned the reminders off. No foreign key to breeders, so retention can remove an account.
+-- migrations/0131. Breed alerts (Alex, 2026-12-27, lib/breed-alerts.js).
+CREATE TABLE IF NOT EXISTS breed_alert_people (
+  id         TEXT PRIMARY KEY,
+  email      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  token      TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  last_day   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS breed_alert_breeds (
+  person_id  TEXT NOT NULL,
+  breed_id   TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (person_id, breed_id)
+);
+CREATE INDEX IF NOT EXISTS breed_alert_breeds_breed ON breed_alert_breeds(breed_id);
+
+CREATE TABLE IF NOT EXISTS breed_alert_sends (
+  person_id   TEXT NOT NULL,
+  puppy_id    TEXT NOT NULL,
+  sent_at     TEXT NOT NULL,
+  provider_id TEXT,
+  PRIMARY KEY (person_id, puppy_id)
+);
+CREATE INDEX IF NOT EXISTS breed_alert_sends_provider ON breed_alert_sends(provider_id);
+
+CREATE TABLE IF NOT EXISTS breed_alert_signups (
+  day      TEXT NOT NULL,
+  breed_id TEXT NOT NULL,
+  n        INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, breed_id)
+);
+
 CREATE TABLE IF NOT EXISTS draft_reminders (
   breeder_id    TEXT PRIMARY KEY,
   first_sent_at TEXT NOT NULL,

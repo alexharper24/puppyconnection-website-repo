@@ -182,6 +182,11 @@ function block(b) {
       + `style="display:block;border:0;outline:none;width:100%;max-width:${PICTURE_WIDTH}px;height:auto;border-radius:4px;font-family:${SANS};font-size:15px;line-height:22px;color:${C.muted};">`
       + '</td></tr></table>';
   }
+  // One puppy in a breed alert (lib/breed-alerts.js): her name, her facts and a link to her page.
+  if (b.kind === 'card') {
+    return `<p style="${P}"><strong style="color:${C.ink};">${esc(b.name)}</strong><br>${esc(b.facts)}<br>`
+      + `<a href="${esc(b.url)}" style="color:${C.olive};text-decoration:underline;">${esc(b.label)}</a></p>`;
+  }
   if (b.kind === 'p') return `<p style="${P}">${b.lines.map((l) => linkify(l, C.olive)).join('<br>')}</p>`;
   if (b.kind === 'list') {
     const base = Math.min(...b.lines.map((l) => l.indent));
@@ -221,6 +226,8 @@ function footer(list) {
   out += contactLines();
   // A breeder email (migrations/0108) stops announcements only, and says what still comes.
   const stop = list.stop || { lead: 'To stop getting them,', link: 'unsubscribe here', after: '' };
+  // A breed alert says how to pick other breeds before how to stop (migrations/0131).
+  if (list.manage) out += `<p style="${s}">${esc(list.manage.lead)} <a href="${esc(list.manage.url)}" style="color:${C.gold};text-decoration:underline;">${esc(list.manage.link)}</a>.</p>`;
   return out + `<p style="${s}margin-bottom:0;">${esc(list.why)} ${esc(stop.lead)} <a href="${esc(list.unsub)}" style="color:${C.gold};text-decoration:underline;">${esc(stop.link)}</a>.${stop.after ? ` ${esc(stop.after)}` : ''}</p>`;
 }
 

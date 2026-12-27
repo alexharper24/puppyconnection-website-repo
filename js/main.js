@@ -112,6 +112,43 @@
       .sort(function (a, b) { return b.listings.length - a.listings.length; });
   }
 
+  /* The home page shows six breeders a day and every breeder with a puppy available takes a turn (Alex,
+     2026-12-26). A round is as many days as it takes to show everyone, so 41 breeders make a 7 day round.
+     Each round has its own order, and a breeder who joins or leaves mid-round moves the others by one place
+     at most. app/build/generate.mjs runs this same function, so keep the two markers around it. */
+  /*breeders-for-day*/
+  function breedersForDay(list, day, per) {
+    var n = list.length;
+    if (n <= per) return list.slice();
+    var round = Math.ceil(n / per), turn = Math.floor(day / round);
+    var rank = function (slug) {
+      var h = 2166136261, s = turn + ':' + slug;
+      for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+      h = Math.imul(h ^ (h >>> 15), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return (h ^ (h >>> 16)) >>> 0;
+    };
+    var order = list.slice().sort(function (a, b) { return rank(a.slug) - rank(b.slug) || (a.slug < b.slug ? -1 : 1); });
+    var start = Math.floor((day % round) * n / round), out = [];
+    for (var i = 0; i < per; i++) out.push(order[(start + i) % n]);
+    return out;
+  }
+  /* The day in Indiana, so the six change at midnight there for every visitor. */
+  function indianaDay(d) {
+    return Math.round(Date.parse(d.toLocaleDateString('en-CA', { timeZone: 'America/Indiana/Indianapolis' })) / 864e5);
+  }
+  /* One breeder on the home page: their logo, or a photo of one of their available puppies, or their initials,
+     beside the name and town (Alex, 2026-12-26). t is the breeder's entry in PC_BREEDER_TILES. */
+  function breederTile(t, name, href, esc) {
+    var pic = t.img
+      ? '<span class="brc-pic' + (t.logo ? ' is-mark' : '') + '"' + (t.fill ? ' style="background:' + t.fill + '"' : '') + '><img src="' + esc(t.img) + '"' +
+        (t.pos ? ' style="object-position:' + t.pos + '"' : '') + ' alt="" loading="lazy" decoding="async" width="108" height="108"></span>'
+      : '<span class="brc-pic is-initials" aria-hidden="true">' + esc(t.initials || '') + '</span>';
+    return '<a class="card brc" ' + href + '>' + pic + '<span class="brc-text"><span class="card-name">' + esc(name) + '</span>' +
+      (t.place ? '<span class="card-breed">' + esc(t.place) + '</span>' : '') + '</span></a>';
+  }
+  /*end-breeders-for-day*/
+
   /* ---------- card ---------- */
   var cardIndex = 0;
   function card(l) {
@@ -188,14 +225,15 @@
   var burger = document.querySelector('.burger');
   if (burger) {
     var nav = document.querySelector('.nav');
-    var header = document.querySelector('.site-header');
-    /* The full-height menu starts below the sticky header, whose height varies
-       with the logo and tagline, so measure it rather than guess. */
-    var sizeNav = function () {
-      document.documentElement.style.setProperty('--hdr-h', header.offsetHeight + 'px');
+    /* The header becomes a slim bar once the page scrolls (Alex, 2026-12-26). It turns on and off at different
+       points, so a small scroll back and forth cannot make it flicker. css/style.css holds both heights. */
+    var root = document.documentElement, slim = false;
+    var sizeHeader = function () {
+      var y = window.scrollY, want = slim ? y > 45 : y > 80;
+      if (want !== slim) { slim = want; root.classList.toggle('hdr-slim', slim); }
     };
-    sizeNav();
-    addEventListener('resize', sizeNav);
+    sizeHeader();
+    addEventListener('scroll', sizeHeader, { passive: true });
 
     var setNav = function (open) {
       nav.classList.toggle('open', open);
@@ -516,11 +554,9 @@
 
     var brd = document.querySelector('#breederStrip');
     if (brd) {
-      brd.innerHTML = realBreeders().slice(0, 6).map(function (b) {
-        return '<a class="card" href="breeder.html?slug=' + esc(b.slug) + '" style="padding:1.3rem 1.4rem">' +
-          '<div class="eyebrow">Meet the breeder</div>' +
-          '<div class="card-name" style="margin-bottom:.35rem">' + esc(b.name) + '</div>' +
-          '<p style="font-size:.94rem;color:var(--ink-soft);margin:0">' + esc(b.domain) + '</p></a>';
+      var openNow = realBreeders().filter(function (b) { return b.listings.some(function (l) { return !isPlaced(l); }); });
+      brd.innerHTML = breedersForDay(openNow, indianaDay(new Date()), 6).map(function (b) {
+        return breederTile((window.PC_BREEDER_TILES || {})[b.slug] || { place: b.domain }, b.name, 'href="breeder.html?slug=' + esc(b.slug) + '"', esc);
       }).join('');
     }
   }
@@ -541,10 +577,14 @@
     var scrim = document.querySelector('.f-scrim'), fsheet = document.querySelector('.f-sheet');
     var sheetBody = fsheet.querySelector('.f-sheet-body');
     var LENS = head.querySelector('.ft-search svg').outerHTML;
+    fEmpty.insertAdjacentHTML('beforebegin', '<p class="f-breed" hidden></p>');
+    var fBreed = document.querySelector('.f-breed');
     var blank = function () { return { breed: '', max: '', show: '', name: '' }; };
     var state = blank();
     var asked = qs('breed') || '';
-    if (BREEDS.some(function (b) { return b.name === asked; })) state.breed = asked;
+    // The home page search sends a breed's name, and a filtered address carries its slug.
+    var askedBreed = BREEDS.filter(function (b) { return b.name === asked || b.slug === asked; })[0];
+    if (askedBreed) state.breed = askedBreed.name;
     /* From the home page search: ?max= sets the price, ?q= fills the search box. A price that
        is not one of the menu's steps is added to the menu so it shows as chosen. */
     var askedMax = +(qs('max') || 0);
@@ -640,9 +680,25 @@
       if (showBtn) showBtn.textContent = current.length ? 'Show puppies' : 'No matches';
       var h = document.querySelector('#browseTitle');
       if (h) h.textContent = state.breed ? state.breed + ' puppies for sale' : 'Puppies for sale';
+      var br = BREEDS.filter(function (b) { return b.name === state.breed; })[0];
+      fBreed.hidden = !br;
+      fBreed.innerHTML = br ? '<a href="' + pageHref('breed', br.slug) + '">Learn more about the ' + esc(br.name) + '</a>' : '';
       renderTags();
     };
-    var setF = function (k, v) { state[k] = v; apply(); };
+    /* The address follows the breed, price and search, so a copied link opens to the same puppies
+       (Amber, 2026-12-26). It calls the browser's own replaceState, because Google's tag replaces
+       history.replaceState and would count every filter choice as a page view. */
+    var syncUrl = function () {
+      try {
+        var u = new URL(location.href), p = u.searchParams;
+        var b = BREEDS.filter(function (x) { return x.name === state.breed; })[0];
+        [['breed', b && b.slug], ['max', state.max], ['q', state.name.trim()]].forEach(function (x) {
+          if (x[1]) p.set(x[0], x[1]); else p.delete(x[0]);
+        });
+        History.prototype.replaceState.call(history, history.state, '', u.pathname + u.search + u.hash);
+      } catch (e) { /* the filter works without the address */ }
+    };
+    var setF = function (k, v) { state[k] = v; apply(); syncUrl(); };
 
     /* From the grid, the next click is almost always a listing, so warm the
        larger gallery rendition for the first few results. */
@@ -706,11 +762,7 @@
     });
     scrim.addEventListener('click', closeSheet);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !fsheet.hidden) closeSheet(); });
-    document.querySelector('[data-reset]').addEventListener('click', function () { state = blank(); apply(); });
-    /* On a phone the bar stays pinned under the header, whose height changes with the
-       width, so measure it rather than guess. */
-    var pin = function () { var hd = document.querySelector('.site-header'); head.style.setProperty('--pin', (hd ? hd.offsetHeight : 0) + 'px'); };
-    pin(); window.addEventListener('resize', pin);
+    document.querySelector('[data-reset]').addEventListener('click', function () { state = blank(); apply(); syncUrl(); });
     apply();
   }
 
@@ -1032,6 +1084,25 @@
   document.body.appendChild(panel);
   document.body.appendChild(fab);
 
+  // The button is sage, so it turns gold while its middle is over a sage section (Alex, 2026-12-26).
+  var sage = document.querySelectorAll('.site-footer, .brand-message-dark');
+  var waiting = false;
+  function overSage() {
+    waiting = false;
+    var f = fab.getBoundingClientRect(), y = f.top + f.height / 2, on = false;
+    for (var i = 0; i < sage.length; i++) {
+      var r = sage[i].getBoundingClientRect();
+      if (r.top <= y && r.bottom >= y) on = true;
+    }
+    fab.classList.toggle('on-sage', on);
+  }
+  function queueSage() { if (!waiting) { waiting = true; requestAnimationFrame(overSage); } }
+  window.addEventListener('scroll', queueSage, { passive: true });
+  window.addEventListener('resize', queueSage);
+  window.addEventListener('load', queueSage);
+  document.addEventListener('toggle', queueSage, true);
+  overSage();
+
   function set(open) {
     panel.classList.toggle('open', open);
     fab.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -1106,6 +1177,7 @@
       if (/^https?:/i.test(href)) return send('breeder_website_click', { link_url: href });
     }
     if (/furryfreight/i.test(href)) return send('delivery_quote_click', { link_url: href });
+    if (a.closest('.rw-card')) return send('rewards_card_click', { link_url: href });
     if (/\/report\?/.test(href)) return send('report_listing_click', {});
     // Start listing and Create my breeder account carry ?signup=1 since 2026-12-24, and Sign in does not.
     // The event name is unchanged, so its count carries on, and link_type says which of the two was pressed.

@@ -8,11 +8,15 @@
 // A saved parent's photo and a public document (migrations/0050) are served at /media/parent/<id>
 // and /media/doc/<id>, only while the parent is on a public litter or the document is public.
 //
-// Imported only by small Workers, so this file must not import anything heavier than itself.
+// Imported only by small Workers, so this file imports nothing heavier than lib/images.js.
 // The site repository (alexharper24/puppyconnection-site) carries a copy, made by
 // app/build/sync-site-repo.mjs.
 
+import { saveThumb } from './images.js';
+
 export const BRAND = { logo: 'logo_key', kennel: 'kennel_key' };
+
+const PHOTO_CACHE = 'public, max-age=31536000, immutable';
 
 /**
  * A puppy photo by its id, or null when it should answer 404. A photo id never changes its
@@ -24,8 +28,10 @@ export const BRAND = { logo: 'logo_key', kennel: 'kennel_key' };
  * ".share", 1200 px JPEG, for og:image. A breeder's JPEG or PNG upload gets ".display" and a WebP
  * ".card" from the server at upload (lib/images.js saveWebpCopies), and a WebP upload was drawn
  * at 1600 px by the browser and is served whole.
+ * ".thumb", 320 px WebP, is made from the card the first time it is asked for. When it cannot be made
+ * the card is served for an hour rather than a year, so a later visit gets the thumbnail.
  */
-export async function serveMedia(env, id, { card = false, share = false } = {}) {
+export async function serveMedia(env, id, { card = false, share = false, thumb = false } = {}) {
   const photo = await env.DB.prepare(
     // A photo the quality check sent back or is holding is never public (migrations/0018).
     // EXISTS on the one puppy lets D1 look it up by key, 4 rows read, where "puppy_id IN (SELECT id
@@ -34,13 +40,24 @@ export async function serveMedia(env, id, { card = false, share = false } = {}) 
   ).bind(id).first();
   if (!photo?.r2_key) return null;
   const k = photo.r2_key;
+  if (thumb) {
+    const kept = await env.FILES.get(`${k}.thumb`);
+    if (kept) return new Response(kept.body, { headers: { 'content-type': 'image/webp', 'cache-control': PHOTO_CACHE } });
+    const from = await env.FILES.get(`${k}.card`) || await env.FILES.get(`${k}.display`) || await env.FILES.get(k);
+    if (!from) return null;
+    const bytes = new Uint8Array(await from.arrayBuffer());
+    const made = await saveThumb(env, k, bytes);
+    return new Response(made || bytes, {
+      headers: { 'content-type': made ? 'image/webp' : from.httpMetadata?.contentType || photo.content_type, 'cache-control': made ? PHOTO_CACHE : 'public, max-age=3600' },
+    });
+  }
   const obj = (card && await env.FILES.get(`${k}.card`))
     || (share && await env.FILES.get(`${k}.share`))
     || (!card && await env.FILES.get(`${k}.display`))
     || await env.FILES.get(k);
   if (!obj) return null;
   return new Response(obj.body, {
-    headers: { 'content-type': obj.httpMetadata?.contentType || photo.content_type, 'cache-control': 'public, max-age=31536000, immutable' },
+    headers: { 'content-type': obj.httpMetadata?.contentType || photo.content_type, 'cache-control': PHOTO_CACHE },
   });
 }
 

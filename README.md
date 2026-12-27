@@ -215,8 +215,8 @@ job and belongs in a production build rather than a concept.
 - The description sits under the gallery in the left column, which balances the
   two columns to within about 10px instead of leaving the left one short.
 - On phones the main menu is full height rather than a short dropdown with the
-  page showing beneath it. It starts below the sticky header (whose height is
-  measured into `--hdr-h`, since the logo and tagline make it variable), pins
+  page showing beneath it. It starts below the sticky header (whose two
+  heights, full and the slim bar after scrolling, are set in `css/style.css`), pins
   the "List with us" call to action to the bottom, locks body scroll, closes on
   Escape, and the button relabels itself Menu / Close.
 - On phones the browse filters are a slide-in drawer behind a "Filters · N puppies"

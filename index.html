@@ -27,7 +27,7 @@
 <!-- every puppy photo is on this origin; open the connection before we need it -->
 <link rel="preconnect" href="https://static.wixstatic.com" crossorigin>
 <link rel="dns-prefetch" href="https://static.wixstatic.com">
-<link rel="stylesheet" href="css/style.css?v=107">
+<link rel="stylesheet" href="css/style.css?v=116">
 </head>
 <body>
 
@@ -36,7 +36,7 @@
 <header class="site-header">
   <div class="hdr">
     <a class="brand" href="/">
-      <picture><source type="image/webp" srcset="img/brand/r/logo-white-420.webp 420w, img/brand/r/logo-white-900.webp 900w" sizes="208px"><img src="img/brand/logo-white.png" alt="Puppy Connection" width="208" height="101"></picture>
+      <picture><source type="image/webp" srcset="img/brand/r/logo-white-hdr-240.webp 240w, img/brand/r/logo-white-hdr-420.webp 420w" sizes="(max-width:940px) 118px, 150px"><img src="img/brand/logo-white.png" alt="Puppy Connection" width="208" height="101"></picture>
       <small>Where puppies find their people.</small>
     </a>
     <button class="burger" type="button" aria-label="Menu">Menu</button>
@@ -137,12 +137,28 @@
         <p class="eyebrow">For breeders</p>
         <h2>Raising a litter? List it here.</h2>
         <p>Reach families already searching for your breed. You keep control of your pricing, your process and your conversations with buyers.</p>
+        <p>Pay once for each puppy, or choose a monthly plan if you list several at a time.</p>
         <div class="btn-row"><a class="btn btn-primary" href="list-with-us.html#how">See how listing works</a></div>
       </div>
-      <div style="align-self:center">
-        <div class="price-card price-card-dark">
-          <div class="price-big"><sup>$</sup>14.99</div>
-          <p class="meta">per puppy listed</p>
+      <div class="offers">
+        <div class="offer">
+          <h3 class="meta">Single listing</h3>
+          <p class="offer-price"><b><sup>$</sup>14.99</b></p>
+          <p class="offer-limit">Per puppy, paid once</p>
+        </div>
+        <div class="offer">
+          <h3 class="meta">Starter monthly plan</h3>
+          <p class="offer-price"><b><sup>$</sup>49</b> a month</p>
+          <p class="offer-limit">Up to 20 puppies listed at a time</p>
+        </div>
+        <div class="offer">
+          <h3 class="meta">Plus monthly plan</h3>
+          <p class="offer-price"><b><sup>$</sup>99</b> a month</p>
+          <p class="offer-limit">Up to 50 puppies listed at a time</p>
+        </div>
+        <div class="offer offer-ask">
+          <h3>Have more than 50 puppies?</h3>
+          <p class="offer-limit"><a href="mailto:info@puppy-connection.com?subject=Premium%20listing%20options">Ask about our premium options</a></p>
         </div>
       </div>
     </div>
@@ -154,7 +170,7 @@
   <div class="wrap">
     <div class="foot-grid">
       <div>
-        <img src="img/brand/logo-mark-white.png" alt="Puppy Connection" width="43" height="56">
+        <img src="img/brand/r/logo-mark-white-129.webp" alt="Puppy Connection" width="43" height="56" loading="lazy" decoding="async">
         <p style="max-width:34ch;font-size:.94rem">A listing service for small family breeders. Puppies are sold by the breeder, never by us.</p>
       </div>
       <details class="foot-sec" open>
@@ -182,6 +198,6 @@
 </footer>
 
 <script src="data/data.js?v=10"></script>
-<script src="js/main.js?v=47"></script>
+<script src="js/main.js?v=53"></script>
 </body>
 </html>

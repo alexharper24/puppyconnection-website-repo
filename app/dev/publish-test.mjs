@@ -302,7 +302,7 @@ async function part1() {
   check('staging pages keep noindex and robots.txt turns crawlers away', pup.includes('<meta name="robots" content="noindex, nofollow">') && /Disallow: \//.test(fs.readFileSync(path.join(out, 'robots.txt'), 'utf8')));
   check('the puppy page shows the photo from media/, and the breeder contact', pup.includes('src="media/tph0"') && pup.includes('tel:5745550100') && pup.includes('breeder-publish-test-kennel.html'));
   const salt = fs.readFileSync(path.join(out, 'puppy-salt-havanese-test.html'), 'utf8');
-  check('a gallery takes card copies for its thumbnails and full photos for the main view', salt.includes('src="media/tph4/card"') && salt.includes('data-full="media/tph4"'), (salt.match(/media\/[^"]+/g) || []).slice(0, 6).join(' '));
+  check('a gallery takes the 320 px copies for its thumbnails and full photos for the main view', salt.includes('data-src="media/tph4/thumb"') && salt.includes('data-full="media/tph4"'), (salt.match(/media\/[^"]+/g) || []).slice(0, 6).join(' '));
   const kennel = fs.readFileSync(path.join(out, 'breeder-publish-test-kennel.html'), 'utf8');
   check('the breeder page shows the logo, kennel photo, breeds raised and Facebook page (plan P2.3)',
     kennel.includes('src="brand/test-kennel-id/logo?size=card&amp;v=01testlogo"') && kennel.includes('src="brand/test-kennel-id/kennel?v=testkennel"')
@@ -332,9 +332,9 @@ async function part1() {
     const m = text.match(/(?<![$,.\d])\d+ (?!each\b)(?:[a-z]+ ){0,2}breeders?\b(?!'s)/i);
     return m ? [`${f}: ${m[0]}`] : [];
   });
-  // Alex, 2026-12-25: no running totals of puppies or breeds in what a family reads. Google descriptions keep theirs, and list-with-us.html gives plan sizes.
+  // Alex, 2026-12-25: no running totals of puppies or breeds in what a family reads. Google descriptions keep theirs, and list-with-us.html and the home page's plan cards give plan sizes.
   const totals = fs.readdirSync(out).filter((f) => f.endsWith('.html') && f !== 'list-with-us.html').flatMap((f) => {
-    const body = fs.readFileSync(path.join(out, f), 'utf8').replace(/^[\s\S]*?<body/, '<body').replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, '|');
+    const body = fs.readFileSync(path.join(out, f), 'utf8').replace(/^[\s\S]*?<body/, '<body').replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, '|').replace(/Up to \d+ puppies listed at a time/g, ' ');
     return (body.match(/\b\d+ (?:listed|breeds?(?=\s*\||\s+with no)|puppies listed|puppies from this breeder|listings here|puppies are available|available now)|See all \d+/g) || []).map((m) => `${f}: ${m}`);
   });
   check('no page gives a running total of puppies or breeds', totals.length === 0, totals.slice(0, 5).join(', '));
@@ -344,6 +344,9 @@ async function part1() {
   // Alex, 2026-12-25: a card gives what a family can ask about today, never a running total.
   check('a breeder card shows the puppies available and no listed total', /<span class="card-ready">(\d+ available|All placed)<\/span>/.test(hub) && !/card-ready">\d+ listed/.test(hub));
   check('no breeder page says 0 puppies', !fs.readdirSync(out).some((f) => /^breeder-.*\.html$/.test(f) && /<h2>0 puppies/.test(fs.readFileSync(path.join(out, f), 'utf8'))));
+  // Alex, 2026-12-25: breeders with no puppy available are one line of linked names, never tiles.
+  const between = (hub.match(/<section[^>]*id="between-litters"[\s\S]*?<\/section>/) || [''])[0];
+  check('breeders between litters are a line of linked names and no tiles', !between || (/between litters:<\/strong> <a href="breeder-/.test(between) && !between.includes('class="card"')));
   check('the breeders hub names its one state in the opening sentence, linked, with no By state line', hub.includes('in <a href="dog-breeders-in-indiana.html">Indiana</a>.') && !hub.includes('By state'));
   const info = Object.fromEntries(['about', 'how-it-works', 'tips-on-buying-a-puppy', 'reviews', 'contact'].map((f) => [f, fs.existsSync(path.join(out, `${f}.html`)) ? fs.readFileSync(path.join(out, `${f}.html`), 'utf8') : '']));
   check('the five site pages are built, each with one h1 and the footer linking all five', Object.values(info).every((s) => (s.match(/<h1>/g) || []).length === 1 && s.includes('href="tips-on-buying-a-puppy.html"') && s.includes('href="contact.html"')) && sm.includes('how-it-works.html'));
@@ -420,7 +423,7 @@ async function part1() {
     && redirects.indexOf('/product-page/clark-great-dane ') < redirects.indexOf('/product-page/* '), redirects.match(/^\/product-page\/(clark|felix|sage)-.*$/gm));
   const named = [pup, salt, kennel].flatMap((h) => [...h.matchAll(/(?:src|data-full)="([^"]+)"/g)].map((m) => m[1])).filter((u) => !/^https?:/.test(u));
   check('every image a page names is a file in the output, or a photo the site Worker serves',
-    named.length > 4 && named.every((u) => (u.startsWith('img/') || u.startsWith('css/') || u.startsWith('js/') || u.startsWith('data/') ? fs.existsSync(path.join(out, u.split('?')[0])) : /^(media\/[\w-]+(\/card)?|brand\/[\w-]+\/(logo|kennel)\?.*)$/.test(u.replace(/&amp;/g, '&')))), named.join(' '));
+    named.length > 4 && named.every((u) => (u.startsWith('img/') || u.startsWith('css/') || u.startsWith('js/') || u.startsWith('data/') ? fs.existsSync(path.join(out, u.split('?')[0])) : /^(media\/[\w-]+(\/(card|thumb))?|brand\/[\w-]+\/(logo|kennel)\?.*)$/.test(u.replace(/&amp;/g, '&')))), named.join(' '));
   check('no photo is copied into the output, only the concept\'s own images', !fs.existsSync(path.join(out, 'img/p')) && !fs.existsSync(path.join(out, 'img/b')) && !fs.existsSync(path.join(out, 'media')));
   check('_headers keeps versioned stylesheets and scripts for a year', /\/css\/\*\n  Cache-Control: public, max-age=31536000, immutable/.test(fs.readFileSync(path.join(out, '_headers'), 'utf8')));
   check('the old puppy.html?slug= address sends visitors to the new page', /location\.replace\('puppy-'\+s\+'\.html'\)/.test(fs.readFileSync(path.join(out, 'puppy.html'), 'utf8')));

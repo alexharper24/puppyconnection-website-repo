@@ -742,7 +742,12 @@ const realBreeder = (b) => b && b.slug !== 'unassigned';
 // (Alex, 2026-10-31). The color is the logo file's own edge, sampled from the uploaded file.
 // Gold Paw, Kingdom and Pine Acres added 2026-12-18, read from each logo's corner pixels (Alex: "the black background could be
 // extended to the whole tile").
-const LOGO_FILL = { preciouspawscompanions: '#8fa17b', goldpawcanine: '#000000', kingdomfamilycompanions: '#4f3732', pineacrespuppies: '#4c6052' };
+const LOGO_FILL = { preciouspawscompanions: '#8fa17b', goldpawcanine: '#000000', kingdomfamilycompanions: '#4f3732', pineacrespuppies: '#4c6052',
+  // Added 2026-12-26 for the home page's breeder cards: both files have a cream ground.
+  marlorhomesteadcompanions: '#fdf8ee', rockytopbulldogs: '#fcfaf6' };
+// An uploaded picture that is a dog photo with the name typed over it, not a logo, so the home page shows a puppy
+// photo instead (Alex, 2026-12-26). Named by the file's own version, so a new upload is used straight away.
+const NOT_A_LOGO = /[?&]v=1zz4p4mp4q\b/; // Sunset Maple Poodles
 const logoFill = (b) => (LOGO_FILL[b.slug] ? ` style="background:${LOGO_FILL[b.slug]}" data-fill` : '');
 // A breeder with a state and no town shows the state's name, since a bare "IN" under the name reads
 // as a stray mark (Alex, 2026-10-19).
@@ -759,7 +764,9 @@ const BREED_NICKNAMES = {
   'mini-bernedoodle': 'bernedoodle doodle', 'munchkin-bernedoodle': 'bernedoodle doodle', 'shih-poo': 'shihpoo shipoo', 'teddy-bear-shihchon': 'shichon zuchon teddy bear',
   'cavapoo': 'cavoodle cavapoo', 'basenji': 'barkless', 'goldador': 'golden lab goldador golden retriever labrador mix',
 };
-const place = (b) => (b.city ? [b.city, b.state].filter(Boolean).join(', ') : (STATE_NAMES[b.state] || b.state || ''));
+// Some breeders typed the state's name and others its code, so a town always shows the code (Alex, 2026-12-26).
+const stateCode = (s) => (Object.entries(STATE_NAMES).find(([, n]) => n === s) || [s])[0];
+const place = (b) => (b.city ? [b.city, stateCode(b.state)].filter(Boolean).join(', ') : (STATE_NAMES[b.state] || b.state || ''));
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 // Available first, then pending, then placed, and newest first within each.
 const order = { available: 0, pending: 1, placed: 2 };
@@ -993,7 +1000,32 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
       photo_small: lead && lead.small ? lead.small : null,
       photo_pos: lead && lead.local ? objectPosition(lead, 600, 400) : null, photo_pos_tall: lead && lead.local ? objectPosition(lead, 480, 600) : null };
   });
-  const dataJs = `// Written by app/build/generate.mjs from data/*.json. Do not edit.\nwindow.PC_LISTINGS=${JSON.stringify(pcListings)};\nwindow.PC_BREEDS=${JSON.stringify(pcBreeds)};\nwindow.PC_BREEDERS=[];\n`;
+  // A breeder with no logo of their own keeps the one the concept took from their website, where
+  // js/main.js lists it (LOGOS), with a dark card for a white mark.
+  const conceptLogos = Object.fromEntries([...concept('js/main.js').matchAll(/^\s+(\w+): \{ light: (true|false) \}/gm)].map((m) => [m[1], m[2] === 'true']));
+  for (const b of D.breeders.filter(realBreeder)) {
+    if (!b.logo && b.slug in conceptLogos && fs.existsSync(path.join(T, `img/breeders/${b.slug}.webp`))) {
+      b.logo = { src: `img/breeders/${b.slug}.webp`, card: `img/breeders/${b.slug}.webp`, dark: conceptLogos[b.slug] };
+    }
+  }
+  const initials = (name) => String(name).replace(/[^A-Za-z ]/g, '').split(/\s+/).filter((w) => w && !/^(and|of|the)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  // The home page's breeder cards: a logo, else the lead photo of their first available puppy, else initials.
+  const breederTiles = {};
+  for (const b of D.breeders.filter(realBreeder)) {
+    const open = D.puppies.filter((p) => p.br === b && !p.placed);
+    if (!open.length) continue;
+    const t = { place: place(b) || host(b.website) || '', initials: initials(b.name) };
+    const ph = (open.find((p) => p.photos.length) || { photos: [] }).photos[0];
+    if (b.logo && !NOT_A_LOGO.test(b.logo.src + b.logo.card)) {
+      t.img = b.logo.card; t.logo = true;
+      if (LOGO_FILL[b.slug] || b.logo.dark) t.fill = LOGO_FILL[b.slug] || 'var(--ink)';
+    } else if (ph) {
+      t.img = isWix(ph.src) ? fill(ph, 240, 240) : /^media\/[\w-]+$/.test(ph.src) ? `${ph.src}/card` : ph.src;
+      if (!isWix(ph.src)) t.pos = objectPosition(ph, 240, 240);
+    }
+    breederTiles[b.slug] = t;
+  }
+  const dataJs = `// Written by app/build/generate.mjs from data/*.json. Do not edit.\nwindow.PC_LISTINGS=${JSON.stringify(pcListings)};\nwindow.PC_BREEDS=${JSON.stringify(pcBreeds)};\nwindow.PC_BREEDERS=[];\nwindow.PC_BREEDER_TILES=${JSON.stringify(breederTiles)};\n`;
   fs.writeFileSync(path.join(out, 'data/data.js'), dataJs);
   const dataV = hash(dataJs);
 
@@ -1617,7 +1649,6 @@ ${withGuides.map((b) => {
   // ---- breeders
   // A breeder with no photo and no logo shows their initials on the site's sage, rather than an empty tile (Alex,
   // 2026-12-18). The tile becomes their logo or a puppy photo as soon as they have one.
-  const initials = (name) => String(name).replace(/[^A-Za-z ]/g, '').split(/\s+/).filter((w) => w && !/^(and|of|the)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
   const monogram = (b) => `<span aria-hidden="true" style="position:absolute;inset:0;display:grid;place-items:center;background:var(--sage);color:var(--gold);font-family:var(--serif);font-size:3.2rem;letter-spacing:.04em">${esc(initials(b.name))}</span>`;
   const breederCard = (b) => {
     const theirs = D.puppies.filter((p) => p.br === b);
@@ -1629,14 +1660,6 @@ ${withGuides.map((b) => {
       + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-breed">${esc(place(b) || host(b.website))}</div>`
       + `<div class="card-foot"><span class="card-ready">${open ? `${open} available` : 'All placed'}</span></div></div></a>`;
   };
-  // A breeder with no logo of their own keeps the one the concept took from their website, where
-  // js/main.js lists it (LOGOS), with a dark card for a white mark.
-  const conceptLogos = Object.fromEntries([...concept('js/main.js').matchAll(/^\s+(\w+): \{ light: (true|false) \}/gm)].map((m) => [m[1], m[2] === 'true']));
-  for (const b of breedersShown) {
-    if (!b.logo && b.slug in conceptLogos && fs.existsSync(path.join(T, `img/breeders/${b.slug}.webp`))) {
-      b.logo = { src: `img/breeders/${b.slug}.webp`, card: `img/breeders/${b.slug}.webp`, dark: conceptLogos[b.slug] };
-    }
-  }
   for (const b of breedersShown) {
     const theirs = D.puppies.filter((p) => p.br === b).sort(byStanding);
     const raised = [...new Set(b.breeds.map((s) => MERGED_BREEDS[s] || s))].map((s) => D.breedBy[s]).filter(Boolean);
@@ -2075,9 +2098,9 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
       // The day's six come from js/main.js's own function, so the page as built and as painted agree.
       const rotate = (concept('js/main.js').match(/\/\*breeders-for-day\*\/([\s\S]*?)\/\*end-breeders-for-day\*\//) || [])[1];
       if (!rotate) throw new Error('generate.mjs: js/main.js no longer has the breeders-for-day function');
-      const { breedersForDay, indianaDay } = new Function(`${rotate}\nreturn { breedersForDay, indianaDay };`)();
+      const { breedersForDay, indianaDay, breederTile } = new Function(`${rotate}\nreturn { breedersForDay, indianaDay, breederTile };`)();
       const topBreeders = breedersForDay([...seenBr.values()], indianaDay(new Date()), 6);
-      s = s.replace(strip, `<div class="grid grid-3" id="breederStrip">${topBreeders.map((b) => `<a class="card" href="${pageFor.breeder(b.slug)}" style="padding:1.3rem 1.4rem"><div class="eyebrow">Meet the breeder</div><div class="card-name" style="margin-bottom:.35rem">${esc(b.name)}</div><p style="font-size:.94rem;color:var(--ink-soft);margin:0">${esc(b.domain)}</p></a>`).join('')}</div>`);
+      s = s.replace(strip, `<div class="grid grid-3" id="breederStrip">${topBreeders.map((b) => breederTile(breederTiles[b.slug] || { place: b.domain }, b.name, `href="${pageFor.breeder(b.slug)}"`, esc)).join('')}</div>`);
     }
     // Search review 2026-12-10: the home page and the puppies page link every listed state's
     // puppies page, and the puppies page writes its first 40 cards into the HTML in the order

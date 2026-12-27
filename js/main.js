@@ -137,6 +137,16 @@
   function indianaDay(d) {
     return Math.round(Date.parse(d.toLocaleDateString('en-CA', { timeZone: 'America/Indiana/Indianapolis' })) / 864e5);
   }
+  /* One breeder on the home page: their logo, or a photo of one of their available puppies, or their initials,
+     beside the name and town (Alex, 2026-12-26). t is the breeder's entry in PC_BREEDER_TILES. */
+  function breederTile(t, name, href, esc) {
+    var pic = t.img
+      ? '<span class="brc-pic' + (t.logo ? ' is-mark' : '') + '"' + (t.fill ? ' style="background:' + t.fill + '"' : '') + '><img src="' + esc(t.img) + '"' +
+        (t.pos ? ' style="object-position:' + t.pos + '"' : '') + ' alt="" loading="lazy" decoding="async" width="108" height="108"></span>'
+      : '<span class="brc-pic is-initials" aria-hidden="true">' + esc(t.initials || '') + '</span>';
+    return '<a class="card brc" ' + href + '>' + pic + '<span class="brc-text"><span class="card-name">' + esc(name) + '</span>' +
+      (t.place ? '<span class="card-breed">' + esc(t.place) + '</span>' : '') + '</span></a>';
+  }
   /*end-breeders-for-day*/
 
   /* ---------- card ---------- */
@@ -545,10 +555,7 @@
     if (brd) {
       var openNow = realBreeders().filter(function (b) { return b.listings.some(function (l) { return !isPlaced(l); }); });
       brd.innerHTML = breedersForDay(openNow, indianaDay(new Date()), 6).map(function (b) {
-        return '<a class="card" href="breeder.html?slug=' + esc(b.slug) + '" style="padding:1.3rem 1.4rem">' +
-          '<div class="eyebrow">Meet the breeder</div>' +
-          '<div class="card-name" style="margin-bottom:.35rem">' + esc(b.name) + '</div>' +
-          '<p style="font-size:.94rem;color:var(--ink-soft);margin:0">' + esc(b.domain) + '</p></a>';
+        return breederTile((window.PC_BREEDER_TILES || {})[b.slug] || { place: b.domain }, b.name, 'href="breeder.html?slug=' + esc(b.slug) + '"', esc);
       }).join('');
     }
   }

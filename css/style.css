@@ -1177,3 +1177,15 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
 }
 /* Room for the Contact Us button, which covered Privacy and Listing terms at the end of the page. */
 @media(min-width:701px){.foot-base{padding-right:10.5rem}}
+
+/* The home page's breeder cards: a small logo or puppy photo beside the name (Alex, 2026-12-26) */
+#breederStrip{grid-template-columns:repeat(3,1fr)}
+.card.brc{display:grid;grid-template-columns:108px minmax(0,1fr);gap:1.1rem;align-items:center;padding:1rem}
+.brc-pic{position:relative;display:grid;place-items:center;width:108px;aspect-ratio:1;overflow:hidden;border-radius:4px;background:var(--paper-warm)}
+.brc-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.brc-pic.is-mark{background:#fff}
+.brc-pic.is-mark img{object-fit:contain;padding:.25rem}
+.brc-pic.is-initials{background:var(--sage);color:var(--gold);font-family:var(--serif);font-size:2.4rem;letter-spacing:.04em}
+.brc-text{display:flex;flex-direction:column;gap:.35rem;min-width:0;overflow-wrap:break-word}
+@media(max-width:1080px){#breederStrip{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:700px){#breederStrip{grid-template-columns:1fr;gap:.9rem}.card.brc{grid-template-columns:84px minmax(0,1fr)}.brc-pic{width:84px}}

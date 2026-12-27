@@ -2055,7 +2055,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
       s = s.slice(0, fa) + fseg.replace(skel.repeat(nSkel), picks.map(card).join('')) + s.slice(fz);
       // Site audit 2026-12-16: the breed grid and the breeder strip were also filled only by js/main.js, so the
       // served home page had no link to any breed page. The build now writes the cards js/main.js draws on a
-      // computer (every breed in data.js order, and the six breeders with the most listings), and the script
+      // computer (every breed in data.js order, and the day's six breeders), and the script
       // still replaces them when it paints, with the phone crop on a phone.
       const ba = s.indexOf('id="breedList">') + 'id="breedList">'.length;
       const bz = s.indexOf('<div class="btn-row reveal-row">', ba);
@@ -2069,11 +2069,14 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
       if (!s.includes(strip)) throw new Error('generate.mjs: the home page no longer has the empty breeder strip');
       const seenBr = new Map();
       for (const l of pcListings) {
-        if (!l.breeder_domain || !l.breeder_slug) continue;
-        if (!seenBr.has(l.breeder_slug)) seenBr.set(l.breeder_slug, { slug: l.breeder_slug, name: l.breeder_name || l.breeder_domain, domain: /\.puppyconnection$/.test(l.breeder_domain) ? (l.breeder_place || '') : l.breeder_domain, n: 0 });
-        seenBr.get(l.breeder_slug).n++;
+        if (!l.breeder_domain || !l.breeder_slug || l.status === 'adopted') continue;
+        if (!seenBr.has(l.breeder_slug)) seenBr.set(l.breeder_slug, { slug: l.breeder_slug, name: l.breeder_name || l.breeder_domain, domain: /\.puppyconnection$/.test(l.breeder_domain) ? (l.breeder_place || '') : l.breeder_domain });
       }
-      const topBreeders = [...seenBr.values()].sort((x, y) => y.n - x.n).slice(0, 6);
+      // The day's six come from js/main.js's own function, so the page as built and as painted agree.
+      const rotate = (concept('js/main.js').match(/\/\*breeders-for-day\*\/([\s\S]*?)\/\*end-breeders-for-day\*\//) || [])[1];
+      if (!rotate) throw new Error('generate.mjs: js/main.js no longer has the breeders-for-day function');
+      const { breedersForDay, indianaDay } = new Function(`${rotate}\nreturn { breedersForDay, indianaDay };`)();
+      const topBreeders = breedersForDay([...seenBr.values()], indianaDay(new Date()), 6);
       s = s.replace(strip, `<div class="grid grid-3" id="breederStrip">${topBreeders.map((b) => `<a class="card" href="${pageFor.breeder(b.slug)}" style="padding:1.3rem 1.4rem"><div class="eyebrow">Meet the breeder</div><div class="card-name" style="margin-bottom:.35rem">${esc(b.name)}</div><p style="font-size:.94rem;color:var(--ink-soft);margin:0">${esc(b.domain)}</p></a>`).join('')}</div>`);
     }
     // Search review 2026-12-10: the home page and the puppies page link every listed state's

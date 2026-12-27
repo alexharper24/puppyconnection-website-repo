@@ -112,6 +112,33 @@
       .sort(function (a, b) { return b.listings.length - a.listings.length; });
   }
 
+  /* The home page shows six breeders a day and every breeder with a puppy available takes a turn (Alex,
+     2026-12-26). A round is as many days as it takes to show everyone, so 41 breeders make a 7 day round.
+     Each round has its own order, and a breeder who joins or leaves mid-round moves the others by one place
+     at most. app/build/generate.mjs runs this same function, so keep the two markers around it. */
+  /*breeders-for-day*/
+  function breedersForDay(list, day, per) {
+    var n = list.length;
+    if (n <= per) return list.slice();
+    var round = Math.ceil(n / per), turn = Math.floor(day / round);
+    var rank = function (slug) {
+      var h = 2166136261, s = turn + ':' + slug;
+      for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+      h = Math.imul(h ^ (h >>> 15), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return (h ^ (h >>> 16)) >>> 0;
+    };
+    var order = list.slice().sort(function (a, b) { return rank(a.slug) - rank(b.slug) || (a.slug < b.slug ? -1 : 1); });
+    var start = Math.floor((day % round) * n / round), out = [];
+    for (var i = 0; i < per; i++) out.push(order[(start + i) % n]);
+    return out;
+  }
+  /* The day in Indiana, so the six change at midnight there for every visitor. */
+  function indianaDay(d) {
+    return Math.round(Date.parse(d.toLocaleDateString('en-CA', { timeZone: 'America/Indiana/Indianapolis' })) / 864e5);
+  }
+  /*end-breeders-for-day*/
+
   /* ---------- card ---------- */
   var cardIndex = 0;
   function card(l) {
@@ -516,7 +543,8 @@
 
     var brd = document.querySelector('#breederStrip');
     if (brd) {
-      brd.innerHTML = realBreeders().slice(0, 6).map(function (b) {
+      var openNow = realBreeders().filter(function (b) { return b.listings.some(function (l) { return !isPlaced(l); }); });
+      brd.innerHTML = breedersForDay(openNow, indianaDay(new Date()), 6).map(function (b) {
         return '<a class="card" href="breeder.html?slug=' + esc(b.slug) + '" style="padding:1.3rem 1.4rem">' +
           '<div class="eyebrow">Meet the breeder</div>' +
           '<div class="card-name" style="margin-bottom:.35rem">' + esc(b.name) + '</div>' +

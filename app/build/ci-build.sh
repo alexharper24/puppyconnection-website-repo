@@ -66,6 +66,10 @@ args+=(--base "${SITE_URL:-https://www.puppy-connection.com/}")
 args+=(--portal "${PORTAL_ORIGIN:-https://portal.puppy-connection.com}")
 # Open to search engines since launch, 2026-10-31. SITE_INDEXABLE=0 in Workers Builds closes it again.
 [ "${SITE_INDEXABLE:-1}" = "1" ] && args+=(--indexable)
+# When each page last changed, read back from the live site, for <lastmod> in the sitemap. The second
+# address is the same Worker without the domain's firewall rules, which refused some readers in November 2026.
+node build/page-dates.mjs "$WORK/page-dates.json" "${SITE_URL:-https://www.puppy-connection.com/}page-dates.json" "https://site.puppyconnection.workers.dev/page-dates.json" build/page-dates-start.json
+args+=(--page-dates "$WORK/page-dates.json")
 node build/generate.mjs "${args[@]}"
 
 echo "=== site-checks"

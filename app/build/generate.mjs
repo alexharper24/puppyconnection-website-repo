@@ -38,6 +38,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { INFO_PAGES, PHOTO_SLOTS, photoImg } from './info-pages.mjs';
 import { loadGuides, loadHighlights, loadTopics } from './guides.mjs';
+import { fingerprint, indianaDate, nextRecord } from './page-dates.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO = path.resolve(HERE, '../..');
@@ -775,7 +776,7 @@ const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } 
 const order = { available: 0, pending: 1, placed: 2 };
 const byStanding = (a, b) => (order[a.availability] - order[b.availability]) || String(b.published_at).localeCompare(String(a.published_at)) || a.slug.localeCompare(b.slug);
 
-export function build({ now = Date.now(), dataDir, out, templates, guides = path.resolve(HERE, '../content/guides'), highlights = path.resolve(HERE, '../content/breeds'), topics = path.resolve(HERE, '../content/topics'), base = 'https://site.puppyconnection.workers.dev/', portal = 'https://portal.puppyconnection.workers.dev', indexable = false, strictCopy = false }) {
+export function build({ now = Date.now(), pageDates = null, dataDir, out, templates, guides = path.resolve(HERE, '../content/guides'), highlights = path.resolve(HERE, '../content/breeds'), topics = path.resolve(HERE, '../content/topics'), base = 'https://site.puppyconnection.workers.dev/', portal = 'https://portal.puppyconnection.workers.dev', indexable = false, strictCopy = false }) {
   const buildNow = now;
   if (!base.endsWith('/')) base += '/';
   const T = templatesDir(templates);
@@ -1065,7 +1066,10 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   // Workplan A8. Pages kept out of the sitemap and marked noindex, such as a puppy adopted more
   // than adopted_index_days ago. The page stays up so its litter can still be seen.
   const unlisted = new Set();
-  function write(file, { title, desc, body, trail, current, image, scripts = 'pages', ld = [], images = [], noindex = false }) {
+  // What a page's calendar wording stands for, for its fingerprint (build/page-dates.mjs).
+  const pageFacts = {};
+  function write(file, { title, desc, body, trail, current, image, scripts = 'pages', ld = [], images = [], noindex = false, facts = '' }) {
+    if (facts) pageFacts[file] = facts;
     const url = file === 'index.html' ? base : base + file;
     if (noindex) unlisted.add(file);
     let h = hdr;
@@ -1409,7 +1413,7 @@ ${shownMates.length ? `<section class="band band-warm">
         offers: { '@type': 'Offer', url: `${base}${pageFor.puppy(p.slug)}`, price: p.price, priceCurrency: 'USD',
           availability: p.placed ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
           ...(b ? { seller: { '@type': 'Organization', name: b.name, url: `${base}${pageFor.breeder(b.slug)}` } } : {}) } }] : [],
-      images: p.photos.map(imageUrl),
+      images: p.photos.map(imageUrl), facts: `${p.sex || ''} ${p.b.name}${who} ${p.placed ? 'adopted' : p.l.ready_on || ''}`,
     });
   }
 
@@ -2153,9 +2157,14 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
   // ---- sitemap, robots and the Wix 301 map
   const urls = pages.filter((f) => !unlisted.has(f)).map((f) => (f === 'index.html' ? base : base + f)).sort();
   const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // <lastmod> is the day a page's own content last changed (build/page-dates.mjs), and is left out where nobody knows it.
+  const listed = pages.filter((f) => !unlisted.has(f));
+  const record = nextRecord(Object.fromEntries(listed.map((f) => [f, fingerprint(fs.readFileSync(path.join(out, f), 'utf8'), pageFacts[f])])), pageDates, indianaDate(now));
+  fs.writeFileSync(path.join(out, 'page-dates.json'), `${JSON.stringify(record)}\n`);
   const urlEntry = (u) => {
+    const changed = (record.pages[u === base ? 'index.html' : u.slice(base.length)] || [])[1];
     const imgs = (pageImages[u] || []).slice(0, 20).map((i) => `\n    <image:image><image:loc>${xml(i)}</image:loc></image:image>`).join('');
-    return `  <url><loc>${xml(u)}</loc>${imgs}${imgs ? '\n  ' : ''}</url>`;
+    return `  <url><loc>${xml(u)}</loc>${changed ? `<lastmod>${changed}</lastmod>` : ''}${imgs}${imgs ? '\n  ' : ''}</url>`;
   };
   fs.writeFileSync(path.join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.map(urlEntry).join('\n')}\n</urlset>\n`);
   fs.writeFileSync(path.join(out, 'robots.txt'), indexable ? `User-agent: *\nAllow: /\n\nSitemap: ${base}sitemap.xml\n` : 'User-agent: *\nDisallow: /\n');
@@ -2218,7 +2227,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
   // same ones on what it answers itself (the home page, /media, /brand, /api), from SECURITY_HEADERS
   // in app/site/static-worker.js, so change both together.
   const security = "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Frame-Options: SAMEORIGIN\n  Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), interest-cohort=()\n";
-  fs.writeFileSync(path.join(out, '_headers'), `# Written by build/generate.mjs.\n${security}/css/*\n${forever}\n/js/*\n${forever}\n/data/*\n${forever}\n/img/*\n  Cache-Control: public, max-age=604800\n/fonts/*\n${forever}\n`);
+  fs.writeFileSync(path.join(out, '_headers'), `# Written by build/generate.mjs.\n${security}/css/*\n${forever}\n/js/*\n${forever}\n/data/*\n${forever}\n/img/*\n  Cache-Control: public, max-age=604800\n/fonts/*\n${forever}\n/page-dates.json\n  X-Robots-Tag: noindex\n`);
 
   // Breeders write their own descriptions, and many use em dashes. Those are their words and are
   // published as written, so check_site.py's dash check is off for the generated site. The site's
@@ -2230,12 +2239,13 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dataDir = arg('data'), out = arg('out');
-  if (!dataDir || !out) { console.error('usage: node build/generate.mjs --data <folder> --out <folder> [--templates <folder>] [--base URL] [--portal URL] [--indexable]'); process.exit(2); }
+  const dataDir = arg('data'), out = arg('out'), datesFile = arg('page-dates');
+  if (!dataDir || !out) { console.error('usage: node build/generate.mjs --data <folder> --out <folder> [--templates <folder>] [--base URL] [--portal URL] [--page-dates <record of the live site>] [--indexable]'); process.exit(2); }
   const r = build({
     dataDir: path.resolve(dataDir), out: path.resolve(out), templates: arg('templates', process.env.PC_TEMPLATES),
     base: arg('base', process.env.SITE_URL || 'https://site.puppyconnection.workers.dev/'),
     portal: arg('portal', process.env.PORTAL_ORIGIN || 'https://portal.puppyconnection.workers.dev'),
+    pageDates: datesFile && fs.existsSync(datesFile) ? JSON.parse(fs.readFileSync(datesFile, 'utf8')) : null,
     indexable: process.argv.includes('--indexable') || process.env.SITE_INDEXABLE === '1',
   });
   console.log(`generated ${r.pages} pages: ${r.puppies} puppies (${r.finished} in fully adopted litters, unlisted), ${r.breeds} breeds, ${r.breeders} breeders, ${r.redirects} Wix redirects`);

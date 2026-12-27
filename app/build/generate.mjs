@@ -1068,7 +1068,10 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   const unlisted = new Set();
   // What a page's calendar wording stands for, for its fingerprint (build/page-dates.mjs).
   const pageFacts = {};
-  function write(file, { title, desc, body, trail, current, image, scripts = 'pages', ld = [], images = [], noindex = false, facts = '' }) {
+  // A page whose content follows the calendar gives what stands for it instead.
+  const pageStamps = {};
+  function write(file, { title, desc, body, trail, current, image, scripts = 'pages', ld = [], images = [], noindex = false, facts = '', stamp = '' }) {
+    if (stamp) pageStamps[file] = stamp;
     if (facts) pageFacts[file] = facts;
     const url = file === 'index.html' ? base : base + file;
     if (noindex) unlisted.add(file);
@@ -1235,7 +1238,10 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   // (Alex, 2026-12-18, from the review of Luke's report).
   const FOOTER_BREEDS = '<li><a href="breeds.html">Breeds</a></li>';
   const FOOTER_CITIES = '<li><a href="puppies-for-sale-near-fort-wayne-indiana.html">Puppies near Fort Wayne</a></li>';
-  ftr = ftr.replace(FOOTER_BREEDS, FOOTER_BREEDS + FOOTER_CITIES);
+  // The New arrivals page (Alex, 2026-12-27). It sits in the footer only until the January 18, 2027 search reading,
+  // because the menu and the home page are under test until then.
+  const FOOTER_NEW = '<li><a href="new-puppies.html">New arrivals</a></li>';
+  ftr = ftr.replace(FOOTER_BREEDS, FOOTER_NEW + FOOTER_BREEDS + FOOTER_CITIES);
   if (GUIDES.length) {
     const hubItem = '<li><a href="guides.html">Breed guides</a></li>';
     const breedsItem = '<li><a href="breeds.html">Breeds</a></li>';
@@ -2058,6 +2064,53 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
 </main>` });
   }
 
+  // ---- new arrivals (Alex, 2026-12-27). The home row shows one puppy of each breed, so littermates and a breed's
+  // other new puppies appear nowhere as new. This lists every available puppy first listed in the last 14 days.
+  // published_at is set once, when a listing first goes live, so an edit or a relisting never makes a puppy new.
+  // It is named for new arrivals so it does not compete with the home page for "puppies for sale".
+  {
+    const DAYS = 14, FALLBACK = 12;
+    const newest = D.puppies.filter((p) => p.availability === 'available' && Date.parse(p.published_at || ''))
+      .sort((x, y) => String(y.published_at).localeCompare(String(x.published_at)) || x.slug.localeCompare(y.slug));
+    const recent = newest.filter((p) => Date.parse(p.published_at) > buildNow - DAYS * 864e5);
+    const shown = recent.length ? recent : newest.slice(0, FALLBACK);
+    const listedOn = (p) => `<span class="card-ready">Listed ${longDate(indianaDate(Date.parse(p.published_at)))}</span>`;
+    cardN = 0;
+    const cards = shown.map((p) => card(p).replace('<div class="card-foot">', `${listedOn(p)}<div class="card-foot">`)).join('');
+    const lede = recent.length ? 'Every available puppy listed in the last 14 days, newest first, with the date its breeder listed it.'
+      : shown.length ? 'No breeder has listed a new puppy in the last 14 days. These are the most recent available puppies, newest first, with the date each was listed.'
+        : 'No puppies are available right now. New litters appear here as breeders add them.';
+    const lead = shown.length ? shown[0].photos[0] : null;
+    write('new-puppies.html', {
+      title: 'New Arrivals, Just Listed | Puppy Connection',
+      desc: recent.length ? 'See the puppies breeders added to Puppy Connection in the last 14 days, newest first, each with its breed, price, ready date and the date it was listed.'
+        : 'See the most recent puppies breeders added to Puppy Connection, newest first, each with its breed, price, ready date and the date it was listed.',
+      trail: [['New arrivals', `${base}new-puppies.html`]],
+      image: absolute(lead && (isWix(lead.src) ? wix(lead.src, 1200, 630) : shareSrc(lead.src))),
+      body: `<main id="newPuppies">\n<span id="content" tabindex="-1"></span>
+<section class="band" style="padding-bottom:1.4rem">
+  <div class="wrap">
+    <p class="eyebrow">Just listed</p>
+    <h1>New arrivals</h1>
+    <p class="lede">${lede}</p>
+  </div>
+</section>
+<section class="band band-warm" id="available">
+  <div class="wrap">
+    <div class="sec-head"><div><h2>${recent.length ? 'Listed in the last 14 days' : 'Most recently listed'}</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
+    ${cards ? `<div class="grid grid-4">${cards}</div>` : ''}
+  </div>
+</section>
+</main>`,
+      ld: shown.length ? [{ '@type': 'ItemList', name: 'New arrivals', numberOfItems: shown.length,
+        itemListElement: shown.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}${pageFor.puppy(p.slug)}`, name: `${p.name}, ${p.b.name}` })) }] : [],
+      images: shown.slice(0, 20).map((p) => imageUrl(p.photos[0])),
+      // Puppies age off this page with the calendar, which is not a change a breeder made. Its date follows the
+      // newest listings themselves.
+      stamp: `new arrivals ${newest.slice(0, 60).map((p) => `${p.slug} ${p.price}`).join(' ')}`,
+    });
+  }
+
   // ---- the concept's own pages, carried over with this site's address, scripts and footer
   for (const f of ['index.html', 'puppies.html', 'list-with-us.html']) {
     let s = withNav(concept(f).split(CONCEPT_BASE).join(base));
@@ -2136,7 +2189,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
     }
     s = withLegal(s);
     s = withSignup(withInfo(s));
-    s = s.replace(FOOTER_BREEDS, FOOTER_BREEDS + FOOTER_CITIES);
+    s = s.replace(FOOTER_BREEDS, FOOTER_NEW + FOOTER_BREEDS + FOOTER_CITIES);
     if (GUIDES.length) s = s.replace('<li><a href="breeds.html">Breeds</a></li>', '<li><a href="breeds.html">Breeds</a></li><li><a href="guides.html">Breed guides</a></li>');
     fs.writeFileSync(path.join(out, f), s);
     pages.push(f);
@@ -2159,7 +2212,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
   const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   // <lastmod> is the day a page's own content last changed (build/page-dates.mjs), and is left out where nobody knows it.
   const listed = pages.filter((f) => !unlisted.has(f));
-  const record = nextRecord(Object.fromEntries(listed.map((f) => [f, fingerprint(fs.readFileSync(path.join(out, f), 'utf8'), pageFacts[f])])), pageDates, indianaDate(now));
+  const record = nextRecord(Object.fromEntries(listed.map((f) => [f, pageStamps[f] ? hash(pageStamps[f]) : fingerprint(fs.readFileSync(path.join(out, f), 'utf8'), pageFacts[f])])), pageDates, indianaDate(now));
   fs.writeFileSync(path.join(out, 'page-dates.json'), `${JSON.stringify(record)}\n`);
   const urlEntry = (u) => {
     const changed = (record.pages[u === base ? 'index.html' : u.slice(base.length)] || [])[1];

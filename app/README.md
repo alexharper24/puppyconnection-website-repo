@@ -95,7 +95,7 @@ tested from any browser. It moved there from Alex's main account on 2026-10-02, 
   the photos are in `puppyconnection-files` (R2), both in the Puppy Connection account.
 - **Photos are shrunk in the breeder's browser before they upload.** The portal redraws each
   one at 1600 px for the puppy page and at 640 px as a card copy (`<key>.card` in R2, served at
-  `/media/<id>/card`), as WebP where the browser can write it. Cards and thumbnails ask for the
+  `/media/<id>/card`), as WebP where the browser can write it. Cards ask for the
   card copy, and a photo without one is served whole. The server still strips metadata and
   still accepts up to 15 MB, for a file the browser could not decode.
 - **The site Worker caches for speed.** `data.js` is kept for 30 seconds per isolate and a
@@ -208,6 +208,11 @@ makes, at the portal's own sizes: `<key>.display`, 1600 px WebP, at `/media/<id>
 7.2 seconds to load on its breed page). An original that asked to be rotated was stored as Wix's
 own rotated full-size copy instead, because stripping removes the rotation. A breeder's own
 upload has no display or share copy, because the portal already drew it at 1600 px.
+
+A puppy page's thumbnails take `<key>.thumb`, at most 320 px WebP, at `/media/<id>/thumb` (Alex,
+2026-12-27). The site Worker makes it from the card the first time it is asked for and keeps it in
+R2, so uploads need no extra step. `app/ops/thumb_copies.py` made the ones for the 3,445 photos that
+were public that day, because the free plan allows 5,000 image transformations a month.
 
 ## Tests
 

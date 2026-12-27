@@ -9,8 +9,9 @@
 // for the paths in run_worker_first (wrangler.jsonc there):
 //   /                     the home page, because html_handling "none" turns off / -> index.html
 //   /index.html           a 301 to /, so Google keeps one address for the home page (2026-11-04)
-//   /media/<id>[/card|/share]  a puppy photo from R2, uploaded or imported, only while its puppy is
-//                         public. /share is the JPEG for og:image, where a photo has one
+//   /media/<id>[/card|/share|/thumb]  a puppy photo from R2, uploaded or imported, only while its puppy
+//                         is public. /share is the JPEG for og:image, where a photo has one, and
+//                         /thumb is the 320 px copy under a puppy page's main photo
 //   /media/parent/<id>[/card]  a saved mom or dad's photo, only while it is on a public litter
 //   /media/doc/<id>       a document marked public, of a public puppy or parent (migrations/0050)
 //   /media/guarantee/<breeder id>  a kennel's health guarantee marked for families, while the kennel
@@ -99,8 +100,8 @@ async function handle(request, env, ctx) {
     try {
       if (url.pathname === '/') return env.ASSETS.fetch(new Request(new URL('/index.html', url), request));
       if (url.pathname === '/index.html') return Response.redirect(new URL('/' + url.search, url).href, 301);
-      const m = url.pathname.match(/^\/media\/([\w-]+)(?:\/(card|share))?$/);
-      if (m) return cachedPhoto(request, ctx, () => serveMedia(env, m[1], { card: m[2] === 'card', share: m[2] === 'share' }));
+      const m = url.pathname.match(/^\/media\/([\w-]+)(?:\/(card|share|thumb))?$/);
+      if (m) return cachedPhoto(request, ctx, () => serveMedia(env, m[1], { card: m[2] === 'card', share: m[2] === 'share', thumb: m[2] === 'thumb' }));
       const pm = url.pathname.match(/^\/media\/parent\/([\w-]+)(\/card)?$/);
       if (pm) return cachedPhoto(request, ctx, () => serveParentPhoto(env, pm[1], { card: !!pm[2] }));
       const dm = url.pathname.match(/^\/media\/doc\/([\w-]+)$/);

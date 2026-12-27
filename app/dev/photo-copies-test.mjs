@@ -12,6 +12,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { saveWebpCopies, hasWebpCard, sniff, dimensions } from '../lib/images.js';
+import { serveMedia } from '../lib/media.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, '..');
@@ -88,6 +89,32 @@ async function unit() {
   check('a WebP card from the browser is still accepted', await hasWebpCard(env, 'k', 'image/webp') === false);
   check('a JPEG card replaces an older JPEG card, and lands when there is none',
     await hasWebpCard(env, 'j', 'image/jpeg') === false && await hasWebpCard(env, 'none', 'image/jpeg') === false);
+
+  // The thumbnail the site Worker makes on first request (lib/media.js, 2026-12-27).
+  const site = async (o) => {
+    const e = standIn(o);
+    e.gets = [];
+    e.FILES.get = async (k) => { e.gets.push(k); const f = e.files.get(k); return f ? { body: f.bytes, httpMetadata: { contentType: f.type }, arrayBuffer: async () => f.bytes.slice().buffer } : null; };
+    e.DB = { prepare: () => ({ bind: () => ({ first: async () => ({ r2_key: 'u/p.jpg', content_type: 'image/jpeg' }) }) }) };
+    await e.FILES.put('u/p.jpg', new Uint8Array(9000), { httpMetadata: { contentType: 'image/jpeg' } });
+    await e.FILES.put('u/p.jpg.card', new Uint8Array(3000), { httpMetadata: { contentType: 'image/jpeg' } });
+    return e;
+  };
+  const size = async (res) => (await res.arrayBuffer()).byteLength;
+  env = await site({ sizes: { 320: 700 } });
+  let t = await serveMedia(env, 'x', { thumb: true });
+  check('a thumbnail is made at 320 px from the card, kept, and cached for a year', await size(t) === 700 && env.asked.length === 1 && env.asked[0].width === 320
+    && env.files.get('u/p.jpg.thumb')?.type === 'image/webp' && t.headers.get('content-type') === 'image/webp' && /31536000/.test(t.headers.get('cache-control')) && !env.gets.includes('u/p.jpg'));
+  t = await serveMedia(env, 'x', { thumb: true });
+  check('the second request is served from the kept copy with nothing made', await size(t) === 700 && env.asked.length === 1);
+  env = await site({ fail: true });
+  t = await serveMedia(env, 'x', { thumb: true });
+  check('when a thumbnail cannot be made the card is served for an hour', await size(t) === 3000 && t.headers.get('content-type') === 'image/jpeg' && t.headers.get('cache-control') === 'public, max-age=3600' && !env.files.has('u/p.jpg.thumb'));
+  env = await site({ sizes: { 320: 5000 } });
+  t = await serveMedia(env, 'x', { thumb: true });
+  check('a thumbnail no smaller than the card is not kept', await size(t) === 3000 && !env.files.has('u/p.jpg.thumb'));
+  t = await serveMedia(env, 'x', { card: true });
+  check('the card and the full photo are served as before', await size(t) === 3000 && await size(await serveMedia(env, 'x')) === 9000);
 }
 
 function sql(command) {
@@ -142,7 +169,7 @@ async function live() {
     check(`${who}: a JPEG card from the browser leaves the server's WebP card in place`,
       sent.status === 201 && sent.data?.kept === 'server' && !!after && sniff(after) === 'image/webp', JSON.stringify(sent.data));
     const del = await cl.req('DELETE', `/api/photos/${id}`);
-    check(`${who}: removing the photo removes the original and both copies`, del.status === 200 && !stored(key) && !stored(`${key}.card`) && !stored(`${key}.display`));
+    check(`${who}: removing the photo removes the original and its copies`, del.status === 200 && !stored(key) && !stored(`${key}.card`) && !stored(`${key}.display`));
   }
 }
 

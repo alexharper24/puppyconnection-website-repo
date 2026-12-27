@@ -152,10 +152,13 @@ function objectPosition(photo, w, h) {
 // property resolves against the stylesheet that uses it, css/style.css, so a photo the site serves
 // (media/<id>) is named from the site root, or it would be looked for under css/ (found 2026-11-01:
 // every card fill of a photo in R2 answered 404).
-function fillUrl(photo) {
-  const u = fill(photo, 60, 40);
+function fillUrl(photo, small = false) {
+  const u = small ? thumbSrc(photo) : fill(photo, 60, 40);
   return `url(${/^[a-z]+:|^\//i.test(u) ? u : `/${u}`})`;
 }
+// A puppy page's thumbnail takes the 320 px copy at media/<id>/thumb (lib/media.js), and so does the blurred fill behind
+// a whole photo there, where the 640 px card came down for a blur (Alex, 2026-12-27).
+const thumbSrc = (photo) => (photo && /^media\/[\w-]+$/.test(photo.src || '') ? `${photo.src}/thumb` : fill(photo, 160, 160));
 function fillAttrs(photo, w, h) {
   const pos = objectPosition(photo, w, h);
   return `src="${esc(fill(photo, w, h))}"${pos ? ` style="object-position:${pos}"` : ''}`;
@@ -1196,11 +1199,11 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   // script (PAGES_JS), which loads each just before it shows. Both name the phone copy beside the full one, so a
   // phone downloads the 640 px card (about a fifth of the bytes) where that is sharp enough (Alex, 2026-11-22: the
   // main photo took 10.8 s on a throttled phone, behind the 1,600 px copies of photos not yet on screen).
-  // The thumbnails under it are card copies too, up to 130 KB each, so they take data-src and PAGES_JS gives them
+  // The thumbnails under it are the 320 px copies and take data-src and PAGES_JS gives them
   // src once the main photo is in.
   function slide(ph, i, p) {
     const whole = ((ph && ph.aspect) || 9) < 1.2;
-    const url = esc(fillUrl(ph));
+    const url = esc(fillUrl(ph, true));
     const alt = `${esc(p.name)}, ${esc(p.b.name)} puppy${p.photos.length > 1 ? `, photo ${i + 1} of ${p.photos.length}` : ''}`;
     const r = slideSources(ph);
     const pick = r.srcset ? (i === 0 ? ` srcset="${esc(r.srcset)}" sizes="${r.sizes}"` : ` data-srcset="${esc(r.srcset)}" sizes="${r.sizes}"`) : '';
@@ -1345,7 +1348,7 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
       <div class="gallery-main" id="dMain">${p.photos.map((ph, i) => slide(ph, i, p)).join('')}</div>
       ${p.photos.length > 1 ? `<div class="thumb-strip">
         <button class="thumb-nav prev" type="button" aria-label="Earlier photos" hidden>&#8249;</button>
-        <div class="thumbs" id="dGallery">${p.photos.map((ph, i) => `<button type="button" aria-label="Show photo ${i + 1} of ${p.photos.length}"${i === 0 ? ' aria-current="true"' : ''} data-full="${esc(fit(ph, 1200, 800))}"><img ${fillAttrs(ph, 160, 160).replace(/^src=/, 'data-src=')} alt="" loading="lazy" decoding="async" width="160" height="160"></button>`).join('')}</div>
+        <div class="thumbs" id="dGallery">${p.photos.map((ph, i) => `<button type="button" aria-label="Show photo ${i + 1} of ${p.photos.length}"${i === 0 ? ' aria-current="true"' : ''} data-full="${esc(fit(ph, 1200, 800))}"><img data-src="${esc(thumbSrc(ph))}"${objectPosition(ph, 160, 160) ? ` style="object-position:${objectPosition(ph, 160, 160)}"` : ''} alt="" loading="lazy" decoding="async" width="160" height="160"></button>`).join('')}</div>
         <button class="thumb-nav next" type="button" aria-label="More photos" hidden>&#8250;</button>
       </div>` : ''}
       ${videos.length ? `<button type="button" class="watch-video" aria-pressed="false" data-video="${esc(videoSrc(videos[0]))}" data-title="${esc(`Video of ${p.name}`)}"><span class="wv-main"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 8.5v7l6-3.5z" fill="currentColor"/></svg><span>Watch ${esc(p.name)}'s video</span></span><span class="wv-sub">A little glimpse of ${p.sex === 'male' ? 'his' : p.sex === 'female' ? 'her' : 'their'} personality</span></button>` : ''}

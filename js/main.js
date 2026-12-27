@@ -1177,6 +1177,7 @@
       if (/^https?:/i.test(href)) return send('breeder_website_click', { link_url: href });
     }
     if (/furryfreight/i.test(href)) return send('delivery_quote_click', { link_url: href });
+    if (a.closest('.rw-card')) return send('rewards_card_click', { link_url: href });
     if (/\/report\?/.test(href)) return send('report_listing_click', {});
     // Start listing and Create my breeder account carry ?signup=1 since 2026-12-24, and Sign in does not.
     // The event name is unchanged, so its count carries on, and link_type says which of the two was pressed.

@@ -140,10 +140,10 @@ const within = (promise, ms) => {
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 };
 
-async function webpCopy(env, bytes, edge) {
+async function webpCopy(env, bytes, edge, quality = COPY_QUALITY) {
   const made = await env.IMAGES.input(new Blob([bytes]).stream())
     .transform({ width: edge, height: edge, fit: 'scale-down' })
-    .output({ format: 'image/webp', quality: COPY_QUALITY });
+    .output({ format: 'image/webp', quality });
   const out = new Uint8Array(await made.response().arrayBuffer());
   return sniff(out) === 'image/webp' ? out : null;
 }
@@ -163,6 +163,28 @@ export async function saveWebpCopies(env, key, bytes, type, { timeoutMs = COPY_T
     }
   }
   return done;
+}
+
+// The thumbnail copy (Alex, 2026-12-27). A puppy page's thumbnails show at about 111 px and each downloaded the 640 px
+// card, about 30 KB apiece on a page with a dozen or more. <key>.thumb is at most 320 px, WebP, at /media/<id>/thumb.
+// The site Worker makes it from the card the first time a photo is asked for and keeps it (lib/media.js), so every way
+// a photo arrives is covered and each photo costs one transformation. ops/thumb_copies.py made the ones from before.
+export const THUMB_EDGE = 320;
+const THUMB_QUALITY = 75;
+const THUMB_TIMEOUT_MS = 4000;
+
+/** Make and store the thumbnail copy from a photo's bytes. Returns its bytes, or null when none could be made. */
+export async function saveThumb(env, key, bytes, { timeoutMs = THUMB_TIMEOUT_MS } = {}) {
+  if (!env.IMAGES || !key) return null;
+  try {
+    const thumb = await within(webpCopy(env, bytes, THUMB_EDGE, THUMB_QUALITY), timeoutMs);
+    if (!thumb || thumb.length >= bytes.length) return null;
+    await env.FILES.put(`${key}.thumb`, thumb, { httpMetadata: { contentType: 'image/webp' } });
+    return thumb;
+  } catch (e) {
+    console.error('thumb copy failed', key, e && e.message);
+    return null;
+  }
 }
 
 /** True when the card beside this key is the server's WebP, so a JPEG or PNG card from the browser must not replace it. */

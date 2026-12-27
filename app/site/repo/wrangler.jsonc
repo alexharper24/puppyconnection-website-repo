@@ -38,6 +38,8 @@
     { "binding": "DB", "database_name": "puppyconnection", "database_id": "4556bf68-fa4a-406f-9b98-2f64006ea00b" }
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "puppyconnection-files" }],
+  // Makes a photo's 320 px thumbnail once, the first time it is asked for (lib/images.js saveThumb, Alex 2026-12-27).
+  "images": { "binding": "IMAGES" },
   // Plan P2.5. Up to 30 beacons a minute from one address, and one view and one click per address
   // per puppy a minute.
   "ratelimits": [

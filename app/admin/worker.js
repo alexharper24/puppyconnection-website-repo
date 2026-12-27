@@ -2172,7 +2172,7 @@ async function adminDeletePhoto(req, env, ctx, id, who) {
   ];
   if (await isPublicPuppy(env, photo.puppy_id)) stmts.push(dirtyStmt(env));
   await env.DB.batch(stmts);
-  if (photo.r2_key) await env.FILES.delete([photo.r2_key, cardKeyOf(photo.r2_key), `${photo.r2_key}.display`]);
+  if (photo.r2_key) await env.FILES.delete([photo.r2_key, cardKeyOf(photo.r2_key), `${photo.r2_key}.display`, `${photo.r2_key}.thumb`]);
   return json({ ok: true });
 }
 

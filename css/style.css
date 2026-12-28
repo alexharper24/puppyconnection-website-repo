@@ -897,7 +897,6 @@ aside .guide-panel{margin-top:1rem}
 .bb-btn{display:block;width:100%;text-align:center}
 /* The six breed pages (Alex, 2026-12-27, from Amber's own design). Puppies come first on a phone, and the two boxes
    below them are the same height on a desktop, whichever is longer, with the guides at the foot of the left one. */
-.bp{overflow-anchor:none}
 .bp>.band{padding:clamp(1.5rem,2.6vw,2.2rem) 0}
 .bp>.bp-head{padding:1.4rem 0 0}
 .bp>.bp-intro,.bp>.bp-list{padding-top:0}
@@ -936,15 +935,15 @@ aside .guide-panel{margin-top:1rem}
 .bp-two>section{min-width:0;display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line-strong)}
 .bp .bp-two h2{margin:0;padding:1rem 1.25rem;font-size:clamp(1.3rem,2vw,1.6rem);background:var(--sage);color:#fff}
 .bp-box{flex:1;display:flex;flex-direction:column}
-.bp-q{border-bottom:1px solid var(--line)}
+.bp-q{flex:none;box-sizing:border-box;overflow:hidden;border-bottom:1px solid var(--line)}
 .bp-q summary{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.8rem 1.25rem;min-height:52px;cursor:pointer;list-style:none}
 .bp-q summary::-webkit-details-marker{display:none}
 .bp-q summary:hover{background:var(--paper-warm)}
 .bp-q summary:focus-visible{outline:3px solid var(--bronze);outline-offset:-3px}
 .bp-q summary::after{content:"";flex:none;width:14px;height:14px;background:linear-gradient(var(--ink-soft),var(--ink-soft)) center/14px 1.5px no-repeat,linear-gradient(var(--ink-soft),var(--ink-soft)) center/1.5px 14px no-repeat}
-.bp-q[open] summary::after{background:linear-gradient(var(--ink-soft),var(--ink-soft)) center/14px 1.5px no-repeat}
+.bp-q[open]:not(.is-closing) summary::after{background:linear-gradient(var(--ink-soft),var(--ink-soft)) center/14px 1.5px no-repeat}
 .bp-q h3{margin:0;font-family:var(--sans);font-size:1.04rem;font-weight:600;line-height:1.35}
-.bp-q[open] h3{color:var(--olive)}
+.bp-q[open]:not(.is-closing) h3{color:var(--olive)}
 .bp-a{padding:.1rem 1.25rem 1.15rem}
 .bp-a p{margin:0 0 .6rem;line-height:1.6;max-width:70ch}
 .bp-a>:last-child{margin-bottom:0}

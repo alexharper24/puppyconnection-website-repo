@@ -1,6 +1,8 @@
 ---
 breed: golden-retriever
 intro: The Golden Retriever is a sporting dog with a thick double coat in shades of gold.
+short: Golden Retriever
+similar: labrador-retriever, goldador, bernese-mountain-dog, mini-goldendoodle, standard-poodle, boxer, saint-bernard, cocker-spaniel
 ---
 Large. | Grown Goldens weigh 55 to 75 pounds and stand 21.5 to 24 inches at the shoulder.
 Sheds a lot. | The thick double coat sheds a lot, so brush it often.
@@ -40,3 +42,54 @@ Males weigh 65 to 75 pounds and stand 23 to 24 inches at the shoulder. Females w
 ## Where can you find Golden Retriever puppies for sale in Indiana?
 
 {{in_indiana}} You can also see [every puppy listed in Indiana](puppies-for-sale-in-indiana.html).
+
+## Facts
+
+Height | 21.5 to 24 inches
+Weight | 55 to 75 pounds
+Lifespan | 10 to 12 years
+Exercise | Plenty every day
+Barking | Low
+Shedding | High
+Brushing | 1 to 2 times a week
+AKC group | Sporting
+
+## Know: What is it like to live with a Golden Retriever?
+
+- Exercise | Plan on plenty every day, because a Golden without enough is likely to misbehave.
+- Barking | AKC gives the breed its lowest score for barking.
+- Children and other dogs | AKC gives them its highest score with both. Stay close when they play with young children.
+- Shedding | They shed all year and heavily once or twice a year.
+- Training | They are eager to please and very easy to train.
+
+## Know: Health tests to ask about
+
+Ask to see these results for both parents. They are separate from the puppy's own visit to the veterinarian.
+
+| Test for the parents | What it looks for
+| Hip exam | Hip dysplasia, a hip joint that does not fit well
+| Elbow exam | Elbow dysplasia, an elbow joint that does not fit well
+| Heart exam | Inherited heart disease
+| Eye exam | Cataracts and other eye disease
+| DNA test | NCL, an inherited nervous system disease
+
+Ask about the family history as well. Take any health question to your veterinarian.
+
+Source: The tests the Golden Retriever Club of America recommends, as listed by [AKC](https://www.akc.org/dog-breeds/golden-retriever/).
+
+## Know: The AKC breed standard
+
+- Size | Males are 23 to 24 inches and 65 to 75 pounds. Females are 21.5 to 22.5 inches and 55 to 65 pounds.
+- Color | Rich golden in various shades, with extremely pale or extremely dark coats marked down.
+- Coat | Dense and water-repellent with a good undercoat, either straight or wavy.
+- Build | Powerful and balanced, with a broad head and a kindly expression.
+- Temperament | Friendly, reliable and trustworthy.
+
+Source: In our words. Read the [official AKC standard](https://images.akc.org/pdf/breeds/standards/GoldenRetriever.pdf).
+
+## Know: Care and grooming
+
+- Brushing | Once or twice a week, and every day during a heavy shed.
+- Bath | Only now and then. Dry the coat completely before you brush it.
+- Ears | Check them weekly for signs of infection.
+- Teeth and nails | Brush the teeth often and trim the nails regularly.

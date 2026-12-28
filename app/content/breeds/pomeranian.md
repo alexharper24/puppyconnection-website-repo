@@ -1,6 +1,8 @@
 ---
 breed: pomeranian
 intro: The Pomeranian is a tiny dog with a plumed tail and a thick double coat that forms a ruff at the neck.
+short: Pomeranian
+similar: yorkshire-terrier, shih-tzu, havanese, maltipoo, toy-poodle, papillon, cavalier-king-charles-spaniel, miniature-schnauzer
 ---
 Tiny. | Grown Pomeranians weigh 3 to 7 pounds and stand 6 to 7 inches at the shoulder.
 Regular brushing. | Poms shed a little, but the thick coat needs regular brushing.
@@ -36,3 +38,51 @@ A grown Pomeranian weighs 3 to 7 pounds and stands 6 to 7 inches at the shoulder
 ## Where can you find Pomeranian puppies for sale in Indiana?
 
 {{in_indiana}} You can also see [every puppy listed in Indiana](puppies-for-sale-in-indiana.html).
+
+## Facts
+
+Height | 6 to 7 inches
+Weight | 3 to 7 pounds
+Lifespan | 12 to 16 years
+Energy | Medium
+Barking | High
+Shedding | Low
+Brushing | Every week
+AKC group | Toy
+
+## Know: What is it like to live with a Pomeranian?
+
+- Exercise | Indoor play and short walks are enough, though a Pom enjoys a chance to run.
+- Barking | Poms are alert and make good watchdogs, so expect to hear from yours.
+- Children and other dogs | They suit families whose children are old enough to be gentle with a very small dog. Keep yours away from dogs that are not under control.
+- Outdoors | A Pom can slip through a small gap in a fence, so stay outside with yours.
+- Training | They are smart and pick up tricks easily, but house training can take patience.
+
+## Know: Health tests to ask about
+
+Ask to see these results for both parents. They are separate from the puppy's own visit to the veterinarian.
+
+| Test for the parents | What it looks for
+| Knee exam | Kneecaps that slip out of place
+| Heart exam | Heart disease
+| Eye exam | Inherited eye disease
+
+These tests do not cover everything AKC names for the breed, such as an underactive thyroid, a collapsing windpipe, seizures and a skin and coat condition called alopecia X, so ask the breeder about the family history. Take any health question to your veterinarian.
+
+Source: The tests the American Pomeranian Club recommends, as listed by [AKC](https://www.akc.org/dog-breeds/pomeranian/).
+
+## Know: The AKC breed standard
+
+- Size | 3 to 7 pounds for males and females.
+- Color | Every color and pattern is allowed.
+- Coat | A short, dense undercoat with a long, harsh outer coat that stands off the body and forms a ruff around the neck.
+- Build | Compact, with a short back, small upright ears and a plumed tail that lies flat on the back.
+
+Source: In our words. Read the [official AKC standard](https://images.akc.org/pdf/breeds/standards/Pomeranian.pdf).
+
+## Know: Care and grooming
+
+- Brushing | Down to the skin once a week so the coat does not mat.
+- Groomer | Every four to six weeks if you are not doing the full groom at home.
+- Teeth and nails | Brush the teeth during the weekly grooming and keep the nails short.
+- Jumping | Keep a Pom from jumping on and off couches and beds, because it can injure a joint or break a bone.

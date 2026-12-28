@@ -68,6 +68,18 @@ export function loadGuides(dir) {
 // opens the breed section, and each "## " heading ending in a question mark is a question with its
 // answer. A page with questions gets the live figures strip, the breed section and the questions, with
 // FAQ data. Text takes the {{figures}} a guide does, and [words](page.html) links to a page here.
+//
+// The layout Alex chose on 2026-12-27 adds "## Facts", eight "Label | value" lines, and "## Know: <heading>"
+// for each fold in the left box. A Know section holds paragraphs, "- Lead | text" lists, "| a | b" tables whose
+// first row is the heading row, and a "Source: " line, which may link out with [words](https://...). The front
+// matter's short is the name used in headings, and similar lists the breeds shown at the bottom.
+const knowBlock = (t) => {
+  const ls = t.split('\n').map((l) => l.trim());
+  const cells = (l) => l.split('|').map((x) => x.trim());
+  if (ls.every((l) => l.startsWith('- '))) return { list: ls.map((l) => { const [lead, ...rest] = cells(l.slice(2)); return { lead, text: rest.join(' | ') }; }) };
+  if (ls.every((l) => l.startsWith('| '))) return { table: ls.map((l) => cells(l.slice(2))) };
+  return t.startsWith('Source: ') ? { source: t.slice(8) } : { text: t };
+};
 export function loadHighlights(dir) {
   const out = {};
   if (!dir || !fs.existsSync(dir)) return out;
@@ -83,16 +95,22 @@ export function loadHighlights(dir) {
       const [heading, ...rest] = t.split('\n');
       return { heading: heading.trim(), paragraphs: rest.join('\n').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) };
     });
-    const faq = sections.filter((x) => x.heading.endsWith('?')), about = sections.filter((x) => !x.heading.endsWith('?'));
+    const isKnow = (x) => x.heading.startsWith('Know: '), isFacts = (x) => x.heading === 'Facts';
+    const know = sections.filter(isKnow).map((x) => ({ heading: x.heading.slice(6).trim(), blocks: x.paragraphs.map(knowBlock) }));
+    const facts = sections.filter(isFacts).flatMap((x) => x.paragraphs.join('\n').split('\n')).map((l) => l.split('|').map((v) => v.trim()));
+    const rest = sections.filter((x) => !isKnow(x) && !isFacts(x));
+    const faq = rest.filter((x) => x.heading.endsWith('?')), about = rest.filter((x) => !x.heading.endsWith('?'));
     if (sections.some((x) => !x.paragraphs.length)) throw new Error(`highlights: ${file} has a "## " heading with nothing under it`);
     if (sections.length && (about.length !== 1 || !faq.length)) throw new Error(`highlights: ${file} needs one breed section and at least one question`);
+    if (faq.length && (facts.length !== 8 || facts.some((x) => x.length !== 2 || !x[0] || !x[1]) || !know.length || !meta.short || !meta.similar)) throw new Error(`highlights: ${file} has questions, so it needs short, similar, eight "Label | value" facts and at least one "Know: " section`);
+    for (const k of know) for (const b of k.blocks) if ((b.table && b.table.some((r) => r.length !== b.table[0].length)) || (b.list && b.list.some((x) => !x.lead || !x.text))) throw new Error(`highlights: ${file} has a broken row under "${k.heading}"`);
     const points = lines.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
       const [lead, ...rest] = l.split('|');
       return { lead: lead.trim(), text: rest.join('|').trim() };
     });
     if (!meta.breed || !meta.intro) throw new Error(`highlights: ${file} needs breed and intro`);
     if (points.length !== 4 || points.some((x) => !x.lead || !x.text)) throw new Error(`highlights: ${file} needs exactly four "Lead. | sentence" lines`);
-    out[meta.breed] = { intro: meta.intro, points, about: about[0] || null, faq };
+    out[meta.breed] = { intro: meta.intro, points, about: about[0] || null, faq, facts, know, short: meta.short || '', similar: (meta.similar || '').split(',').map((x) => x.trim()).filter(Boolean) };
   }
   return out;
 }

@@ -1,6 +1,8 @@
 ---
 breed: yorkshire-terrier
 intro: The Yorkshire Terrier, or Yorkie, is a tiny dog with a long, silky coat that goes from black and tan in puppies to blue and tan in adults.
+short: Yorkie
+similar: pomeranian, shih-tzu, havanese, maltipoo, toy-poodle, cavapoo, cavalier-king-charles-spaniel, miniature-schnauzer
 ---
 Tiny. | Grown Yorkies stand 7 to 8 inches and weigh no more than 7 pounds.
 Daily grooming. | Yorkies hardly shed, but a long coat needs daily brushing.
@@ -36,3 +38,50 @@ There is one size. The breed standard says a Yorkie must not weigh more than 7 p
 ## Where can you find Yorkie puppies for sale in Indiana?
 
 {{in_indiana}} You can also see [every puppy listed in Indiana](puppies-for-sale-in-indiana.html).
+
+## Facts
+
+Height | 7 to 8 inches
+Weight | Up to 7 pounds
+Lifespan | 11 to 15 years
+Energy | High
+Barking | High
+Shedding | Low
+Brushing | Every day
+AKC group | Toy
+
+## Know: What is it like to live with a Yorkie?
+
+- Exercise | Two short walks a day and a game of fetch are likely enough.
+- Barking | Expect a Yorkie to speak up when someone comes to the door.
+- Children and other dogs | AKC rates them highly with young children and in the middle with other dogs. Stay close when they play together.
+- Training | They are smart and eager to please, and praise and treats work far better than harsh corrections.
+
+## Know: Health tests to ask about
+
+Ask to see these results for both parents. They are separate from the puppy's own visit to the veterinarian.
+
+| Test for the parents | What it looks for | When
+| Knee exam | Kneecaps that slip out of place | One year or older
+| Eye exam | Cataracts and other eye disease | Ages 1, 3 and 6
+| DNA tests, optional | Two inherited eye diseases, PRA-prcd and PLL | Before breeding
+
+The national club also names conditions these tests do not cover, such as liver shunt, so ask the breeder about the family history. Take any health question to your veterinarian.
+
+Source: From the [Yorkshire Terrier Club of America health statement](https://www.yorkshireterrierclubofamerica.org/s/YTCA-Health-Statement-June-16-2024-update.pdf).
+
+## Know: The AKC breed standard
+
+- Size | No more than 7 pounds. There is one size, so teacup is a seller's word and not part of the standard.
+- Color | Dark steel blue on the body with rich tan on the head, chest and legs. It is the only color combination the standard accepts.
+- Coat | Glossy, fine and silky, and perfectly straight.
+- Build | Small and compact with a short, level back and small ears that stand up.
+
+Source: In our words. Read the [official AKC standard](https://images.akc.org/pdf/breeds/standards/YorkshireTerrier.pdf).
+
+## Know: Care and grooming
+
+- Brushing | Every day when the coat is kept long.
+- Bath | Every week or so.
+- Face | Trim the hair above the eyes or tie it up so it does not irritate them.
+- Ears and teeth | Check the ears weekly and brush the teeth daily or weekly.

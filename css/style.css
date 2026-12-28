@@ -895,50 +895,104 @@ aside .guide-panel{margin-top:1rem}
 .bb-price{font-family:var(--cond);font-size:1.2rem;letter-spacing:.05em}
 .bb-note{font-size:.92rem;color:var(--muted);line-height:1.5;margin:.8rem 0 1.1rem}
 .bb-btn{display:block;width:100%;text-align:center}
-/* The breed push pages (Alex, 2026-12-23): the breed section and questions sit under the puppies. On a phone
-   or tablet the live figures and the button come straight under the heading, where an ad visitor lands. On a
-   desktop the price card stays beside the photo as on every breed page (Alex, 2026-12-27). */
-.bf{display:none}
-.bf-facts{margin:0;border-bottom:var(--rule);display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-.bf-facts > div{padding:1.1rem 1.2rem;border-right:var(--rule)}
-.bf-facts > div:last-child{border-right:0}
-.bf-facts dt{font-family:var(--cond);font-size:.82rem;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
-.bf-facts dd{margin:.25rem 0 0}
-.bf-facts b{display:block;font-family:var(--serif);font-size:1.25rem;font-weight:600;line-height:1.25}
-.bf-facts span{display:block;margin-top:.25rem;font-size:.9rem;line-height:1.4;color:var(--muted)}
-.bf-go{padding:1.1rem 1.2rem}
-.bf-go .btn{display:block;text-align:center}
-.bf-go p{margin:.6rem 0 0;font-size:.86rem;line-height:1.4;color:var(--muted)}
-/* The breed text and its guides sit in a green panel that follows the questions down the page, the way the photo
-   column does on a puppy's page, and stops level with the last answer (Alex, 2026-12-27). */
-.bq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:2rem clamp(1.5rem,4vw,3.4rem);align-items:start}
-.bq-panel{background:var(--sage);color:var(--cream-text);padding:clamp(1.4rem,2.4vw,2.1rem)}
-.bq-panel h2{color:#fff;margin:.35rem 0 .9rem}
-.bq-panel p:not(.eyebrow){color:var(--cream-text);line-height:1.6;margin:0 0 .85rem}
-.bq-guides{margin-top:1.5rem}
-.bq-guides .eyebrow{margin-bottom:.6rem}
-.bq-links{list-style:none;margin:0;padding:0}
-.bq-guides a{display:block;padding:.65rem 0;border-top:1px solid var(--sage-line);color:#fff;font-weight:500;text-decoration:none}
-.bq-guides a:hover{text-decoration:underline}
-.bq-guides > a{padding-bottom:0}
-.bq-list h2{margin:0 0 1.1rem}
-.bq-q{border-top:var(--rule);padding:1.2rem 0 1.3rem}
-.bq-q:last-child{padding-bottom:0}
-.bq-q h3{font-size:1.15rem;line-height:1.3;margin:0 0 .45rem}
-.bq-q p{margin:0 0 .6rem;max-width:70ch;line-height:1.6}
-.bq-q p:last-child{margin-bottom:0}
-@media(min-width:941px){.bq-panel{position:sticky;top:calc(var(--hdr-h) + 1.5rem);transition:top .2s ease}}
-@media(max-width:940px){
-  .bf{display:block;margin-top:1.4rem;border:2px solid var(--ink);background:var(--paper)}
-  .is-push .bt-buy{display:none}
-  .bq{grid-template-columns:minmax(0,1fr)}
+/* The six breed pages (Alex, 2026-12-27, from Amber's own design). Puppies come first on a phone, and the two boxes
+   below them are the same height on a desktop, whichever is longer, with the guides at the foot of the left one. */
+.bp{overflow-anchor:none}
+.bp>.band{padding:clamp(1.5rem,2.6vw,2.2rem) 0}
+.bp>.bp-head{padding:1.4rem 0 0}
+.bp>.bp-intro,.bp>.bp-list{padding-top:0}
+.bp h1{margin:.2rem 0 1.1rem;font-size:clamp(1.8rem,4vw,3.1rem);line-height:1.12}
+.bp h2{margin:0 0 .6rem;font-size:clamp(1.45rem,2.5vw,2.05rem);line-height:1.2}
+.bp-jump{display:flex;gap:1.6rem;margin:-.4rem 0 1.1rem}
+.bp-jump a{color:var(--olive);font-weight:600;font-size:.98rem;padding:.55rem 0;text-underline-offset:4px}
+.bp-top{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1.2rem,3.2vw,3rem);align-items:center}
+.bp-photo{margin:0}
+.bp-photo img{display:block;width:100%;height:auto;aspect-ratio:1.82;object-fit:cover}
+.bp-photo figcaption{margin-top:.4rem;font-size:.86rem;color:var(--muted)}
+.bp-about p{margin:0 0 .8rem;line-height:1.6;max-width:70ch}
+.bp-about p:last-child{margin:0}
+.bp-list>.wrap::before{content:"";display:block;border-top:var(--rule);margin-bottom:1.4rem}
+.bp-sub{margin:0 0 .9rem;color:var(--muted)}
+.bp-sub a,.bp-under a,.bp-a a{color:var(--olive)}
+.bp-sub span{margin:0 .25rem}
+.bp-pups{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:1.1rem .8rem}
+.bp-pups:not(.is-all)>a:nth-child(n+17){display:none}
+.bp-pups a,.bp-sim a{display:block;min-width:0;color:inherit;text-decoration:none}
+.bp-pups img,.bp-none{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;background:var(--cream)}
+.bp-pups b{display:block;margin-top:.45rem;font-family:var(--serif);font-weight:600;font-size:1.08rem;line-height:1.25;overflow-wrap:anywhere}
+.bp-pups span{display:block;margin-top:.1rem;font-size:.95rem}
+.bp-pups small{display:block;font-family:var(--sans);font-size:.8125rem;letter-spacing:0;text-transform:none;color:var(--muted)}
+.bp-pups a:hover b,.bp-sim a:hover b{text-decoration:underline}
+.bp-more{display:block;margin:1.4rem auto 0;padding:.7rem 1.4rem;min-height:48px;font:600 1rem var(--sans);color:var(--sage);background:var(--paper);border:1.5px solid var(--sage);border-radius:4px;cursor:pointer}
+.bp-more:hover{background:var(--sage);color:#fff}
+.bp-under{display:flex;justify-content:space-between;align-items:flex-end;gap:.6rem 2.5rem;margin-top:1.3rem;padding-top:.9rem;border-top:var(--rule);font-size:.95rem;color:var(--muted)}
+.bp-under p{margin:0;line-height:1.6;max-width:none;text-wrap:pretty}
+.bp-under>a{flex:none;font-weight:600;padding:.2rem 0}
+.bp-facts{margin:0;display:grid;grid-template-columns:repeat(8,auto);background:var(--paper);border-top:var(--rule);border-left:var(--rule)}
+.bp-facts div{padding:.6rem .75rem;border-right:var(--rule);border-bottom:var(--rule)}
+.bp-facts dt{font-family:var(--cond);font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.bp-facts dd{margin:.1rem 0 0;font-weight:600;font-size:.98rem;line-height:1.3}
+.bp-two{display:grid;grid-template-columns:1fr 1fr;gap:1.6rem;margin-top:1.6rem}
+.bp-two>section{min-width:0;display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line-strong)}
+.bp .bp-two h2{margin:0;padding:1rem 1.25rem;font-size:clamp(1.3rem,2vw,1.6rem);background:var(--sage);color:#fff}
+.bp-box{flex:1;display:flex;flex-direction:column}
+.bp-q{border-bottom:1px solid var(--line)}
+.bp-q summary{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.8rem 1.25rem;min-height:52px;cursor:pointer;list-style:none}
+.bp-q summary::-webkit-details-marker{display:none}
+.bp-q summary:hover{background:var(--paper-warm)}
+.bp-q summary:focus-visible{outline:3px solid var(--bronze);outline-offset:-3px}
+.bp-q summary::after{content:"";flex:none;width:14px;height:14px;background:linear-gradient(var(--ink-soft),var(--ink-soft)) center/14px 1.5px no-repeat,linear-gradient(var(--ink-soft),var(--ink-soft)) center/1.5px 14px no-repeat}
+.bp-q[open] summary::after{background:linear-gradient(var(--ink-soft),var(--ink-soft)) center/14px 1.5px no-repeat}
+.bp-q h3{margin:0;font-family:var(--sans);font-size:1.04rem;font-weight:600;line-height:1.35}
+.bp-q[open] h3{color:var(--olive)}
+.bp-a{padding:.1rem 1.25rem 1.15rem}
+.bp-a p{margin:0 0 .6rem;line-height:1.6;max-width:70ch}
+.bp-a>:last-child{margin-bottom:0}
+.bp-a ul{list-style:none;margin:0 0 .6rem;padding:0}
+.bp-a li{padding:.35rem 0;line-height:1.55;max-width:70ch}
+.bp-a b{font-weight:600}
+.bp-a table{width:100%;margin:.2rem 0 .8rem;border-collapse:collapse;font-size:.95rem}
+.bp-a th,.bp-a td{padding:.5rem .6rem;border:var(--rule);text-align:left;vertical-align:top;line-height:1.4}
+.bp-a th{font-weight:600;font-size:.88rem}
+.bp-a .bp-src{font-size:.88rem;color:var(--muted)}
+.bp-guides{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:.85rem 1.25rem}
+.bp-guides p{margin:0;font-family:var(--cond);font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.bp-guides a{padding:.3rem 0;color:var(--olive);font-weight:600;line-height:1.35;text-decoration:none}
+.bp-guides a:hover{text-decoration:underline}
+.bp-hd{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+.bp-sim{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:.8rem}
+.bp-sim img,.bp-sim .bp-none{display:block;width:100%;height:auto;aspect-ratio:1.72;object-fit:cover}
+.bp-sim b{display:block;margin-top:.45rem;font-family:var(--serif);font-weight:600;font-size:.95rem;line-height:1.25}
+@media(min-width:1101px){.bp-more.is-narrow{display:none}}
+@media(max-width:1100px){
+  .bp-pups{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .bp-pups:not(.is-all)>a:nth-child(n+13){display:none}
+  .bp-facts{grid-template-columns:repeat(4,1fr)}
+  .bp-sim{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
-@media(max-width:760px){
-  .bf-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .bf-facts > div,.bf-go{padding:.8rem .85rem}
-  .bf-facts > div:nth-child(2n){border-right:0}
-  .bf-facts > div:nth-child(n+3){border-top:var(--rule)}
-  .bf-facts b{font-size:1.1rem}
+@media(max-width:900px){
+  .bp-two{grid-template-columns:1fr;gap:1.1rem}
+  .bp-under{flex-direction:column;align-items:flex-start}
+  .bp-under p+p{margin-top:.35rem}
+  .bp-under>a{padding:.6rem 0}
+  .bp-guides a{padding:.6rem 0}
+}
+@media(max-width:700px){
+  .bp{display:flex;flex-direction:column}
+  .bp>*{order:2}
+  .bp>.bp-head,.bp>#content{order:0}
+  .bp>.bp-list{order:1}
+  .bp-list>.wrap::before{margin-bottom:1rem}
+  .bp-top{grid-template-columns:1fr;gap:1rem}
+  .bp-jump{justify-content:space-between;gap:.5rem;margin:-.2rem 0 .4rem}
+  .bp-pups{grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem .6rem}
+  .bp-sub a{display:block;width:max-content;padding:.3rem 0}
+  .bp-sub span:last-of-type{display:none}
+  .bp-more{width:100%}
+  .bp-facts{grid-template-columns:1fr 1fr}
+  .bp .bp-two h2,.bp-q summary,.bp-a,.bp-guides{padding-left:1rem;padding-right:1rem}
+  .bp-sim{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bp-sim a:nth-child(n+5){display:none}
 }
 
 

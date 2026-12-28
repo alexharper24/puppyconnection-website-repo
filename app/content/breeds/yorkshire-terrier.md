@@ -1,5 +1,6 @@
 ---
 breed: yorkshire-terrier
+searched: Yorkie
 intro: The Yorkshire Terrier, or Yorkie, is a tiny dog with a long, silky coat that goes from black and tan in puppies to blue and tan in adults.
 short: Yorkie
 similar: pomeranian, shih-tzu, havanese, maltipoo, toy-poodle, cavapoo, cavalier-king-charles-spaniel, miniature-schnauzer

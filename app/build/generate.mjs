@@ -1159,6 +1159,20 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     const lo = Math.min(...v), hi = Math.max(...v);
     return lo === hi ? money(lo) : `${money(lo)} to ${money(hi)}`;
   };
+  // Whole dollars for a search description, rounded up so no price reads lower than the listing's own (Alex, 2026-12-28).
+  const wholePrices = (list) => {
+    const v = list.map((p) => p.price).filter((x) => x != null && x > 0).map(Math.ceil);
+    if (!v.length) return '';
+    const lo = Math.min(...v), hi = Math.max(...v);
+    return lo === hi ? `, priced at ${money(lo)}` : `, priced ${money(lo)} to ${money(hi)}`;
+  };
+  // Breeds whose search description opens with the breeders and shows whole-dollar prices, approved for the
+  // English Bulldog first (Alex, 2026-12-28).
+  const BREEDERS_FIRST = new Set(['english-bulldog']);
+  const breedersFirst = (b, open, by, where) => {
+    const one = by.length === 1;
+    return `${one ? 'A small family breeder' : 'Small family breeders'}${where ? ` in ${where}` : ''} ${one ? 'has' : 'have'} ${open.length === 1 ? `one ${b.name} puppy` : `${b.name} puppies`} for sale${wholePrices(open)}.`;
+  };
   const span = (vals, unit = '') => {
     const v = vals.filter((x) => x != null && x > 0);
     if (!v.length) return '';
@@ -1599,6 +1613,7 @@ ${shownMates.length ? `<section class="band band-warm">
   <h2>${open.length || !shown.length ? 'Available' : 'Recently listed'} ${esc(short)} puppies</h2>
   ${open.length ? '' : `<p class="bp-sub">No ${esc(short)} puppies are listed today. New litters appear here as soon as a breeder lists them.</p>`}
   ${shown.length ? `<p class="bp-sub">${sub}</p>` : ''}
+  <p class="bp-sub">Puppy Connection is a listing service, and each puppy is sold by its breeder.</p>
   ${shown.length ? `<div class="bp-pups" id="bpPups">${shown.map(smallCard).join('')}</div>` : ''}
   ${shown.length > 12 ? `<button class="bp-more${shown.length > 16 ? '' : ' is-narrow'}" type="button" aria-controls="bpPups">See more ${esc(short)} puppies</button>` : ''}
   <div class="bp-under"><div>${SHOW_BREED_BREEDERS && by.length ? `<p>From ${linkList(by.map((x) => [pageFor.breeder(x.slug), x.name]))}.</p>` : ''}${shown.length ? `<p>${!push && priceSpan(shown) ? 'Each breeder sets their own price. ' : ''}Select a puppy to see the full listing and connect with the breeder or their designated representative.</p>` : ''}</div>${stateHas ? `<a href="${pageFor.statePuppies(mainState)}">All puppies for sale in ${esc(mainState)}</a>` : '<a href="puppies.html">All puppies for sale</a>'}</div>
@@ -1642,10 +1657,12 @@ ${alertBox('breed', { breed: b })}<section class="band"><div class="wrap">
     const body = breedPage({ b, hl, push, open, shown, lead, where, by, mainState, figures, listed: listedBreeds, seeAlso });
     // SEO plan P5. The breed page is the money page for "<breed> puppies for sale". Its description
     // comes from the live listings, never the guide's first sentence cut off mid-word.
+    // The title takes the name buyers type where the breed's content file gives one (searched), and the main heading
+    // keeps the formal name (Alex, 2026-12-28).
     const n = open.length;
     write(pageFor.breed(b.slug), {
-      title: `${b.name} Puppies for Sale${where ? ` in ${where}` : ''} | Puppy Connection`,
-      desc: n
+      title: `${(hl && hl.searched) || b.name} Puppies for Sale${where ? ` in ${where}` : ''} | Puppy Connection`,
+      desc: n && BREEDERS_FIRST.has(b.slug) ? withTail(breedersFirst(b, open, by, where), 'See each puppy and connect with its breeder or their designated representative.', 155) : n
         ? withTail(`${n} ${b.name} ${n === 1 ? 'puppy' : 'puppies'} for sale from ${by.length === 1 ? 'a small family breeder' : 'small family breeders'}${where ? ` in ${where}` : ''}${priceRange(open)}.`, 'See each puppy and connect with its breeder or their designated representative.', 155)
         : clip(`${b.name} puppies from small family breeders. None are listed right now, so see recent litters here or browse the other breeds.`, 155),
       body, trail: [['Breeds', `${base}breeds.html`], [b.name, `${base}${pageFor.breed(b.slug)}`]], image: absolute(lead && (isWix(lead.src) ? wix(lead.src, 1200, 630) : shareSrc(lead.src))),

@@ -391,6 +391,16 @@ async function part1() {
   check('a breed page with questions has eight facts, both boxes, similar breeds and one-at-a-time folds, with no placeholder note', six.length > 0 && six.every((h) => (h.match(/<dt>/g) || []).length === 8 && h.includes('id="about-breed"') && h.includes('id="questions"')
     && h.includes('<h2>Similar breeds</h2>') && (h.match(/class="bp-q"/g) || []).length > 8 && (h.match(/class="bp-q"/g) || []).length === (h.match(/<details class="bp-q" name="breed">/g) || []).length && !/From Amber/.test(h) && !h.includes('{{') && h.includes('"@type":"FAQPage"')), String(six.length));
   check('a breed page without questions has the same layout, with no empty box or link to one', hav.includes('class="bp"') && hav.includes('id="about-breed"') && hav.includes('<h2>Similar breeds</h2>') && !hav.includes('bp-two') && !hav.includes('#questions') && !hav.includes('breed-top'));
+  // Alex, 2026-12-28: four titles take the name buyers type, every breed page says who sells, and the English Bulldog
+  // description opens with the breeders and never shows a price below the listing's.
+  const breedHtml = (x) => { const f = path.join(out, `breed-${x}.html`); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; };
+  const searched = [['yorkshire-terrier', 'Yorkie', 'Yorkshire Terrier'], ['miniature-dachshund', 'Mini Dachshund', 'Miniature Dachshund'], ['pembroke-welsh-corgi', 'Corgi', 'Pembroke Welsh Corgi'], ['labrador-retriever', 'Lab', 'Labrador Retriever']].map(([x, t, h]) => [breedHtml(x), t, h]).filter(([h]) => h);
+  check('four breed titles use the name buyers type and their headings keep the formal name', searched.length > 0 && searched.every(([h, t, formal]) => h.includes(`<title>${t} Puppies for Sale`) && h.includes(`<h1>${formal} puppies for sale`)), String(searched.length));
+  const breedFiles = fs.readdirSync(out).filter((f) => /^breed-.*\.html$/.test(f));
+  const SELLER = 'Puppy Connection is a listing service, and each puppy is sold by its breeder.';
+  check('every breed page says once, beside its puppies, that the breeder sells them', breedFiles.length > 0 && breedFiles.every((f) => { const h = fs.readFileSync(path.join(out, f), 'utf8'); return h.split(SELLER).length === 2 && h.indexOf(SELLER) > h.indexOf('id="available"'); }));
+  const bull = (breedHtml('english-bulldog').match(/<meta name="description" content="([^"]*)"/) || [])[1];
+  check('the English Bulldog description opens with the breeders and shows whole dollars', !bull || /^None|^English Bulldog puppies from/.test(bull) || (/^(Small family breeders|A small family breeder)/.test(bull) && !/\$[\d,]+\.\d/.test(bull) && bull.length <= 155), bull);
   check('a draft guide builds nothing', !fs.existsSync(path.join(out, 'guide-cocker-spaniel-shedding.html')));
   check('the breed page shows a guides panel linking the guide, and no section on the topic the guide now covers', cocker.includes('id="guides"') && cocker.includes('href="guide-cocker-spaniel-size.html">How big does a Cocker Spaniel get?</a>') && !cocker.includes('<h2>How big does a Cocker Spaniel get full grown?</h2>'));
   check('the old one-page guide in breeds.guide is off the breed page, and its panel links the guide page', !hav.includes('<h2>How much is a Havanese puppy?</h2>') && !hav.includes('{{') && hav.includes('href="guide-havanese-price.html"'));

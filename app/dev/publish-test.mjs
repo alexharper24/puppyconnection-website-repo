@@ -343,7 +343,7 @@ async function part1() {
   check('the puppies page says available now, newest first, and Show more gives no total', /Puppies available now<\/span> <span class="count-sort">Newest first/.test(fs.readFileSync(path.join(out, 'puppies.html'), 'utf8')) && mainJs.includes("Puppies available now") && !mainJs.includes("' more of '"));
   check('no page says how many breeders there are', tally.length === 0, tally.slice(0, 5).join(', '));
   // Alex, 2026-12-25: a card gives what a family can ask about today, never a running total.
-  check('a breeder card shows the puppies available and no listed total', /<span class="card-ready">(\d+ available|All placed)<\/span>/.test(hub) && !/card-ready">\d+ listed/.test(hub));
+  check('a breeder card says Available now or All placed and never a number', /<span class="card-ready">(Available now|All placed)<\/span>/.test(hub) && !/card-ready">\d/.test(hub));
   check('no breeder page says 0 puppies', !fs.readdirSync(out).some((f) => /^breeder-.*\.html$/.test(f) && /<h2>0 puppies/.test(fs.readFileSync(path.join(out, f), 'utf8'))));
   // Alex, 2026-12-25: breeders with no puppy available are one line of linked names, never tiles.
   const between = (hub.match(/<section[^>]*id="between-litters"[\s\S]*?<\/section>/) || [''])[0];

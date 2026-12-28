@@ -36,6 +36,7 @@ export function fileList() {
     ['worker/site.js', 'app/site/static-worker.js'],
     ['lib/util.js', 'app/lib/util.js'],
     ['lib/stats.js', 'app/lib/stats.js'],
+    ['lib/staff-mark.js', 'app/lib/staff-mark.js'],
     ['lib/merged-breeds.js', 'app/lib/merged-breeds.js'],
     ['lib/media.js', 'app/lib/media.js'],
     ['lib/images.js', 'app/lib/images.js'],

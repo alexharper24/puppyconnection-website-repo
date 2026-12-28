@@ -21,6 +21,7 @@
 //                         build check (app/lib/publish.js, checkBuild), never cached
 //   /api/beacon           the view and click count (plan P2.5), which stores a number per puppy
 //                         per day and nothing about the visitor
+//   /api/staff            marks one of our own browsers so its visits are not counted (lib/staff-mark.js)
 //   /api/report/daily     the daily view and click counts for the client reporting dashboard,
 //                         refused with 403 unless x-report-key matches the REPORT_KEY secret
 //   /api/report/listings  new breeders and listed puppies by day, same key and same rule
@@ -31,6 +32,7 @@
 // reads the database live, until Workers Builds is connected to the site repository.
 
 import { recordBeacon } from '../lib/stats.js';
+import { staffMark } from '../lib/staff-mark.js';
 import { serveMedia, serveBrand, serveParentPhoto, serveDocument, serveGuarantee } from '../lib/media.js';
 import { reportDaily, reportListings, reportListingNames } from '../lib/report-daily.js';
 
@@ -115,6 +117,7 @@ async function handle(request, env, ctx) {
         if (!r.ok) return notFound();
         return new Response(r.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
       }
+      if (url.pathname === '/api/staff') return staffMark(request);
       if (url.pathname === '/api/beacon') return (await recordBeacon(request, env)).response;
       // The client reporting dashboard's nightly read of the daily counts, refused without its key.
       if (url.pathname === '/api/report/daily') return await reportDaily(request, env, url);

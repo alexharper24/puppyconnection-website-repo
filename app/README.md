@@ -177,7 +177,7 @@ publish does nothing and says so.
 | `build/check_site.py` | `../site-checks`, used only when the public copy cannot be fetched |
 | `templates/` | The concept at this repository's root: `index.html`, `puppies.html`, `list-with-us.html`, `css/`, `img/`, `js/main.js` |
 | `worker/site.js` | `app/site/static-worker.js` |
-| `lib/util.js`, `lib/stats.js`, `lib/media.js` | `app/lib/` |
+| `lib/util.js`, `lib/stats.js`, `lib/staff-mark.js`, `lib/media.js` | `app/lib/` |
 | `wrangler.jsonc`, `README.md`, `.gitignore` | `app/site/repo/` |
 
 Change any of these here and test them here (`publish-test.mjs` part 3 runs the generated site

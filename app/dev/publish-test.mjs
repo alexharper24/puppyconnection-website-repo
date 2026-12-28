@@ -386,6 +386,11 @@ async function part1() {
   const gpage = fs.existsSync(gp) ? fs.readFileSync(gp, 'utf8') : '';
   const cocker = fs.readFileSync(path.join(out, 'breed-cocker-spaniel.html'), 'utf8');
   check('a published guide becomes its own page, with its heading, the breed page link and no token left', gpage.includes('<h1>How big does a Cocker Spaniel get?</h1>') && gpage.includes('href="breed-cocker-spaniel.html"') && !gpage.includes('{{') && gpage.includes('"@type":"Article"'));
+  // The six breed pages' layout (Alex, 2026-12-27): one shared name on every fold, so one answer is open at a time.
+  const six = ['pomeranian', 'yorkshire-terrier', 'miniature-schnauzer', 'cavapoo', 'miniature-dachshund', 'golden-retriever'].map((x) => path.join(out, `breed-${x}.html`)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8'));
+  check('a breed page with questions has eight facts, both boxes, similar breeds and one-at-a-time folds, with no placeholder note', six.length > 0 && six.every((h) => (h.match(/<dt>/g) || []).length === 8 && h.includes('id="about-breed"') && h.includes('id="questions"')
+    && h.includes('<h2>Similar breeds</h2>') && (h.match(/class="bp-q"/g) || []).length > 8 && (h.match(/class="bp-q"/g) || []).length === (h.match(/<details class="bp-q" name="breed">/g) || []).length && !/From Amber/.test(h) && !h.includes('{{') && h.includes('"@type":"FAQPage"')), String(six.length));
+  check('a breed page without questions keeps its own layout', !hav.includes('class="bp"') && hav.includes('breed-top'));
   check('a draft guide builds nothing', !fs.existsSync(path.join(out, 'guide-cocker-spaniel-shedding.html')));
   check('the breed page shows a guides panel linking the guide, and no section on the topic the guide now covers', cocker.includes('class="guide-panel') && cocker.includes('href="guide-cocker-spaniel-size.html">How big does a Cocker Spaniel get?</a>') && !cocker.includes('<h2>How big does a Cocker Spaniel get full grown?</h2>'));
   check('the old one-page guide in breeds.guide is off the breed page, and its panel links the guide page', !hav.includes('<h2>How much is a Havanese puppy?</h2>') && !hav.includes('{{') && hav.includes('href="guide-havanese-price.html"'));

@@ -1,6 +1,8 @@
 ---
 breed: miniature-dachshund
 intro: The Miniature Dachshund, or Mini Dachshund, is the smaller of the two Dachshund sizes, a long-backed hound with a big voice.
+short: Mini Dachshund
+similar: basenji, pembroke-welsh-corgi, miniature-schnauzer, boston-terrier, cavalier-king-charles-spaniel, yorkshire-terrier, havanese, french-bulldog
 ---
 Tiny. | A Miniature weighs 11 pounds or under and stands 5 to 6 inches at the shoulder.
 Three coats. | It comes smooth, wirehaired or longhaired, and longhaired coats may need more brushing.
@@ -40,3 +42,54 @@ A Miniature Dachshund weighs 11 pounds or under once it is a year old, and AKC l
 ## Where can you find Miniature Dachshund puppies for sale in Indiana?
 
 {{in_indiana}} You can also see [every puppy listed in Indiana](puppies-for-sale-in-indiana.html).
+
+## Facts
+
+Height | 5 to 6 inches
+Weight | 11 pounds or under
+Lifespan | 12 to 16 years
+Energy | Medium
+Barking | High
+Coat types | Three
+Brushing | Depends on coat
+AKC group | Hound
+
+## Know: What is it like to live with a Mini Dachshund?
+
+- Exercise | Two walks of moderate length a day keep them fit and build the muscles that protect the back.
+- Barking | They have a big-dog bark and like to use it.
+- Children and other dogs | AKC puts them in the middle with young children and rates them well with other dogs. Stay close when they play together.
+- Stairs and furniture | Do not let a Dachshund run on stairs or jump on and off furniture, because it can injure the back.
+- Training | They are smart but independent, so be patient and train with rewards.
+- Company | They want to live indoors with their people.
+
+## Know: Health tests to ask about
+
+Ask to see these results for both parents. They are separate from the puppy's own visit to the veterinarian.
+
+| Test for the parents | What it looks for
+| Knee exam | Kneecaps that slip out of place
+| Heart exam | Heart disease
+| Eye exam | Inherited eye disease
+
+These tests do not cover the back, so ask the breeder about back trouble in the family. Take any health question to your veterinarian.
+
+Source: The tests the Dachshund Club of America recommends, as listed by [AKC](https://www.akc.org/dog-breeds/dachshund/).
+
+## Know: The AKC breed standard
+
+- Size | A Miniature weighs 11 pounds or under at 12 months and older. It shares one standard with the larger size.
+- Color | Many are accepted, including red, cream, black and tan, chocolate and tan, dapple and piebald.
+- Coat | Smooth, wirehaired or longhaired.
+- Build | Low to the ground and muscular, with a long body and short legs.
+- Temperament | Clever, lively and brave.
+
+Source: In our words. Read the [official AKC standard](https://images.akc.org/pdf/breeds/standards/Official_Standard_Dachshund.pdf).
+
+## Know: Care and grooming
+
+- Smooth coat | Needs little more than a wipe with a towel or grooming glove.
+- Longhaired coat | May need more frequent brushing, depending on how thick it is.
+- Wirehaired coat | Brush or comb once or twice a week and trim the beard and eyebrows now and then.
+- Ears and nails | Keep the ears clean and trim the nails every month.
+- Weight | Keep a Dachshund lean, because extra weight strains the long back.

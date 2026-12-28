@@ -1,6 +1,8 @@
 ---
 breed: cavapoo
 intro: A Cavapoo crosses a Cavalier King Charles Spaniel with a Miniature or Toy Poodle, so each puppy's size and coat depend on its parents and generation.
+short: Cavapoo
+similar: cavalier-king-charles-spaniel, miniature-poodle, toy-poodle, maltipoo, shih-poo, mini-goldendoodle, havanese, teddy-bear-shihchon
 ---
 Size varies. | The parent breeds weigh 4 to 18 pounds, and the Poodle parent's size and the generation shape where a puppy lands.
 Coat varies. | A puppy can take after the low-shedding Poodle or the Cavalier, so shedding differs from puppy to puppy.
@@ -40,3 +42,53 @@ It depends on the parents. AKC lists the Cavalier at 13 to 18 pounds, the Miniat
 ## Where can you find Cavapoo puppies for sale in Indiana?
 
 {{in_indiana}} You can also see [every puppy listed in Indiana](puppies-for-sale-in-indiana.html).
+
+## Facts
+
+Cavalier parent | 13 to 18 pounds
+Miniature Poodle parent | 10 to 15 pounds
+Toy Poodle parent | 4 to 6 pounds
+Energy | Medium to high
+Barking | Medium to high
+Shedding | Varies
+Brushing | Depends on coat
+Type | Mixed breed
+
+## Know: What is it like to live with a Cavapoo?
+
+- Exercise | A Cavalier is as happy on the sofa as on a walk, while a Poodle is very active. Plan on a daily walk and some play.
+- Barking | AKC puts the Cavalier in the middle for barking and the Poodle a little higher.
+- Children and other dogs | AKC gives both parent breeds its highest score with young children. Stay close when they play together.
+- Outdoors | A Cavalier may follow an interesting trail and not come back when called, so use a leash or a fenced yard.
+- Training | Both parent breeds are smart, eager to please and easy to train.
+
+## Know: Health tests to ask about
+
+Ask to see these results for both parents. They are separate from the puppy's own visit to the veterinarian.
+
+| Test | Cavalier parent | Poodle parent
+| Knee exam | Yes | Yes
+| Hip exam | Yes | Miniature Poodle
+| Heart exam | Yes | Not on the list
+| Eye exam | Yes | Yes
+| DNA test for inherited eye disease (PRA-prcd) | Not on the list | Yes
+
+These tests do not cover everything AKC names for the two breeds, such as syringomyelia in the Cavalier and epilepsy in the Poodle, so ask the breeder about the family history. Take any health question to your veterinarian.
+
+Source: The tests each national breed club recommends, as listed by AKC for the [Cavalier](https://www.akc.org/dog-breeds/cavalier-king-charles-spaniel/), the [Miniature Poodle](https://www.akc.org/dog-breeds/poodle-miniature/) and the [Toy Poodle](https://www.akc.org/dog-breeds/poodle-toy/).
+
+## Know: Breed standards and generations
+
+A Cavapoo is a cross, so it has no AKC standard of its own.
+
+- F1 | One Cavalier parent and one Poodle parent.
+- F2 | Two F1 Cavapoo parents.
+- Size and coat | Littermates can take after different parents, so ask to see both.
+
+Source: Read the AKC standards for the [Cavalier](https://images.akc.org/pdf/breeds/standards/CavalierKingCharlesSpaniel.pdf) and the [Poodle](https://images.akc.org/pdf/breeds/standards/Poodle.pdf).
+
+## Know: Care and grooming
+
+- Poodle-type coat | Brush it to the skin every day, or keep it in a short trim. Many Poodles see a groomer every four to six weeks.
+- Cavalier-type coat | Needs regular brushing and a bath now and then.
+- Ears and nails | Check the ears weekly and trim the nails at least once a month.

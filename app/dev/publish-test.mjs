@@ -437,7 +437,9 @@ async function part1() {
   const na = arrivals([13, 2, 15]);
   check('New arrivals lists the available puppies first listed in the last 14 days, newest first, each with its date',
     na.cards.join() === [na.open[1], na.open[0]].join() && (na.h.match(/>Listed [A-Z][a-z]+ \d+, \d{4}</g) || []).length === 2 && !/\d+ (new )?puppies/.test(na.h), na.cards.join(' '));
-  check('New arrivals is in the sitemap and the footer, and not in the menu', na.map.includes('/new-puppies.html</loc>') && na.home.split('href="new-puppies.html"').length === 2 && na.home.indexOf('href="new-puppies.html"') > na.home.indexOf('<footer'));
+  check('New arrivals is in the sitemap, the For families menu and the footer', na.map.includes('/new-puppies.html</loc>') && na.home.split('href="new-puppies.html"').length === 3 && na.home.split('class="nav-drop-menu"')[1].split('</div>')[0].includes('href="new-puppies.html"') && na.home.slice(na.home.indexOf('<footer')).includes('href="new-puppies.html"'));
+  const tiles = fs.readFileSync(path.join(TMP, 'out-new/breeds.html'), 'utf8');
+  check('breed tiles say Available now and never a number', tiles.includes('>Available now<') && !/>\d+ available</.test(tiles));
   const old = arrivals([]);
   check('with nothing new in 14 days it shows the 12 newest and says so', old.cards.length === Math.min(12, old.open.length) && old.h.includes('No breeder has listed a new puppy in the last 14 days.'), String(old.cards.length));
   // Breed alerts (migrations/0131). No form without the portal's word, then only on New arrivals until the other places are let out.

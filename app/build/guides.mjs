@@ -15,7 +15,8 @@
 //   question     the question the guide answers, used as its link text everywhere
 //   h1           the page heading
 //   title        the <title>; "<h1> | Puppy Connection" when left out
-//   description  the meta description, 155 characters or fewer
+//   description  the meta description, 155 characters or fewer. It may open with {{listed_prices}}, the
+//                whole-dollar prices of the puppies listed now
 //   status       "published" builds the page. Anything else, such as draft, builds nothing
 //
 // The body uses the breed page's guide format: paragraphs split by blank lines, a line starting

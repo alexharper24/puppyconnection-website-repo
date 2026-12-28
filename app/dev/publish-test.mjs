@@ -401,6 +401,10 @@ async function part1() {
   check('every breed page says once, beside its puppies, that the breeder sells them', breedFiles.length > 0 && breedFiles.every((f) => { const h = fs.readFileSync(path.join(out, f), 'utf8'); return h.split(SELLER).length === 2 && h.indexOf(SELLER) > h.indexOf('id="available"'); }));
   const bull = (breedHtml('english-bulldog').match(/<meta name="description" content="([^"]*)"/) || [])[1];
   check('the English Bulldog description opens with the breeders and shows whole dollars', !bull || /^None|^English Bulldog puppies from/.test(bull) || (/^(Small family breeders|A small family breeder)/.test(bull) && !/\$[\d,]+\.\d/.test(bull) && bull.length <= 155), bull);
+  const bullGuides = path.join(TMP, 'out-bull-guides');
+  build({ dataDir, out: bullGuides });
+  const guideDesc = (x) => (fs.readFileSync(path.join(bullGuides, `guide-english-bulldog-${x}.html`), 'utf8').match(/<meta name="description" content="([^"]*)"/) || [])[1] || '';
+  check('the English Bulldog guide descriptions answer their question, with whole-dollar prices and no token left', /^(English Bulldog puppies here are priced (at )?\$[\d,]+( to \$[\d,]+)?\. )?See what drives/.test(guideDesc('price')) && /8 to 10 years/.test(guideDesc('lifespan')), `${guideDesc('price')} | ${guideDesc('lifespan')}`);
   check('a draft guide builds nothing', !fs.existsSync(path.join(out, 'guide-cocker-spaniel-shedding.html')));
   check('the breed page shows a guides panel linking the guide, and no section on the topic the guide now covers', cocker.includes('id="guides"') && cocker.includes('href="guide-cocker-spaniel-size.html">How big does a Cocker Spaniel get?</a>') && !cocker.includes('<h2>How big does a Cocker Spaniel get full grown?</h2>'));
   check('the old one-page guide in breeds.guide is off the breed page, and its panel links the guide page', !hav.includes('<h2>How much is a Havanese puppy?</h2>') && !hav.includes('{{') && hav.includes('href="guide-havanese-price.html"'));

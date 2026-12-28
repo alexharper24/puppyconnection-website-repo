@@ -803,7 +803,7 @@ export function build({ now = Date.now(), pageDates = null, dataDir, out, templa
   // same reason as the footer's site-pages column below: the concept at the repository root is
   // served on its own and has no about.html or contact.html, so the links would be broken there.
   const FAMILIES_MENU = '<details class="nav-drop"><summary>For families</summary><div class="nav-drop-menu">'
-    + [['how-it-works.html', 'How it works'], ['transportation.html', 'Transportation'], ['tips-on-buying-a-puppy.html', 'Tips on buying a puppy'], ['reviews.html', 'Reviews']]
+    + [['new-puppies.html', 'New arrivals'], ['how-it-works.html', 'How it works'], ['transportation.html', 'Transportation'], ['tips-on-buying-a-puppy.html', 'Tips on buying a puppy'], ['reviews.html', 'Reviews']]
       .map(([f, n]) => `<a href="${f}">${n}</a>`).join('') + '</div></details>';
   const NAV_AFTER = /(\n([ \t]*)<a href="breeds\.html"[^>]*>Breeds<\/a>)/;
   const withNav = (s) => {
@@ -1437,7 +1437,7 @@ ${shownMates.length ? `<section class="band band-warm">
     const open = D.puppies.filter((p) => p.b.slug === b.slug && !p.placed).length;
     return `<a class="card" href="${pageFor.breed(b.slug)}" data-q="${esc(`${b.name} ${BREED_NICKNAMES[b.slug] || ''}`)}"><div class="card-media">${lead ? `<img ${fillAttrs(lead, w, hh)} alt="${esc(b.name)}" loading="lazy" decoding="async" width="${w}" height="${hh}">`
       : BREED_FALLBACK[b.slug] ? `<img src="${BREED_FALLBACK[b.slug].file}-800.webp" style="object-position:${BREED_FALLBACK[b.slug].pos}" alt="${esc(b.name)}" loading="lazy" decoding="async" width="${w}" height="${hh}">` : ''}</div>`
-      + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-foot"><span class="card-ready">${open ? `${open} available` : 'Between litters'}</span><span class="card-ready">${guidesFor(b.slug).length ? 'Guides' : ''}</span></div></div></a>`;
+      + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-foot"><span class="card-ready">${open ? 'Available now' : 'Between litters'}</span><span class="card-ready">${guidesFor(b.slug).length ? 'Guides' : ''}</span></div></div></a>`;
   };
   // ---- the breed push (Alex, 2026-12-23): figures worked out from the live listings on every publish.
   // The typical ready age is the middle half of the listed litters, birth to ready date in whole weeks. An age

@@ -1516,8 +1516,41 @@ ${shownMates.length ? `<section class="band band-warm">
   }).replace(/\s+/g, ' ').trim().split(/(?<=[.?!]) (?=[A-Z])/).filter((x) => [...x.matchAll(LINK)].every((m) => linkBuilt(m[2]))).join(' ');
   const pushHtml = (t, tokens) => { const s = esc(pushFill(t, tokens)).replace(LINK, '<a href="$2">$1</a>'); return s ? `<p>${s}</p>` : ''; };
   const pushText = (t, tokens) => pushFill(t, tokens).replace(LINK, '$1');
-  // The six breed pages' layout (Alex, 2026-12-27, from Amber's own design): photo and About, two rows of puppies with
-  // the rest behind See more, the breed at a glance, then what to know on the left and the questions on the right.
+  // Similar breeds by size and type, for a breed whose content file does not name its own. Only listed breeds show.
+  const SIMILAR = {
+    'basenji': 'miniature-dachshund boston-terrier pembroke-welsh-corgi french-bulldog miniature-schnauzer cocker-spaniel boxer havanese'.split(' '),
+    'bernese-mountain-dog': 'saint-bernard great-dane mini-bernedoodle golden-retriever munchkin-bernedoodle labrador-retriever goldador standard-poodle'.split(' '),
+    'boston-terrier': 'french-bulldog english-bulldog victorian-bulldog boxer miniature-schnauzer pembroke-welsh-corgi basenji cavalier-king-charles-spaniel'.split(' '),
+    'boxer': 'doberman-pinscher great-dane english-bulldog labrador-retriever victorian-bulldog goldador boston-terrier golden-retriever'.split(' '),
+    'cavalier-king-charles-spaniel': 'cavapoo cocker-spaniel papillon havanese shih-tzu maltese teddy-bear-shihchon miniature-poodle'.split(' '),
+    'cocker-spaniel': 'cavalier-king-charles-spaniel cavapoo miniature-poodle golden-retriever havanese miniature-schnauzer mini-goldendoodle pembroke-welsh-corgi'.split(' '),
+    'doberman-pinscher': 'boxer great-dane labrador-retriever standard-poodle golden-retriever goldador bernese-mountain-dog saint-bernard'.split(' '),
+    'english-bulldog': 'victorian-bulldog french-bulldog boston-terrier boxer basenji pembroke-welsh-corgi saint-bernard great-dane'.split(' '),
+    'french-bulldog': 'boston-terrier english-bulldog victorian-bulldog boxer pembroke-welsh-corgi miniature-dachshund cavalier-king-charles-spaniel shih-tzu'.split(' '),
+    'goldador': 'golden-retriever labrador-retriever mini-goldendoodle bernese-mountain-dog standard-poodle boxer saint-bernard cocker-spaniel'.split(' '),
+    'great-dane': 'saint-bernard bernese-mountain-dog doberman-pinscher boxer labrador-retriever golden-retriever standard-poodle goldador'.split(' '),
+    'havanese': 'maltese shih-tzu maltipoo teddy-bear-shihchon cavapoo shih-poo cavalier-king-charles-spaniel yorkshire-terrier'.split(' '),
+    'labrador-retriever': 'golden-retriever goldador boxer standard-poodle doberman-pinscher bernese-mountain-dog mini-goldendoodle cocker-spaniel'.split(' '),
+    'maltese': 'maltipoo havanese yorkshire-terrier shih-tzu teddy-bear-shihchon toy-poodle pomeranian papillon'.split(' '),
+    'maltipoo': 'maltese toy-poodle cavapoo shih-poo teddy-bear-shihchon havanese miniature-poodle yorkshire-terrier'.split(' '),
+    'mini-bernedoodle': 'munchkin-bernedoodle mini-goldendoodle bernese-mountain-dog miniature-poodle cavapoo standard-poodle cocker-spaniel maltipoo'.split(' '),
+    'mini-goldendoodle': 'mini-bernedoodle golden-retriever miniature-poodle cavapoo munchkin-bernedoodle goldador standard-poodle cocker-spaniel'.split(' '),
+    'miniature-poodle': 'toy-poodle standard-poodle cavapoo maltipoo shih-poo mini-goldendoodle miniature-schnauzer havanese'.split(' '),
+    'munchkin-bernedoodle': 'mini-bernedoodle mini-goldendoodle cavapoo miniature-poodle bernese-mountain-dog maltipoo shih-poo teddy-bear-shihchon'.split(' '),
+    'papillon': 'pomeranian cavalier-king-charles-spaniel yorkshire-terrier maltese toy-poodle havanese shih-tzu miniature-dachshund'.split(' '),
+    'pembroke-welsh-corgi': 'miniature-dachshund basenji cocker-spaniel miniature-schnauzer french-bulldog boston-terrier cavalier-king-charles-spaniel golden-retriever'.split(' '),
+    'saint-bernard': 'bernese-mountain-dog great-dane golden-retriever labrador-retriever goldador boxer doberman-pinscher standard-poodle'.split(' '),
+    'shih-poo': 'shih-tzu toy-poodle miniature-poodle maltipoo cavapoo teddy-bear-shihchon havanese maltese'.split(' '),
+    'shih-tzu': 'teddy-bear-shihchon shih-poo havanese maltese yorkshire-terrier cavalier-king-charles-spaniel pomeranian maltipoo'.split(' '),
+    'standard-poodle': 'miniature-poodle toy-poodle mini-goldendoodle golden-retriever labrador-retriever mini-bernedoodle bernese-mountain-dog goldador'.split(' '),
+    'teddy-bear-shihchon': 'shih-tzu maltipoo shih-poo havanese maltese cavapoo cavalier-king-charles-spaniel toy-poodle'.split(' '),
+    'toy-poodle': 'miniature-poodle maltipoo shih-poo yorkshire-terrier maltese pomeranian cavapoo standard-poodle'.split(' '),
+    'victorian-bulldog': 'english-bulldog french-bulldog boston-terrier boxer basenji pembroke-welsh-corgi saint-bernard great-dane'.split(' '),
+  };
+  // Every breed page's layout (Alex, 2026-12-27, from Amber's own design): photo and About, two rows of puppies with
+  // the rest behind See more, then similar breeds. A breed with questions (the six push pages) also has the breed at a
+  // glance, what to know on the left and the questions on the right. The others keep their intro, four points and
+  // guides until their full profile is written.
   // One fold is open at a time across both boxes, through the shared details name and PAGES_JS.
   const plainLinks = (t) => esc(t).replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   const knowHtml = (blocks) => blocks.map((x) => (x.list ? `<ul>${x.list.map((l) => `<li><b>${esc(l.lead)}.</b> ${esc(l.text)}</li>`).join('')}</ul>`
@@ -1535,37 +1568,44 @@ ${shownMates.length ? `<section class="band band-warm">
     const img = lead ? fillAttrs(lead, 480, 280) : BREED_FALLBACK[x.slug] ? `src="${BREED_FALLBACK[x.slug].file}-800.webp" style="object-position:${BREED_FALLBACK[x.slug].pos}"` : '';
     return `<a href="${pageFor.breed(x.slug)}">${img ? `<img ${img} alt="${esc(x.name)}" loading="lazy" decoding="async" width="480" height="280">` : '<i class="bp-none"></i>'}<b>${esc(x.name)}</b></a>`;
   };
-  const pushPage = ({ b, hl, open, shown, lead, where, by, mainState, figures, listed }) => {
+  const breedPage = ({ b, hl, push, open, shown, lead, where, by, mainState, figures, listed, seeAlso }) => {
+    const short = (hl && hl.short) || b.name, similarTo = hl && hl.similar.length ? hl.similar : SIMILAR[b.slug] || [];
     const price = priceSpan(shown), stateHas = mainState && D.allPuppies.some((p) => stateOf(p.br) === mainState);
-    const sub = [price, figures.age ? `Usually ready at ${figures.age}` : '', '<a href="transportation.html">Delivery available</a>'].filter(Boolean).join(' <span>&middot;</span> ');
-    const similar = [...hl.similar.map((x) => listed.find((y) => y.slug === x)).filter(Boolean), ...listed].filter((x, i, a) => x.slug !== b.slug && a.indexOf(x) === i).slice(0, 8);
+    const sub = [price, readyAge(shown) ? `Usually ready at ${readyAge(shown)}` : '', '<a href="transportation.html">Delivery available</a>'].filter(Boolean).join(' <span>&middot;</span> ');
+    const similar = [...similarTo.map((x) => listed.find((y) => y.slug === x)).filter(Boolean), ...listed].filter((x, i, a) => x.slug !== b.slug && a.indexOf(x) === i).slice(0, 8);
     const guides = guidesFor(b.slug);
     return `<main id="breedPage" class="bp">
 <span id="content" tabindex="-1"></span>
 <section class="band bp-head"><div class="wrap">
   <p class="eyebrow"><a href="breeds.html" style="color:inherit">Breeds</a></p>
   <h1>${esc(b.name)} puppies for sale${where ? ` in ${esc(where)}` : ''}</h1>
-  <nav class="bp-jump" aria-label="On this page"><a href="#available">Puppies</a><a href="#about-breed">About the breed</a><a href="#questions">Questions</a></nav>
+  <nav class="bp-jump" aria-label="On this page"><a href="#available">Puppies</a><a href="#about-breed">About the breed</a>${push ? '<a href="#questions">Questions</a>' : guides.length ? '<a href="#guides">Guides</a>' : ''}</nav>
 </div></section>
-<section class="band bp-intro"><div class="wrap bp-top">
-  ${lead ? `<figure class="bp-photo">${sidePhoto(lead, 910, 500, b.name, { sizes: '(max-width:700px) 94vw, 47vw', wh: true }).replace(/<source[^>]*>/, '')}${lead.local ? '' : `<figcaption>A ${esc(b.name)} ${lead.recent ? 'recently placed' : 'currently listed'}</figcaption>`}</figure>` : ''}
-  <div class="bp-about"><h2>${esc(hl.about.heading)}</h2>${hl.about.paragraphs.map((t) => pushHtml(t, figures.tokens)).join('')}</div>
+<section class="band bp-intro"${push ? '' : ' id="about-breed"'}><div class="wrap bp-top">
+  ${lead ? `<figure class="bp-photo">${sidePhoto(lead, 910, 500, b.name, { sizes: '(max-width:700px) 94vw, 47vw', wh: true }).replace(/<source[^>]*>/, '')}${lead.local ? '' : `<figcaption>A ${esc(b.name)} ${lead.recent ? 'recently placed' : 'currently listed'}</figcaption>`}</figure>`
+    : BREED_FALLBACK[b.slug] ? `<figure class="bp-photo">${fallbackImg(b, '(max-width:700px) 94vw, 47vw').replace(/<source[^>]*>/, )}</figure>` : ''}
+  <div class="bp-about">${push ? `<h2>${esc(hl.about.heading)}</h2>${hl.about.paragraphs.map((t) => pushHtml(t, figures.tokens)).join('')}`
+    : `<h2>About the ${esc(b.name)}</h2>${hl ? `<p>${esc(hl.intro)}</p><ul>${hl.points.map((x) => `<li><b>${esc(x.lead)}</b> ${esc(fillHighlight(x.text, b))}</li>`).join('')}</ul>`
+      : `<p>Every ${esc(b.name)} listed here is raised by the breeder named on the puppy's page, and each listing has that breeder's own description and contact details.</p>`}${seeAlso}`}</div>
 </div></section>
 <section class="band bp-list" id="available"><div class="wrap">
-  <h2>${open.length || !shown.length ? 'Available' : 'Recently listed'} ${esc(hl.short)} puppies</h2>
-  ${open.length ? '' : `<p class="bp-sub">No ${esc(hl.short)} puppies are listed today. New litters appear here as soon as a breeder lists them.</p>`}
+  <h2>${open.length || !shown.length ? 'Available' : 'Recently listed'} ${esc(short)} puppies</h2>
+  ${open.length ? '' : `<p class="bp-sub">No ${esc(short)} puppies are listed today. New litters appear here as soon as a breeder lists them.</p>`}
   ${shown.length ? `<p class="bp-sub">${sub}</p>` : ''}
   ${shown.length ? `<div class="bp-pups" id="bpPups">${shown.map(smallCard).join('')}</div>` : ''}
-  ${shown.length > 12 ? `<button class="bp-more${shown.length > 16 ? '' : ' is-narrow'}" type="button" aria-controls="bpPups">See more ${esc(hl.short)} puppies</button>` : ''}
-  <div class="bp-under"><div>${SHOW_BREED_BREEDERS && by.length ? `<p>From ${linkList(by.map((x) => [pageFor.breeder(x.slug), x.name]))}.</p>` : ''}${shown.length ? '<p>Select a puppy to see the full listing and connect with the breeder or their designated representative.</p>' : ''}</div>${stateHas ? `<a href="${pageFor.statePuppies(mainState)}">All puppies for sale in ${esc(mainState)}</a>` : '<a href="puppies.html">All puppies for sale</a>'}</div>
+  ${shown.length > 12 ? `<button class="bp-more${shown.length > 16 ? '' : ' is-narrow'}" type="button" aria-controls="bpPups">See more ${esc(short)} puppies</button>` : ''}
+  <div class="bp-under"><div>${SHOW_BREED_BREEDERS && by.length ? `<p>From ${linkList(by.map((x) => [pageFor.breeder(x.slug), x.name]))}.</p>` : ''}${shown.length ? `<p>${!push && priceSpan(shown) ? 'Each breeder sets their own price. ' : ''}Select a puppy to see the full listing and connect with the breeder or their designated representative.</p>` : ''}</div>${stateHas ? `<a href="${pageFor.statePuppies(mainState)}">All puppies for sale in ${esc(mainState)}</a>` : '<a href="puppies.html">All puppies for sale</a>'}</div>
 </div></section>
-<section class="band band-warm bp-know"><div class="wrap">
+${push ? `<section class="band band-warm bp-know"><div class="wrap">
   <dl class="bp-facts">${hl.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
   <div class="bp-two">
-    <section id="about-breed"><h2>Get to know the ${esc(hl.short)}</h2><div class="bp-box">${hl.know.map((x) => fold(x.heading, knowHtml(x.blocks))).join('')}${guides.length ? `<div class="bp-guides"><p>${guides.length > 1 ? 'Guides' : 'Guide'}</p>${guides.map((g) => `<a href="${pageFor.guide(g.slug)}">${esc(g.question)}</a>`).join('')}</div>` : ''}</div></section>
+    <section id="about-breed"><h2>Get to know the ${esc(short)}</h2><div class="bp-box">${hl.know.map((x) => fold(x.heading, knowHtml(x.blocks))).join('')}${guides.length ? `<div class="bp-guides"><p>${guides.length > 1 ? 'Guides' : 'Guide'}</p>${guides.map((g) => `<a href="${pageFor.guide(g.slug)}">${esc(g.question)}</a>`).join('')}</div>` : ''}</div></section>
     <section id="questions"><h2>Questions families ask</h2><div class="bp-box">${hl.faq.map((x) => fold(x.heading, x.paragraphs.map((t) => pushHtml(t, figures.tokens)).join(''))).join('')}</div></section>
   </div>
-</div></section>
+</div></section>` : guides.length ? `<section class="band band-warm bp-know" id="guides"><div class="wrap">
+  <div class="bp-hd"><h2>${esc(b.name)} guides</h2><a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></div>
+  <div class="bp-gl">${guides.map((g) => `<a href="${pageFor.guide(g.slug)}">${esc(g.question)}</a>`).join('')}</div>
+</div></section>` : ''}
 ${alertBox('breed', { breed: b })}<section class="band"><div class="wrap">
   <div class="bp-hd"><h2>Similar breeds</h2><a class="link-more" href="breeds.html">All breeds</a></div>
   <div class="bp-sim">${similar.map(smallBreed).join('')}</div>
@@ -1576,88 +1616,23 @@ ${alertBox('breed', { breed: b })}<section class="band"><div class="wrap">
     const pups = D.puppies.filter((p) => p.b.slug === b.slug).sort(byStanding);
     const open = pups.filter((p) => !p.placed);
     const lead = breedLead(b, pups);
-    const others = listedBreeds.filter((x) => x.slug !== b.slug).slice(0, 8);
     const shown = open.length ? open : pups;
     const where = sharedState(open.length ? open : pups);
     // SEO plan P13: the breeders listing this breed, linked from a sentence rather than only a card.
     const by = [...new Map(shown.filter((p) => realBreeder(p.br)).map((p) => [p.br.slug, p.br])).values()];
     // Off from 2026-10-07 while the import's guessed breeders were wrong, and on again since the
     // 2026-10-18 pairing (SHOW_BREED_BREEDERS).
-    // One sentence at the end of the intro paragraph, not a paragraph of its own under the
-    // highlights, which read as clutter (Alex, 2026-10-19).
     // Each breed page links its state page: the one state its title names, or else the state holding most of its
     // puppies, or all puppies when none has a state (Alex, 2026-12-18, from the review of Luke's report).
     const stateCount = {};
     for (const p of shown) { const st = stateOf(p.br); if (st) stateCount[st] = (stateCount[st] || 0) + 1; }
     const mainState = where || Object.keys(stateCount).sort((a, c) => stateCount[c] - stateCount[a] || a.localeCompare(c))[0] || null;
-    const stateSentence = mainState && D.allPuppies.some((p) => stateOf(p.br) === mainState)
-      ? ` See <a href="${pageFor.statePuppies(mainState)}">all puppies for sale in ${esc(mainState)}</a>.`
-      : ' See <a href="puppies.html">all puppies for sale</a>.';
-    const bySentence = SHOW_BREED_BREEDERS && by.length
-      ? ` ${open.length ? `The ${esc(b.name)} puppies listed now come` : `Recent ${esc(b.name)} listings came`} from ${linkList(by.map((x) => [pageFor.breeder(x.slug), x.name]))}.`
-      : '';
     const alsoBreeds = (SEE_ALSO[b.slug] || []).map((s) => listedBreeds.find((x) => x.slug === s)).filter(Boolean);
-    // Breed page option 2 (Alex, 2026-10-11): an intro, four highlights and a price card, with the
-    // rest of the old guide folded under More about the breed. A breed without a highlights file
-    // keeps the full guide layout.
     const hl = HIGHLIGHTS[b.slug];
     const push = !!(hl && hl.faq.length);
     const figures = push ? pushFigures(b, open, shown, by) : null;
     const seeAlso = alsoBreeds.length ? `<p>Comparing sizes? See ${linkList(alsoBreeds.map((x) => [pageFor.breed(x.slug), `${x.name} puppies`]))} too, since breeders draw the line between Bernedoodle sizes in different places.</p>` : '';
-    const body = push ? pushPage({ b, hl, open, shown, lead, where, by, mainState, figures, listed: listedBreeds }) : `<main id="breedPage">\n<span id="content" tabindex="-1"></span>
-<section class="band" style="padding-bottom:1.4rem">
-  <div class="wrap">
-    <p class="eyebrow"><a href="breeds.html" style="color:inherit">Breeds</a></p>
-    <h1>${esc(b.name)} puppies for sale${where ? ` in ${esc(where)}` : ''}</h1>
-  </div>
-</section>
-${hl ? `<section class="band" style="padding-top:0">
-  <div class="wrap breed-top${guidesFor(b.slug).length ? ' has-guides' : ''}">
-    <div class="guide bt-text">
-      <p class="breed-intro">${esc(hl.intro)}${bySentence}${stateSentence}</p>
-      <ul class="highlights">${hl.points.map((x) => `<li><b>${esc(x.lead)}</b> ${esc(fillHighlight(x.text, b))}</li>`).join('')}</ul>
-      ${seeAlso}
-    </div>
-    ${BREED_PHOTO[b.slug] ? `<figure class="breed-photo bt-photo">${photoImg(BREED_PHOTO[b.slug], '(max-width:940px) 1px, 40vw', { wh: false })}</figure>`
-      : lead ? `<figure class="breed-photo bt-photo">${sidePhoto(lead, 720, 900, b.name)}${lead.local ? '' : `<span class="photo-cap">A ${esc(b.name)} ${lead.recent ? 'recently placed' : 'currently listed'}</span>`}</figure>`
-      : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo bt-photo">${fallbackImg(b, '(max-width:940px) 1px, 40vw')}</figure>` : ''}
-    ${guidesFor(b.slug).length ? `<section class="guide-panel bt-guides" aria-label="${esc(b.name)} guides"><p class="eyebrow">${esc(b.name)} guides</p>${guideList(b.slug)}<a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}
-    <div class="breed-buy bt-buy">
-      <p class="eyebrow">${open.length ? `${esc(b.name)} puppies` : 'Recently listed'}</p>
-      <div class="bb-row"><span class="bb-count">${open.length ? 'Available now' : 'None listed today'}</span>${priceSpan(shown) ? `<span class="bb-price">${priceSpan(shown)}</span>` : ''}</div>
-      <p class="bb-note">${priceSpan(shown) ? 'Each breeder sets their own price. ' : ''}You connect with the breeder or their designated representative.</p>
-      <a class="btn btn-primary bb-btn" href="#available">See the puppies</a>
-    </div>
-  </div>
-</section>` : `<section class="band" style="padding-top:0">
-  <div class="wrap split">
-    <div class="guide"><p>Every ${esc(b.name)} listed here is raised by the breeder named on the puppy's page, and each listing has that breeder's own description and contact details.${bySentence}${stateSentence}</p>${guidesFor(b.slug).length
-      ? `<section class="guide-panel" aria-label="${esc(b.name)} guides"><p class="eyebrow">${esc(b.name)} guides</p>${guideList(b.slug)}<a class="link-more" href="guides.html#${esc(b.slug)}">All breed guides</a></section>` : ''}${seeAlso}</div>
-    <aside>
-      ${BREED_PHOTO[b.slug] ? `<figure class="breed-photo">${photoImg(BREED_PHOTO[b.slug], '(max-width:940px) 92vw, 40vw', { wh: false })}</figure>`
-      : lead ? `<figure class="breed-photo">${sidePhoto(lead, 900, 600, b.name)}<span class="photo-cap">A ${esc(b.name)} ${lead.recent ? 'recently placed' : 'currently listed'}</span></figure>`
-      : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo">${fallbackImg(b, '(max-width:940px) 92vw, 40vw')}</figure>` : ''}
-      <div class="breeder-box">
-        <p class="eyebrow">${open.length ? `Available now${priceSpan(shown) ? `, ${priceSpan(shown)}` : ''}` : 'How this works'}</p>
-        <p class="breeder-note">Choose a puppy, then connect with its breeder or their designated representative. Each breeder sets their own price, and Puppy Connection lists puppies and does not sell them.</p>
-        <div class="btn-row"><a class="btn btn-primary" href="#available">See what is available</a></div>
-      </div>
-    </aside>
-  </div>
-</section>`}
-<section class="band band-warm" id="available">
-  <div class="wrap">
-    <div class="sec-head"><div><p class="eyebrow">${open.length ? 'Available now' : 'Recently listed'}</p><h2>${esc(b.name)} puppies</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
-    ${grid(open.length ? open : pups, `No ${esc(b.name)} puppies are listed at the moment.`)}
-  </div>
-</section>
-${alertBox('breed', { breed: b })}${others.length ? `<section class="band">
-  <div class="wrap">
-    <div class="sec-head"><div><p class="eyebrow">Also listed</p><h2>Other breeds</h2></div><a class="link-more" href="breeds.html">All breeds</a></div>
-    <div class="grid grid-4">${others.map((x) => breedCard(x, 480, 320)).join('')}</div>
-  </div>
-</section>` : ''}
-</main>`;
+    const body = breedPage({ b, hl, push, open, shown, lead, where, by, mainState, figures, listed: listedBreeds, seeAlso });
     // SEO plan P5. The breed page is the money page for "<breed> puppies for sale". Its description
     // comes from the live listings, never the guide's first sentence cut off mid-word.
     const n = open.length;

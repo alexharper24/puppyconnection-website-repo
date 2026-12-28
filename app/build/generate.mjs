@@ -1547,6 +1547,12 @@ ${shownMates.length ? `<section class="band band-warm">
     'toy-poodle': 'miniature-poodle maltipoo shih-poo yorkshire-terrier maltese pomeranian cavapoo standard-poodle'.split(' '),
     'victorian-bulldog': 'english-bulldog french-bulldog boston-terrier boxer basenji pembroke-welsh-corgi saint-bernard great-dane'.split(' '),
   };
+  // The breed page's photo frame is wider (1.82) than the 3:2 frames the chosen photos were placed for, so a dog high
+  // in its photo lost an ear or the top of its head. These heights keep the whole head, checked by eye per photo
+  // (Alex, 2026-12-28). They apply to a breed's own chosen photo only, never to a listed puppy standing in for it.
+  const WIDE_POS = { 'basenji': 17, 'boston-terrier': 40, 'cavalier-king-charles-spaniel': 10, 'cocker-spaniel': 26, 'doberman-pinscher': 41, 'english-bulldog': 40, 'french-bulldog': 42, 'goldador': 5, 'great-dane': 0, 'havanese': 0, 'labrador-retriever': 5, 'maltese': 33, 'mini-goldendoodle': 35, 'miniature-poodle': 40, 'miniature-schnauzer': 16, 'munchkin-bernedoodle': 34, 'papillon': 0, 'pembroke-welsh-corgi': 10, 'pomeranian': 26, 'saint-bernard': 0, 'shih-poo': 8, 'shih-tzu': 62, 'standard-poodle': 11, 'teddy-bear-shihchon': 33, 'toy-poodle': 55, 'victorian-bulldog': 29, 'yorkshire-terrier': 29 };
+  const wideCrop = (slug, lead, html) => lead && lead.local && WIDE_POS[slug] != null
+    ? html.replace(/object-position:[^;"]+/, `object-position:50% ${WIDE_POS[slug]}%`) : html;
   // Every breed page's layout (Alex, 2026-12-27, from Amber's own design): photo and About, two rows of puppies with
   // the rest behind See more, then similar breeds. A breed with questions (the six push pages) also has the breed at a
   // glance, what to know on the left and the questions on the right. The others keep their intro, four points and
@@ -1565,7 +1571,8 @@ ${shownMates.length ? `<section class="band band-warm">
   };
   const smallBreed = (x) => {
     const lead = breedTile(x.slug) || breedLead(x, D.puppies.filter((p) => p.b.slug === x.slug));
-    const img = lead ? fillAttrs(lead, 480, 280) : BREED_FALLBACK[x.slug] ? `src="${BREED_FALLBACK[x.slug].file}-800.webp" style="object-position:${BREED_FALLBACK[x.slug].pos}"` : '';
+    // The Basenji's tile is its own photo, so it takes its own height, not the page photo's.
+    const img = lead ? (breedTile(x.slug) ? fillAttrs(lead, 480, 280).replace(/object-position:[^;"]+/, 'object-position:50% 5%') : wideCrop(x.slug, lead, fillAttrs(lead, 480, 280))) : BREED_FALLBACK[x.slug] ? `src="${BREED_FALLBACK[x.slug].file}-800.webp" style="object-position:${BREED_FALLBACK[x.slug].pos}"` : '';
     return `<a href="${pageFor.breed(x.slug)}">${img ? `<img ${img} alt="${esc(x.name)}" loading="lazy" decoding="async" width="480" height="280">` : '<i class="bp-none"></i>'}<b>${esc(x.name)}</b></a>`;
   };
   const breedPage = ({ b, hl, push, open, shown, lead, where, by, mainState, figures, listed, seeAlso }) => {
@@ -1582,7 +1589,7 @@ ${shownMates.length ? `<section class="band band-warm">
   <nav class="bp-jump" aria-label="On this page"><a href="#available">Puppies</a><a href="#about-breed">About the breed</a>${push ? '<a href="#questions">Questions</a>' : guides.length ? '<a href="#guides">Guides</a>' : ''}</nav>
 </div></section>
 <section class="band bp-intro"${push ? '' : ' id="about-breed"'}><div class="wrap bp-top">
-  ${lead ? `<figure class="bp-photo">${sidePhoto(lead, 910, 500, b.name, { sizes: '(max-width:700px) 94vw, 47vw', wh: true }).replace(/<source[^>]*>/, '')}${lead.local ? '' : `<figcaption>A ${esc(b.name)} ${lead.recent ? 'recently placed' : 'currently listed'}</figcaption>`}</figure>`
+  ${lead ? `<figure class="bp-photo">${wideCrop(b.slug, lead, sidePhoto(lead, 910, 500, b.name, { sizes: '(max-width:700px) 94vw, 47vw', wh: true }).replace(/<source[^>]*>/, ''))}${lead.local ? '' : `<figcaption>A ${esc(b.name)} ${lead.recent ? 'recently placed' : 'currently listed'}</figcaption>`}</figure>`
     : BREED_FALLBACK[b.slug] ? `<figure class="bp-photo">${fallbackImg(b, '(max-width:700px) 94vw, 47vw').replace(/<source[^>]*>/, )}</figure>` : ''}
   <div class="bp-about">${push ? `<h2>${esc(hl.about.heading)}</h2>${hl.about.paragraphs.map((t) => pushHtml(t, figures.tokens)).join('')}`
     : `<h2>About the ${esc(b.name)}</h2>${hl ? `<p>${esc(hl.intro)}</p><ul>${hl.points.map((x) => `<li><b>${esc(x.lead)}</b> ${esc(fillHighlight(x.text, b))}</li>`).join('')}</ul>`

@@ -455,6 +455,21 @@ async function part1() {
   check('New arrivals is in the sitemap, the For families menu and the footer', na.map.includes('/new-puppies.html</loc>') && na.home.split('href="new-puppies.html"').length === 3 && na.home.split('class="nav-drop-menu"')[1].split('</div>')[0].includes('href="new-puppies.html"') && na.home.slice(na.home.indexOf('<footer')).includes('href="new-puppies.html"'));
   const tiles = fs.readFileSync(path.join(TMP, 'out-new/breeds.html'), 'utf8');
   check('breed tiles say Available now and never a number', tiles.includes('>Available now<') && !/>\d+ available</.test(tiles));
+  // A pending puppy stays with its breeder and leaves the three lists families shop from (Alex, 2026-12-28).
+  {
+    const before = fs.readFileSync(pupFile, 'utf8'), list = JSON.parse(before);
+    const one = list.find((p) => p.slug === na.cards[0]);
+    one.availability = 'pending'; one.published_at = iso(Date.now());
+    fs.writeFileSync(pupFile, JSON.stringify(list));
+    const to = path.join(TMP, 'out-pending');
+    build({ dataDir: editDir, out: to, guides: path.join(APP, 'dev/fixtures/guides') });
+    const page = (f) => fs.readFileSync(path.join(to, f), 'utf8');
+    const lists = ['index.html', 'puppies.html', 'new-puppies.html'].filter((f) => page(f).includes(`puppy-${one.slug}.html`) || page(f).includes('tag-pending'));
+    check('a pending puppy is not on the home page, the Puppies page or New arrivals', !lists.length, lists.join(' '));
+    const brPage = page(`breeder-${one.breeder}.html`);
+    check('and still shows as Pending on its breeder page', brPage.includes(`puppy-${one.slug}.html`) && brPage.includes('tag-pending'));
+    fs.writeFileSync(pupFile, before);
+  }
   const old = arrivals([]);
   check('with nothing new in 14 days it shows the 12 newest and says so', old.cards.length === Math.min(12, old.open.length) && old.h.includes('No breeder has listed a new puppy in the last 14 days.'), String(old.cards.length));
   // Breed alerts (migrations/0131). No form without the portal's word, then only on New arrivals until the other places are let out.

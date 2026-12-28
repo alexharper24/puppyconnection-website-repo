@@ -3,7 +3,7 @@ breed: english-bulldog
 topic: lifespan
 question: How long do English Bulldogs live?
 h1: How long do English Bulldogs live?
-description: How long English Bulldogs live according to AKC and UK veterinary research, the health problems behind the figures, and what to ask a breeder.
+description: English Bulldogs live 8 to 10 years according to AKC, while UK vet records put the median near 7.2. See the common health problems and what to ask a breeder.
 status: published
 ---
 AKC gives the English Bulldog, which it registers as the Bulldog, a life expectancy of 8 to 10 years. Veterinary records from the UK point a little lower, with a median of about 7.2 years in one large study of Bulldogs seen by their regular vets.

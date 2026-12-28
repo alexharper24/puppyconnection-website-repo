@@ -1166,6 +1166,14 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     const lo = Math.min(...v), hi = Math.max(...v);
     return lo === hi ? `, priced at ${money(lo)}` : `, priced ${money(lo)} to ${money(hi)}`;
   };
+  // A guide's description can open with {{listed_prices}}, the whole-dollar prices of the puppies listed now, so the
+  // search result answers a price question and follows the listings (Alex, 2026-12-28). It drops out when none are listed.
+  const guideDescription = (g, b, open) => {
+    const prices = wholePrices(open);
+    const text = g.description.replace(/\{\{listed_prices\}\}/g, prices ? `${b.name} puppies here are${prices.slice(1)}.` : '').replace(/\s+/g, ' ').trim();
+    if (text.includes('{{') || text.length > 158) throw new Error(`guides: ${g.file} description is ${text.length} characters or holds an unknown figure: ${text}`);
+    return text;
+  };
   // Breeds whose search description opens with the breeders and shows whole-dollar prices, approved for the
   // English Bulldog first (Alex, 2026-12-28).
   const BREEDERS_FIRST = new Set(['english-bulldog']);
@@ -1680,6 +1688,7 @@ ${alertBox('breed', { breed: b })}<section class="band"><div class="wrap">
     const pups = D.puppies.filter((p) => p.b.slug === b.slug).sort(byStanding);
     const open = pups.filter((p) => !p.placed);
     const lead = breedLead(b, pups);
+    const description = guideDescription(g, b, open);
     const siblings = guidesFor(b.slug).filter((x) => x.slug !== g.slug);
     const body = `<main id="guidePage">\n<span id="content" tabindex="-1"></span>
 <section class="band" style="padding-bottom:1.4rem">
@@ -1711,10 +1720,10 @@ ${open.length ? `<section class="band band-warm">
 </section>` : ''}
 </main>`;
     write(pageFor.guide(g.slug), {
-      title: g.title || `${g.h1} | Puppy Connection`, desc: g.description, body,
+      title: g.title || `${g.h1} | Puppy Connection`, desc: description, body,
       trail: [['Breeds', `${base}breeds.html`], [b.name, `${base}${pageFor.breed(b.slug)}`], [g.h1, `${base}${pageFor.guide(g.slug)}`]],
       image: absolute(lead && (isWix(lead.src) ? wix(lead.src, 1200, 630) : shareSrc(lead.src))),
-      ld: [{ '@type': 'Article', headline: g.h1, description: g.description, about: { '@type': 'Thing', name: b.name }, mainEntityOfPage: `${base}${pageFor.guide(g.slug)}`, publisher: { '@type': 'Organization', name: 'Puppy Connection', url: base } }],
+      ld: [{ '@type': 'Article', headline: g.h1, description, about: { '@type': 'Thing', name: b.name }, mainEntityOfPage: `${base}${pageFor.guide(g.slug)}`, publisher: { '@type': 'Organization', name: 'Puppy Connection', url: base } }],
       images: [imageUrl(lead)],
     });
   }

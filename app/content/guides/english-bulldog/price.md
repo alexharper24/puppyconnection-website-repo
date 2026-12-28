@@ -3,7 +3,7 @@ breed: english-bulldog
 topic: price
 question: How much does an English Bulldog puppy cost?
 h1: How much does an English Bulldog puppy cost?
-description: English Bulldog puppy prices from family breeders, why Bulldog litters cost more to raise, which colors the standard accepts, and how to handle a deposit.
+description: {{listed_prices}} See what drives the price, from caesarean litters to color, and what to ask before a deposit.
 status: published
 ---
 An English Bulldog puppy is priced by its breeder, and part of what sits behind that price is how Bulldogs are born, because in UK research most Bulldog litters arrived by caesarean section. {{price_range}}

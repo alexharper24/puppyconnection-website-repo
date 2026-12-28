@@ -1810,12 +1810,13 @@ ${withGuides.map((b) => {
   const breederCard = (b) => {
     const theirs = D.puppies.filter((p) => p.br === b);
     const lead = breederPhoto(b.slug) || leadOf(theirs);
-    const open = theirs.filter((p) => !p.placed).length;
+    // Whether they have puppies, never how many (Alex, 2026-12-27), as the breed tiles say it.
+    const open = theirs.some((p) => !p.placed);
     const bslugs = new Set([...(b.breeds || []), ...theirs.map((p) => p.b.slug)]);
     const bq = [b.name, b.city, b.state, STATE_NAMES[b.state], ...[...bslugs].map((x) => `${(D.breeds.find((y) => y.slug === x) || {}).name || x} ${BREED_NICKNAMES[x] || ''}`)].filter(Boolean).join(' ');
     return `<a class="card" href="${pageFor.breeder(b.slug)}" data-q="${esc(bq)}"><div class="card-media${!lead && b.logo ? ' is-logo' : ''}"${!lead && b.logo ? logoFill(b) : ''}>${lead ? `<img ${fillAttrs(lead, 600, 400)} alt="${esc(b.name)}" loading="lazy" decoding="async" width="600" height="400">` : b.logo ? `<img src="${esc(b.logo.card)}" alt="${esc(b.name)} logo" loading="lazy" decoding="async" width="600" height="400">` : monogram(b)}</div>`
       + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-breed">${esc(place(b) || host(b.website))}</div>`
-      + `<div class="card-foot"><span class="card-ready">${open ? `${open} available` : 'All placed'}</span></div></div></a>`;
+      + `<div class="card-foot"><span class="card-ready">${open ? 'Available now' : 'All placed'}</span></div></div></a>`;
   };
   for (const b of breedersShown) {
     const theirs = D.puppies.filter((p) => p.br === b).sort(byStanding);

@@ -868,34 +868,7 @@ aside .guide-panel{margin-top:1rem}
 /* Breed page option 2 (Alex, 2026-10-11): an intro, four highlights and a buying card beside the photo.
    Tidied 2026-10-12, the buying card on its own class; highlights plain on the page ground since G4
    (.price-card belongs to the list-with-us pricing and centers its text at 420px). */
-.breed-intro{font-size:1.15rem;line-height:1.6;max-width:35.03em;margin:0 0 1.5rem}
-.highlights{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
-/* A thin even border in the line color, like the puppy facts grid (G7) */
-.highlights li{border:var(--rule);padding:.9rem 1rem 1rem;line-height:1.55;font-size:.97rem}
-.highlights b{display:block;font-family:var(--serif);font-size:1.12rem;font-weight:600;margin-bottom:.3rem}
-@media (max-width:640px){.highlights{grid-template-columns:1fr}}
-.breed-top{display:grid;grid-template-columns:1.15fr 1fr;gap:1.6rem clamp(1.5rem,4vw,3.4rem);
-  grid-template-areas:"text photo" "buy photo" "guides guides";align-items:start}
-/* G6: the buy card sits under the highlights and the photo fills the height of both, so the two
-   columns end on one line; the guides run full width underneath. */
-.breed-top > *{min-width:0}
-.bt-text{grid-area:text}
-.bt-photo{grid-area:photo;margin:0;align-self:stretch;display:flex;flex-direction:column}
-.bt-photo img{flex:1 1 auto;height:0;min-height:clamp(240px,24vw,400px);aspect-ratio:auto}
-.bt-guides{grid-area:guides;margin-top:.6rem}
-.bt-buy{grid-area:buy}
-@media(max-width:940px){
-  .breed-top{grid-template-columns:1fr;grid-template-areas:"text" "photo" "buy" "guides"}
-  .bt-photo{display:none}
-}
-.breed-buy{border:2px solid var(--ink);background:var(--paper);padding:1.3rem 1.4rem 1.4rem}
-.breed-buy .eyebrow{margin-bottom:.4rem}
-.bb-row{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding-bottom:.7rem;border-bottom:1px solid var(--line)}
-.bb-count{font-family:var(--serif);font-size:1.6rem;font-weight:600;line-height:1.2}
-.bb-price{font-family:var(--cond);font-size:1.2rem;letter-spacing:.05em}
-.bb-note{font-size:.92rem;color:var(--muted);line-height:1.5;margin:.8rem 0 1.1rem}
-.bb-btn{display:block;width:100%;text-align:center}
-/* The six breed pages (Alex, 2026-12-27, from Amber's own design). Puppies come first on a phone, and the two boxes
+/* Every breed page (Alex, 2026-12-27, from Amber's own design). Puppies come first on a phone, and the two boxes
    below them are the same height on a desktop, whichever is longer, with the guides at the foot of the left one. */
 .bp>.band{padding:clamp(1.5rem,2.6vw,2.2rem) 0}
 .bp>.bp-head{padding:1.4rem 0 0}
@@ -910,6 +883,11 @@ aside .guide-panel{margin-top:1rem}
 .bp-photo figcaption{margin-top:.4rem;font-size:.86rem;color:var(--muted)}
 .bp-about p{margin:0 0 .8rem;line-height:1.6;max-width:70ch}
 .bp-about p:last-child{margin:0}
+.bp-about ul{list-style:none;margin:0 0 .8rem;padding:0}
+.bp-about li{padding:.3rem 0;line-height:1.55;max-width:70ch}
+.bp-about ul:last-child{margin:0}
+.bp-gl{display:flex;flex-wrap:wrap;gap:.4rem 2.2rem}
+.bp-gl a{padding:.45rem 0;color:var(--olive);font-weight:600;line-height:1.35;text-underline-offset:4px}
 .bp-list>.wrap::before{content:"";display:block;border-top:var(--rule);margin-bottom:1.4rem}
 .bp-sub{margin:0 0 .9rem;color:var(--muted)}
 .bp-sub a,.bp-under a,.bp-a a{color:var(--olive)}

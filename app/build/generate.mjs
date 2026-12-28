@@ -2283,7 +2283,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
       if (!nSkel) throw new Error('generate.mjs: the home page no longer has the featured puppy placeholders');
       const seenBreed = new Set();
       const picks = D.puppies.filter((p) => {
-        if (p.placed || !p.photos[0] || !p.b.name || seenBreed.has(p.b.name)) return false;
+        if (p.availability !== 'available' || !p.photos[0] || !p.b.name || seenBreed.has(p.b.name)) return false;
         seenBreed.add(p.b.name);
         return true;
       }).slice(0, nSkel);
@@ -2323,7 +2323,8 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
     s = s.replace('<!--STATE-LINKS-->', !linksLine ? '' : f === 'index.html'
       ? `<p style="margin:-.8rem 0 1.6rem">${linksLine}</p>` : `<p style="margin-top:.8rem">${linksLine}</p>`);
     if (f === 'puppies.html') {
-      const firstCards = D.puppies.filter((p) => !p.placed)
+      // A pending puppy is left out here and in the home row, as an adopted one is (Alex, 2026-12-28).
+      const firstCards = D.puppies.filter((p) => p.availability === 'available')
         .sort((a, c) => String(c.published_at || '').localeCompare(String(a.published_at || '')) || (a.price || 0) - (c.price || 0)).slice(0, 40);
       cardN = 0;
       s = s.replace('<!--FIRST-CARDS-->', firstCards.map(card).join(''));
@@ -2336,7 +2337,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
     if (f === 'puppies.html') s = s.replace(/(<script src="js\/main\.js\?v=\w+"><\/script>\n?)/, `$1<script src="js/search-count.js?v=${hash(SEARCH_JS)}"></script>\n`);
     // Ahrefs crawl 2026-10-28: the puppy list is drawn in the browser, so its ItemList data names the 50 newest available puppies here.
     if (f === 'puppies.html') {
-      const first = D.puppies.filter((p) => !p.placed).sort(byStanding).slice(0, 50);
+      const first = D.puppies.filter((p) => p.availability === 'available').sort(byStanding).slice(0, 50);
       s = s.replace('</head>', `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Available puppies', numberOfItems: first.length,
         itemListElement: first.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}${pageFor.puppy(p.slug)}`, name: `${p.name}, ${p.b.name}` })) })}</script>\n</head>`);
     }

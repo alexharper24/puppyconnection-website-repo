@@ -93,6 +93,9 @@
   /* Status comes from the breeder. A placed puppy stays visible inside its
      litter and on the breeder's page until the whole litter is retired. */
   function isPlaced(l) { return l.status === 'adopted'; }
+  /* The home row and the Puppies page lead with puppies a family can still ask for, so a pending
+     puppy is left out there as an adopted one is (Alex, 2026-12-28). */
+  function isAvailable(l) { return l.status === 'available'; }
   function statusLabel(l) {
     return l.status === 'adopted' ? 'Adopted' : l.status === 'pending' ? 'Pending' : '';
   }
@@ -521,7 +524,7 @@
   if (document.querySelector('#homeFeatured')) {
     var seenBreed = {};
     var featured = L.filter(function (l) {
-      if (isPlaced(l) || !img(l) || !l.breed || seenBreed[l.breed]) return false;
+      if (!isAvailable(l) || !img(l) || !l.breed || seenBreed[l.breed]) return false;
       seenBreed[l.breed] = 1;
       return true;
     });
@@ -546,7 +549,7 @@
     /* Most visitors go from home to the browse grid next, so warm exactly what
        that grid paints first: available puppies, cheapest first. Matching the
        browse ordering matters, or this just refetches the featured row. */
-    var nextUp = L.filter(function (x) { return !isPlaced(x) && img(x); })
+    var nextUp = L.filter(function (x) { return isAvailable(x) && img(x); })
                   .sort(function (a, b) { return (a.price || 0) - (b.price || 0); })
                   .slice(0, 12)
                   .map(function (x) { return wix(img(x), 600, 400); });
@@ -569,8 +572,10 @@
     var FIELDS = {
       breed: { label: 'Breed', any: 'Any breed', opts: [] },
       max: { label: 'Price', any: 'Any price', opts: [['1500', 'Up to $1,500', 'Up to $1,500'], ['2000', 'Up to $2,000', 'Up to $2,000'], ['2500', 'Up to $2,500', 'Up to $2,500'], ['3500', 'Up to $3,500', 'Up to $3,500']] },
-      show: { label: 'Available only', any: 'Available only', opts: [['all', 'Include adopted puppies', 'Including adopted']] }
+      show: { label: 'Available only', any: 'Available only', opts: [ONLY ? ['all', 'Include adopted puppies', 'Including adopted'] : ['all', 'Include pending and adopted', 'Including pending and adopted']] }
     };
+    // The Fort Wayne page (ONLY) keeps its pending puppies, which its own HTML lists too.
+    var offered = function (l) { return ONLY ? !isPlaced(l) : isAvailable(l); };
     var KEYS = Object.keys(FIELDS);
     var head = document.querySelector('#availHead');
     var fEmpty = document.querySelector('.f-empty');
@@ -598,7 +603,7 @@
        opens onto an empty grid because all eight have gone home. */
     var countBreeds = function () {
       var n = {};
-      L.forEach(function (l) { if (state.show || !isPlaced(l)) n[l.breed] = (n[l.breed] || 0) + 1; });
+      L.forEach(function (l) { if (state.show || offered(l)) n[l.breed] = (n[l.breed] || 0) + 1; });
       FIELDS.breed.opts = BREEDS.filter(function (b) { return n[b.name] || b.name === state.breed; })
         .map(function (b) { return [b.name, b.name, b.name]; });
     };
@@ -665,7 +670,7 @@
       current = L.filter(function (l) {
         if (state.breed && l.breed !== state.breed) return false;
         if (state.max && (l.price || 0) > +state.max) return false;
-        if (!state.show && isPlaced(l)) return false;
+        if (!state.show && !offered(l)) return false;
         if (q && !listingMatches(l, q)) return false;
         return true;
       });
@@ -674,7 +679,7 @@
       shown = PAGE;
       paint();
       // No running totals, so the page reads like families' puppies and not a catalog (Alex, 2026-12-25).
-      document.querySelector('#resultCount').textContent = !current.length ? 'No matches' : state.show ? 'Puppies available and adopted' : 'Puppies available now';
+      document.querySelector('#resultCount').textContent = !current.length ? 'No matches' : state.show ? (ONLY ? 'Puppies available and adopted' : 'Puppies available, pending and adopted') : 'Puppies available now';
       fEmpty.hidden = current.length > 0;
       var showBtn = fsheet.querySelector('.f-show');
       if (showBtn) showBtn.textContent = current.length ? 'Show puppies' : 'No matches';

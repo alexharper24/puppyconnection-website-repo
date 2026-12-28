@@ -1,5 +1,6 @@
 ---
 breed: pembroke-welsh-corgi
+searched: Corgi
 intro: The Pembroke Welsh Corgi is a short-legged herding dog with a thick double coat.
 ---
 Compact. | Corgis stand 10 to 12 inches, and males weigh up to 30 pounds and females up to 28.

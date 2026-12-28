@@ -73,6 +73,8 @@ export function loadGuides(dir) {
 // for each fold in the left box. A Know section holds paragraphs, "- Lead | text" lists, "| a | b" tables whose
 // first row is the heading row, and a "Source: " line, which may link out with [words](https://...). The front
 // matter's short is the name used in headings, and similar lists the breeds shown at the bottom.
+//
+// The front matter's optional searched is the name buyers type, and it is used in the page title only (Alex, 2026-12-28).
 const knowBlock = (t) => {
   const ls = t.split('\n').map((l) => l.trim());
   const cells = (l) => l.split('|').map((x) => x.trim());
@@ -110,7 +112,7 @@ export function loadHighlights(dir) {
     });
     if (!meta.breed || !meta.intro) throw new Error(`highlights: ${file} needs breed and intro`);
     if (points.length !== 4 || points.some((x) => !x.lead || !x.text)) throw new Error(`highlights: ${file} needs exactly four "Lead. | sentence" lines`);
-    out[meta.breed] = { intro: meta.intro, points, about: about[0] || null, faq, facts, know, short: meta.short || '', similar: (meta.similar || '').split(',').map((x) => x.trim()).filter(Boolean) };
+    out[meta.breed] = { intro: meta.intro, points, about: about[0] || null, faq, facts, know, short: meta.short || '', searched: meta.searched || '', similar: (meta.similar || '').split(',').map((x) => x.trim()).filter(Boolean) };
   }
   return out;
 }

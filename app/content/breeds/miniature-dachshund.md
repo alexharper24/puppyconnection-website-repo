@@ -1,5 +1,6 @@
 ---
 breed: miniature-dachshund
+searched: Mini Dachshund
 intro: The Miniature Dachshund, or Mini Dachshund, is the smaller of the two Dachshund sizes, a long-backed hound with a big voice.
 short: Mini Dachshund
 similar: basenji, pembroke-welsh-corgi, miniature-schnauzer, boston-terrier, cavalier-king-charles-spaniel, yorkshire-terrier, havanese, french-bulldog

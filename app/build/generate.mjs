@@ -403,8 +403,8 @@ const PAGES_JS = `/* Puppy Connection generated pages. Written by app/build/gene
       else fetch('/api/beacon', { method: 'POST', body: body, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(function () {});
     } catch (e) { /* counting never gets in the way of the page */ }
   }
-  // The six breed pages (Alex, 2026-12-27). See more opens the rest of the puppies in place. Opening a fold closes the
-  // one already open, and the heading just pressed stays where it was when a longer answer above it closes.
+  // The six breed pages (Alex, 2026-12-27). See more opens the rest of the puppies in place. Opening a fold slides
+  // the one already open shut, and the page does not scroll under the reader (Alex, 2026-12-27).
   var more = document.querySelector('.bp-more');
   if (more) more.addEventListener('click', function () {
     var pups = document.querySelector('#bpPups'), all = pups.querySelectorAll('a'), first = 0;
@@ -412,14 +412,33 @@ const PAGES_JS = `/* Puppy Connection generated pages. Written by app/build/gene
     pups.classList.add('is-all'); more.remove();
     if (all[first]) all[first].focus({ preventScroll: true });
   });
-  var folds = document.querySelectorAll('.bp-q');
+  var folds = [].slice.call(document.querySelectorAll('.bp-q')), foldFrame = 0;
+  // The browser would otherwise scroll to hold the footer still as the answers change the page's height.
+  if (folds.length) document.documentElement.style.overflowAnchor = 'none';
   folds.forEach(function (d) {
+    // The shared name keeps one open without this script. Here the old answer has to stay open while it slides shut.
+    d.removeAttribute('name');
     d.querySelector('summary').addEventListener('click', function (e) {
       e.preventDefault();
-      var head = this, was = head.getBoundingClientRect().top, open = !d.open;
-      folds.forEach(function (x) { if (x !== d) x.open = false; });
-      d.open = open;
-      window.scrollBy({ top: head.getBoundingClientRect().top - was, behavior: 'instant' });
+      cancelAnimationFrame(foldFrame);
+      var head = this, y0 = window.scrollY, opening = !d.open || d.classList.contains('is-closing');
+      var moving = folds.filter(function (x) { return x === d || x.open; }).map(function (x) { return { el: x, from: x.offsetHeight, open: x === d && opening }; });
+      // Lay out the end state once to learn each height and where the pressed heading lands, then go back to the start.
+      moving.forEach(function (m) { m.el.style.height = ''; m.el.open = m.open; });
+      moving.forEach(function (m) { m.to = m.el.offsetHeight; });
+      var lands = head.getBoundingClientRect().top + window.scrollY - y0;
+      moving.forEach(function (m) { m.el.open = true; m.el.classList.toggle('is-closing', !m.open); m.el.style.height = m.from + 'px'; });
+      if (window.scrollY !== y0) window.scrollTo({ top: y0, behavior: 'instant' });
+      // The page stays where it is, unless the pressed heading would end up under the header.
+      var bar = document.querySelector('header'), least = (bar ? bar.offsetHeight : 0) + 16, by = opening && lands < least ? lands - least : 0;
+      var ms = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260, t0 = performance.now();
+      (function step(now) {
+        var t = ms ? Math.min(Math.max((now - t0) / ms, 0), 1) : 1, k = 1 - Math.pow(1 - t, 3);
+        moving.forEach(function (m) { m.el.style.height = m.from + (m.to - m.from) * k + 'px'; });
+        if (by) window.scrollTo({ top: y0 + by * k, behavior: 'instant' });
+        if (t < 1) { foldFrame = requestAnimationFrame(step); return; }
+        moving.forEach(function (m) { m.el.open = m.open; m.el.classList.remove('is-closing'); m.el.style.height = ''; });
+      })(t0);
     });
   });
   var page = document.querySelector('[data-puppy]');

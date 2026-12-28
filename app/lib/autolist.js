@@ -10,7 +10,8 @@
 // unique index refuses a second puppy with the same id in one kennel, so a resend updates the listing
 // instead of making another. Photos and health papers carry the editor's id for the file the same way.
 //
-// After the first send the editor changes price and availability only, and adds photos. Every other
+// After the first send the editor changes price and availability only, adds photos and puts the photos it
+// sent in its own order. Every other
 // field belongs to Puppy Connection from then on, so nothing the kennel writes here is overwritten.
 //
 // Nothing here publishes or takes payment. A sent puppy is a draft like any other and goes live through
@@ -272,7 +273,8 @@ export async function autoPuppy(request, env, ctx, source) {
   }
   if (p) {
     if (p.publication_state === 'archived') throw new HttpError(409, `${p.name} was removed on Puppy Connection, so it was not changed.`, { removed: true });
-    const stmts = await followStmts(env, p, body, t);
+    // At the join the editor has set nothing here yet, so a status the kennel marked by hand stands.
+    const stmts = await followStmts(env, p, linked ? { ...body, was: 'available' } : body, t);
     if (stmts.length) await env.DB.batch(stmts);
     return answer(stmts.length ? await find() : p, { created: false, linked, changed: stmts.length > 0 });
   }
@@ -486,6 +488,33 @@ export async function autoPhoto(request, env, ctx, source, { sim = null } = {}) 
     if (focus) await env.DB.prepare('UPDATE photos SET focus_x = ?, focus_y = ? WHERE id = ?').bind(fx, fy, id).run();
   }
   return json(shape(await had()), 201);
+}
+
+/**
+ * POST /api/auto/puppies/<source id>/order { first: [...], last: [...] }, both lists of the editor's
+ * photo names. The first list leads the listing in that order, then every photo not named, in the order
+ * it has here, then the last list. A photo the kennel loaded here by hand is never named, so new photos
+ * the kennel put in front in its editor go in front here and its own photos keep their order.
+ */
+export async function autoOrder(request, env, ctx, source) {
+  const breeder = await keyBreeder(request, env);
+  const p = await env.DB.prepare('SELECT id, name, publication_state FROM puppies WHERE breeder_id = ? AND source_id = ?').bind(breeder.id, sourceId(source)).first();
+  if (!p) throw notFound();
+  if (p.publication_state === 'archived') throw new HttpError(409, `${p.name} was removed on Puppy Connection.`, { removed: true });
+  const body = await request.json().catch(() => null);
+  const names = (v) => (Array.isArray(v) ? v.slice(0, 200).map(fileSource) : []);
+  const first = names(body && body.first), last = names(body && body.last);
+  const { results } = await env.DB.prepare('SELECT id, source_id, position FROM photos WHERE puppy_id = ? ORDER BY position, created_at').bind(p.id).all();
+  const pick = (list) => [...new Set(list)].map((n) => results.find((x) => x.source_id === n)).filter(Boolean);
+  const lead = pick(first);
+  const tail = pick(last).filter((x) => !lead.includes(x));
+  const next = [...lead, ...results.filter((x) => !lead.includes(x) && !tail.includes(x)), ...tail];
+  if (next.every((x, i) => x === results[i])) return json({ ok: true, changed: false });
+  const stmts = next.map((x, i) => env.DB.prepare('UPDATE photos SET position = ? WHERE id = ? AND puppy_id = ?').bind(i, x.id, p.id));
+  stmts.push(auditStmt(env, ...EDITOR_ACTOR, 'photo.order', 'puppy', p.id, { photos: results.map((x) => x.id) }, { photos: next.map((x) => x.id) }));
+  if (await env.DB.prepare('SELECT 1 AS x FROM public_puppies WHERE id = ?').bind(p.id).first()) stmts.push(dirtyStmt(env));
+  await env.DB.batch(stmts);
+  return json({ ok: true, changed: true });
 }
 
 // ------------------------------------------------------------------ a new parent's photo and health papers

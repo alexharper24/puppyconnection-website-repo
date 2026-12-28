@@ -66,6 +66,7 @@ function editor(key) {
     put: (source, json) => call('PUT', `/api/auto/puppies/${encodeURIComponent(source)}`, { json }),
     photo: (source, file, bytes = PHOTO, at = null) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/photos?source=${encodeURIComponent(file)}&fx=0.4&fy=0.3${at == null ? '' : `&at=${at}`}`, { bytes }),
     unlist: (source, remove = false) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/unlist`, { json: { remove } }),
+    order: (source, json) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/order`, { json }),
     checkout: () => call('POST', '/api/auto/checkout', { json: {} }),
     publish: (source) => call('POST', `/api/auto/puppies/${encodeURIComponent(source)}/publish`, { json: {} }),
     parentPhoto: (id, bytes = PHOTO) => call('POST', `/api/auto/parents/${id}/photo`, { bytes }),
@@ -267,6 +268,27 @@ async function main() {
   r = await EB.photo('trio', 'puppies/trio-9.jpg');
   rows = read("SELECT position FROM photos WHERE source_id = 'puppies/trio-9.jpg' AND breeder_id = ?", B.id);
   check('a photo sent with no place goes last', rows.length === 1 && rows[0].position === 4, rows);
+
+  // ---------------------------------------------------------------- the editor's order
+  const trio = () => read("SELECT ph.source_id, ph.position FROM photos ph JOIN puppies p ON p.id = ph.puppy_id WHERE p.source_id = 'trio' AND p.breeder_id = ? ORDER BY ph.position", B.id);
+  const tag = () => trio().map((x) => (x.source_id ? x.source_id.slice(-5, -4) : 'h')).join('');
+  const ph = (...n) => n.map((x) => `puppies/trio-${x}.jpg`);
+  write("UPDATE photos SET source_id = NULL WHERE source_id IN ('puppies/trio-0.jpg', 'puppies/trio-1.jpg') AND breeder_id = ?", B.id);
+  r = await EB.order('trio', { first: ph(9, 3), last: ph(2) });
+  check('new photos lead, the kennel’s own keep their place behind them, and later ones follow', r.data.changed === true && tag() === '93hh2' && trio().every((x, i) => x.position === i), [r.data, tag()]);
+  r = await EB.order('trio', { first: ph(9, 3), last: ph(2) });
+  check('the same order again changes nothing', r.data.changed === false, r.data);
+  r = await EB.order('trio', { first: ph(7) });
+  check('a photo that is not here is passed over', r.status === 200 && tag() === '93hh2', [r.status, tag()]);
+  r = await E.order('trio', { first: ph(2) });
+  check('another kennel’s key cannot order them', r.status === 404 && tag() === '93hh2', r.status);
+
+  // ---------------------------------------------------------------- a status marked by hand, at the join
+  await EB.put('marked', pup({ name: 'Marked' }));
+  await EB.unlist('marked');
+  write("UPDATE puppies SET availability = 'placed' WHERE name = 'Marked' AND breeder_id = ?", B.id);
+  r = await EB.put('marked', pup({ name: 'Marked' }));
+  check('joining a listing the kennel marked placed leaves it placed', r.data.linked === true && r.data.availability === 'placed', r.data);
 
   // ---------------------------------------------------------------- replacing and switching off
   r = await admin.post(`/api/breeders/${A.id}/listing-key`, {});

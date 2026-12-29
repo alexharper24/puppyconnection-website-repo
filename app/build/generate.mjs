@@ -1408,7 +1408,7 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     if (!states.length) return '';
     const [all, to] = kind === 'breeders' ? ['breeders.html', pageFor.stateBreeders] : ['puppies.html', pageFor.statePuppies];
     const link = (href, label, on) => `<li><a href="${href}"${on ? ' aria-current="page"' : ''}>${esc(label)}</a></li>`;
-    return `<div class="state-pick" role="navigation" aria-label="${kind === 'breeders' ? 'Breeders' : 'Puppies'} by state"><details><summary class="ft">State: ${esc(S || 'All states')}<svg class="chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul>${link(all, 'All states', false)}${states.map((x) => link(to(x), x, x === S)).join('')}</ul></details></div>`;
+    return `<div class="state-pick" role="navigation" aria-label="${kind === 'breeders' ? 'Breeders' : 'Puppies'} by state"><details><summary class="ft">${S ? `State: ${esc(S)}` : 'Puppies by state'}<svg class="chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><ul>${link(all, 'All states', false)}${states.map((x) => link(to(x), x, x === S)).join('')}</ul></details></div>`;
   };
   const stateLinksLine = (lead) => (statesInOrder.length
     ? `${lead} ${andList(statesInOrder.map((S) => `<a href="${pageFor.statePuppies(S)}">${esc(S)}</a>`))}.` : '');
@@ -2215,7 +2215,7 @@ ${others.length ? `<section class="band">
         ${towns.length ? `<p>The nearest towns are ${esc(list(towns.slice(0, 6).map(([t, m]) => `${t} (about ${m} miles)`)))}. You visit the breeder, meet the puppy and its parents, and agree the sale with the breeder or their designated representative.</p>` : ''}
         ${breedsHere.length ? `<p>Breeds available near Fort Wayne right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}
         <p>Before you visit, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>. See the <a href="${pageFor.stateBreeders('Indiana')}">dog breeders in Indiana</a> or <a href="puppies.html">every puppy on Puppy Connection</a>.</p>
-        ${statePick('puppies', 'Indiana')}
+        ${statePick('puppies')}
       </div>
       ${photo}
     </div>

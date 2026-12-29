@@ -29,7 +29,8 @@ export const indianaDate = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 
 
 /**
  * What a page says, without the header, footer, styling, ?v= numbers, or anything that changes with
- * the calendar alone: the home page's breeders of the day, and the "Ready now" wording, which stands
+ * the calendar alone: the home page's breeders of the day, the daily order of the puppies (data-daily, where
+ * "all" lists every puppy and "some" only the day's first ones), and the "Ready now" wording, which stands
  * for a ready date. A puppy page's description carries that wording too, so the page passes facts, what its
  * description is written from, to stand in for it.
  */
@@ -45,6 +46,8 @@ export function pageContent(html, facts = '') {
     const end = main.indexOf('</section>', strip);
     main = main.slice(0, main.lastIndexOf('<', strip)) + main.slice(end);
   }
+  main = main.replace(/(<div\b[^>]*\bdata-daily="(all|some)"[^>]*>)((?:\s*<a\b[^>]*\bclass="card[\s\S]*?<\/a>)*)/g,
+    (m, tag, which, cards) => tag + (which === 'all' ? (cards.match(/<a\b[\s\S]*?<\/a>/g) || []).map((c) => c.replace(/ data-fair="[^"]*"/, '')).sort().join('') : ''));
   main = main
     .replace(/<(script|style|svg)\b[\s\S]*?<\/\1>/g, ' ')
     .replace(/(<span class="card-ready"(?: data-ready="([^"]*)")?[^>]*>)[^<]*/g, (m, tag, ready) => ` ${ready || ''} `)

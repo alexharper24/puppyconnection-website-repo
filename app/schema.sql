@@ -440,6 +440,9 @@ CREATE TABLE IF NOT EXISTS puppies (
   deposit_url       TEXT,
   -- What the puppy has been raised around (migrations/0103, Alex 2026-11-27).
   socialization     TEXT,
+  -- The breeder's own application for this puppy, sent by their website editor (migrations/0135). With one,
+  -- a family applies there before any payment, so no Reserve button is ever shown here.
+  apply_url         TEXT,
   -- When the puppy was marked adopted, kept by the triggers below (migrations/0019). The
   -- generator unlists an adopted puppy adopted_index_days after it.
   placed_at         TEXT,
@@ -1053,7 +1056,9 @@ SELECT pu.id, pu.breeder_id, pu.litter_id, pu.slug, pu.name, pu.sex, pu.color,
        -- migrations/0019. When it was marked adopted.
        pu.placed_at,
        -- migrations/0103. Socialization.
-       pu.socialization
+       pu.socialization,
+       -- migrations/0135. The breeder's application.
+       pu.apply_url
 FROM puppies pu JOIN public_breeders pb ON pb.breeder_id = pu.breeder_id
 WHERE pu.publication_state = 'published'
   AND pu.payment_state IN ('paid','comped')

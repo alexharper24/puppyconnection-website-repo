@@ -1,6 +1,6 @@
 // Automated listing (Amber, 2026-12-24, migrations/0130). A kennel whose own website has an owner
 // editor lists a puppy on Puppy Connection from that editor, and the editor then keeps the listing's
-// price, availability and photos current. Teapup and Sweet Puppy Paws are the first two.
+// price, deposit, availability and photos current. Teapup and Sweet Puppy Paws are the first two.
 //
 // The editor proves which kennel it acts for with a key. Puppy Connection issues one key per kennel
 // from the admin and stores only its SHA-256, so the key is shown once and cannot be read back. A key
@@ -10,7 +10,7 @@
 // unique index refuses a second puppy with the same id in one kennel, so a resend updates the listing
 // instead of making another. Photos and health papers carry the editor's id for the file the same way.
 //
-// After the first send the editor changes price and availability only, adds photos and puts the photos it
+// After the first send the editor changes price, deposit and availability only, adds photos and puts the photos it
 // sent in its own order. Every other
 // field belongs to Puppy Connection from then on, so nothing the kennel writes here is overwritten.
 //
@@ -20,7 +20,7 @@
 import { now, ulid, randomToken, sha256hex, clean, cents, bad, notFound, HttpError, json } from './util.js';
 import {
   loadBreeder, requireDrafting, requireApproved, settings, auditStmt, dirtyStmt, litterFields, puppyFields, isoDate,
-  PUPPY_EDIT_COLS, puppyValues, puppySlug,
+  PUPPY_EDIT_COLS, puppyValues, puppySlug, httpsLink,
 } from './store.js';
 import { parentFields, PARENT_EDIT_COLS, storeParentPhoto, storeDocument, MAX_DOCS, MAX_DOC_BYTES } from './parents.js';
 import { cleanImage, saveWebpCopies } from './images.js';
@@ -120,7 +120,7 @@ async function puppyState(env, p, s) {
   const counted = photos.filter((ph) => !ph.quality || ph.quality === 'pass' || ph.quality === 'pending').length;
   return {
     id: p.id, source_id: p.source_id, name: p.name, publication_state: p.publication_state, payment_state: p.payment_state,
-    availability: p.availability, price_cents: p.price_cents, is_public: pub, url: pub ? siteUrl(env, p.slug) : null,
+    availability: p.availability, price_cents: p.price_cents, deposit_cents: p.deposit_cents, is_public: pub, url: pub ? siteUrl(env, p.slug) : null,
     hold: p.operator_hold ? 'Paused by Puppy Connection.' : null,
     blocked: pub ? null : await payability(env, p, s, counted, null),
     photos: photos.map((ph) => ({ source_id: ph.source_id, quality: ph.quality, messages: ph.quality === 'sent_back' || ph.quality === 'review' ? reasonText(ph.quality_reasons) : [] })),
@@ -215,13 +215,37 @@ async function nextStatus(env, p, body) {
   return paid ? 'pending' : 'available';
 }
 
-/** Change what the editor owns on a listing it has already sent: the price and its status. */
+/**
+ * The deposit an editor sends, in cents, or null when it sends none (Alex, 2026-12-29). One that is not less
+ * than the price is a mistake and is left out. It is only the amount shown here. Whether a family can pay it
+ * online is the kennel's own Stripe connection (lib/connect.js), which nothing here touches.
+ */
+function depositOf(body) {
+  const d = cents(body.deposit), price = cents(body.price);
+  return d != null && d > 0 && (price == null || d < price) ? d : null;
+}
+
+/**
+ * The breeder's own application for this puppy. These breeders take an application before any payment, so
+ * the listing shows the deposit as a fact and its button opens the application (Alex, 2026-12-29). A link
+ * that is not a web address is left out rather than stopping the send.
+ */
+function applyOf(body) {
+  try { return httpsLink(body.apply_url, 'The application link') || null; } catch (e) { if (e instanceof HttpError) return null; throw e; }
+}
+
+/** Change what the editor owns on a listing it has already sent: the price, the deposit, the application link and its status. */
 async function followStmts(env, p, body, t) {
   const price = cents(body.price);
   const set = [], binds = [], before = {}, after = {};
   const next = await nextStatus(env, p, body);
   if (next !== p.availability) { set.push('availability = ?'); binds.push(next); before.availability = p.availability; after.availability = next; }
   if (price != null && price !== p.price_cents) { set.push('price_cents = ?'); binds.push(price); before.price_cents = p.price_cents; after.price_cents = price; }
+  // An editor sends a deposit only while the puppy is available, so one a family has paid never moves.
+  const deposit = depositOf(body);
+  if (deposit != null && deposit !== p.deposit_cents) { set.push('deposit_cents = ?'); binds.push(deposit); before.deposit_cents = p.deposit_cents; after.deposit_cents = deposit; }
+  const apply = applyOf(body);
+  if (apply && apply !== p.apply_url) { set.push('apply_url = ?'); binds.push(apply); before.apply_url = p.apply_url; after.apply_url = apply; }
   if (!set.length) return [];
   const stmts = [
     env.DB.prepare(`UPDATE puppies SET ${set.join(', ')}, updated_at = ?, version = version + 1 WHERE id = ? AND breeder_id = ?`).bind(...binds, t, p.id, p.breeder_id),
@@ -233,7 +257,7 @@ async function followStmts(env, p, body, t) {
 
 /**
  * PUT /api/auto/puppies/<source id>. The first send makes the puppy with its litter and parents, as a
- * draft. Any later send changes the price and availability and nothing else.
+ * draft. Any later send changes the price, the deposit and availability and nothing else.
  */
 export async function autoPuppy(request, env, ctx, source) {
   const breeder = await keyBreeder(request, env);
@@ -285,7 +309,7 @@ export async function autoPuppy(request, env, ctx, source) {
   const breed = await env.DB.prepare('SELECT id, name FROM breeds WHERE slug = ?').bind(String(body.breed || '')).first();
   if (!breed) throw bad(`Puppy Connection has no breed called ${clean(body.breed, 60) || 'that'} yet.`, { breed: true });
   const f = puppyFields({
-    name: body.name, sex: body.sex, color: body.color, price: body.price, availability: 'available', breeder_url: body.breeder_url,
+    name: body.name, sex: body.sex, color: body.color, price: body.price, deposit: depositOf(body) == null ? null : depositOf(body) / 100, availability: 'available', breeder_url: body.breeder_url,
     includes: body.includes, vaccinations: body.vaccinations, disclosures: body.disclosures,
   }, s.registries);
   const mom = await parentFor(env, breeder, 'female', body.mom, t);
@@ -314,9 +338,9 @@ export async function autoPuppy(request, env, ctx, source) {
   }
   stmts.push(
     env.DB.prepare(
-      `INSERT INTO puppies (id, breeder_id, litter_id, slug, ${PUPPY_EDIT_COLS.join(', ')}, source_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ${PUPPY_EDIT_COLS.map(() => '?').join(', ')}, ?, ?, ?)`,
-    ).bind(id, breeder.id, litterId, puppySlug(f.name, breed.name, id), ...puppyValues(f), src, t, t),
+      `INSERT INTO puppies (id, breeder_id, litter_id, slug, ${PUPPY_EDIT_COLS.join(', ')}, source_id, apply_url, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ${PUPPY_EDIT_COLS.map(() => '?').join(', ')}, ?, ?, ?, ?)`,
+    ).bind(id, breeder.id, litterId, puppySlug(f.name, breed.name, id), ...puppyValues(f), src, applyOf(body), t, t),
     auditStmt(env, ...EDITOR_ACTOR, 'puppy.create', 'puppy', id, null, { ...f, source_id: src }),
   );
   try { await env.DB.batch(stmts); } catch (e) {

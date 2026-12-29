@@ -394,6 +394,7 @@ export function reserveProblem(env, x, kind = null) {
   if (!x || !x.is_public) return 'This puppy is not listed on Puppy Connection.';
   if (x.availability === 'pending') return `${x.name} is already reserved and pending.`;
   if (x.availability !== 'available') return `${x.name} has found a home.`;
+  if (x.apply_url) return `${x.name}'s breeder takes an application on their own website first.`;
   if (!x.account_id || !x.charges_enabled) return 'This breeder does not take payments through Puppy Connection. Contact them directly.';
   const c = payChoices(x);
   if (kind === 'deposit' && !c.deposit) return 'This breeder does not take a deposit for this puppy through Puppy Connection. Contact them directly.';

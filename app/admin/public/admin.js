@@ -447,7 +447,7 @@
       box.addEventListener('mouseleave', function () { tip.textContent = def; }); box.addEventListener('focusout', function () { tip.textContent = def; });
     });
   }
-  var KIND_NAMES = { website: 'website', breeder_page: 'breeder page', reserve: 'reserve', phone: 'phone', email: 'email', facebook: 'Facebook' };
+  var KIND_NAMES = { website: 'website', breeder_page: 'breeder page', apply: 'application', reserve: 'reserve', phone: 'phone', email: 'email', facebook: 'Facebook' };
 
   function overview() {
     Promise.all([refreshStats(), api('GET', '/api/attention'), api('GET', '/api/overview')]).then(function (r) {

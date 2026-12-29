@@ -109,7 +109,7 @@ async function stats(req, env) {
 // the last 30 days of growth and money go to owners only (Alex, 2026-12-21), decided here and not in
 // the browser.
 const CLICK_KINDS_FROM = '2026-12-12'; // migrations/0116, when click_kinds began counting.
-const CONTACT_KINDS = ['website', 'phone', 'email', 'facebook', 'breeder_page', 'reserve'];
+const CONTACT_KINDS = ['website', 'phone', 'email', 'facebook', 'breeder_page', 'apply', 'reserve'];
 // A puppy a family can still ask about: on the site and not yet placed.
 const FOR_SALE = "pp.availability <> 'placed'";
 const NUDGE_SQL = {

@@ -91,7 +91,7 @@ const ITEMS = [
   { id: 'a-breeds', app: 'admin', url: `${A}/#/breeds` },
   { id: 'a-breed-add', app: 'admin', url: `${A}/#/breeds`, steps: [click('Add a breed')] },
   { id: 'a-payments', app: 'admin', url: `${A}/#/payments` },
-  ...['traffic', 'months', 'breeds', 'views', 'searches', 'new', 'sales', 'glance'].map((t) => ({ id: `a-reports-${t}`, app: 'admin', url: `${A}/#/reports?tab=${t}` })),
+  ...['traffic', 'moving', 'money'].map((t) => ({ id: `a-reports-${t}`, app: 'admin', url: `${A}/#/reports?tab=${t}` })),
   { id: 'a-list', app: 'admin', url: `${A}/#/list` },
   { id: 'a-people', app: 'admin', url: `${A}/#/people` },
   { id: 'a-publish', app: 'admin', url: `${A}/#/publish` },

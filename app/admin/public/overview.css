@@ -23,3 +23,11 @@
 .ov-group > details { width: 100%; }
 .ov-group .attention { margin: .5rem 0 0 1rem; }
 .ov-group .attention li:first-child { border-top: 1px solid var(--line); padding-top: .65rem; }
+.ov-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem 2rem; }
+.ov-moving h3 { font: 600 .92rem var(--sans); margin: 0; }
+.ov-three ul { list-style: none; padding: 0; margin: .2rem 0 0; }
+.ov-three li { display: flex; justify-content: space-between; gap: .8rem; padding: .3rem 0; border-top: 1px solid var(--line); font-size: .92rem; }
+.ov-three li:first-child { border: 0; }
+.ov-three li > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-three li > span:last-child { color: var(--muted); white-space: nowrap; }
+@media (max-width: 860px) { .ov-three { grid-template-columns: minmax(0, 1fr); } }

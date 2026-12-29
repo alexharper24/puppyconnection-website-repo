@@ -24,7 +24,7 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://alexharper24.github.io/puppyconnection-website-repo/"},{"@type":"ListItem","position":2,"name":"Available puppies","item":"https://alexharper24.github.io/puppyconnection-website-repo/puppies.html"}]}</script>
 <link rel="preconnect" href="https://static.wixstatic.com" crossorigin>
 <link rel="dns-prefetch" href="https://static.wixstatic.com">
-<link rel="stylesheet" href="css/style.css?v=123">
+<link rel="stylesheet" href="css/style.css?v=124">
 </head>
 <body>
 
@@ -53,7 +53,6 @@
     <p class="eyebrow">Listings</p>
     <h1 id="browseTitle">Puppies for sale</h1>
     <p class="lede">Every puppy below is raised and sold by the breeder named on its profile page. You can connect with the breeder or their designated representative to answer questions and set up a meeting with the puppy. We are here to help you in your puppy journey, so be sure to check out all the <a href="guides.html">resources</a> available to help you make the choice that is best for you!</p>
-    <!--STATE-LINKS-->
   </div>
 </section>
 
@@ -64,6 +63,7 @@
     <div class="avail-head" id="availHead">
       <p class="count"><span id="resultCount">Puppies available now</span> <span class="count-sort">New listings first</span></p>
       <div class="ftags" role="search" aria-label="Filter the puppies">
+        <span class="ft-wrap" data-wrap="state"><button type="button" class="ft" data-k="state" aria-haspopup="listbox" aria-expanded="false"><span class="ft-text">All states</span><svg class="chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="ft-x" data-clear="state" aria-label="Show every state" hidden>&times;</button><ul class="ft-menu" role="listbox" aria-label="State" hidden></ul></span>
         <span class="ft-wrap" data-wrap="breed"><button type="button" class="ft" data-k="breed" aria-haspopup="listbox" aria-expanded="false"><span class="ft-text">Breed</span><svg class="chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="ft-x" data-clear="breed" aria-label="Clear breed" hidden>&times;</button><ul class="ft-menu" role="listbox" aria-label="Breed" hidden></ul></span>
         <span class="ft-wrap" data-wrap="max"><button type="button" class="ft" data-k="max" aria-haspopup="listbox" aria-expanded="false"><span class="ft-text">Price</span><svg class="chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="ft-x" data-clear="max" aria-label="Clear price" hidden>&times;</button><ul class="ft-menu" role="listbox" aria-label="Price" hidden></ul></span>
         <span class="ft-wrap" data-wrap="show"><button type="button" class="ft" data-k="show" aria-haspopup="listbox" aria-expanded="false"><span class="ft-text">Available only</span><svg class="chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="ft-x" data-clear="show" aria-label="Show available puppies only" hidden>&times;</button><ul class="ft-menu" role="listbox" aria-label="Availability" hidden></ul></span>
@@ -75,6 +75,7 @@
     <p class="f-empty" hidden>No puppies match those choices right now. <button type="button" class="link-btn" data-reset>Show all puppies</button></p>
     <div class="grid grid-4 cols-4" data-daily="some" id="results"><!--FIRST-CARDS--></div>
     <div class="more-row" id="moreRow"></div>
+    <!--STATE-LINKS-->
   </div>
   <div class="f-scrim" hidden></div>
   <div class="f-sheet" role="dialog" aria-modal="true" aria-label="Filter puppies" hidden>
@@ -116,6 +117,6 @@
   </div>
 </footer>
 <script src="data/data.js?v=10"></script>
-<script src="js/main.js?v=55"></script>
+<script src="js/main.js?v=56"></script>
 </body>
 </html>

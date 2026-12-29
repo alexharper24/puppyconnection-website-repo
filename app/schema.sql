@@ -809,6 +809,8 @@ CREATE TABLE IF NOT EXISTS breeder_plans (
   past_due_since         TEXT,
   -- Amber turns Premier on for a kennel, and only then does its Plan page show Premier.
   premier_enabled        INTEGER NOT NULL DEFAULT 0 CHECK (premier_enabled IN (0,1)),
+  -- Puppy Connection lists this kennel's puppies free (migrations/0137). Off until an owner turns it on.
+  list_free              INTEGER NOT NULL DEFAULT 0 CHECK (list_free IN (0,1)),
   -- Amber's own limit for a kennel, for above 100. NULL means the plan's limit.
   limit_override         INTEGER CHECK (limit_override > 0),
   started_at             TEXT,

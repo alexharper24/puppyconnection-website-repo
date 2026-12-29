@@ -28,7 +28,7 @@ import {
   provider, sim, createCheckout, releaseCheckout, fulfillCheckout, handleEvent, verifyStripe, payability,
 } from '../lib/payments.js';
 import {
-  plansOn, canPublishWithoutCheckout, publishOnPlan, placeGuard, planOverview, startPlan, finishPlanCheckout, changePlan, setPlanStopping, planCardUrl,
+  plansOn, canPublishWithoutCheckout, publishOnPlan, listsFree, publishFree, placeGuard, planOverview, startPlan, finishPlanCheckout, changePlan, setPlanStopping, planCardUrl,
   simPlans, planRow, PLANS,
 } from '../lib/plans.js';
 import {
@@ -2373,7 +2373,7 @@ async function listings(request, env) {
   }
   // Subscription plans. Whether this kennel can list with no checkout, and how many places are in use.
   const plan = plansOn(env) ? await canPublishWithoutCheckout(env, breeder.id) : null;
-  return json({ litters, plan, fee_cents: s.feeCents, listing_days: s.listingDays, warn_days: s.warnDays, min_photos: s.minPhotos,
+  return json({ litters, plan, list_free: await listsFree(env, breeder.id), fee_cents: s.feeCents, listing_days: s.listingDays, warn_days: s.warnDays, min_photos: s.minPhotos,
     registries: s.registries, videos: { on: !!streamMode(env), max: s.maxVideos, max_seconds: s.videoMaxSeconds, max_bytes: MAX_UPLOAD_BYTES },
     parents, doc_kinds: DOC_KINDS, max_doc_bytes: MAX_DOC_BYTES, max_docs: MAX_DOCS, guarantee, sign_days: SIGN_DAYS });
 }
@@ -2383,6 +2383,8 @@ async function startCheckout(request, env) {
   const { breeder } = await needSession(request, env);
   requireApproved(breeder);
   const body = await readJson(request);
+  // A page opened before the switch went on. Nobody is charged for what is free.
+  if (await listsFree(env, breeder.id)) throw new HttpError(409, 'Your listings are free. Reload this page and list them with no payment.');
   const out = await createCheckout(env, breeder, body.puppy_ids, new URL(request.url).origin);
   return json(out, 201);
 }
@@ -2407,13 +2409,13 @@ async function planGet(request, env) {
   return json(await planOverview(env, breeder));
 }
 
-/** List puppies on the kennel's plan, with no checkout. A litter lists its drafts and ended listings. */
+/** List puppies on the kennel's plan, or free where Puppy Connection lists the kennel free, with no checkout. A litter lists its drafts and ended listings. */
 async function planList(request, env) {
   requireSameOrigin(request);
   const s = await needSession(request, env);
   requireApproved(s.breeder);
   const body = await readJson(request);
-  const out = await publishOnPlan(env, s.breeder.id, body.puppy_ids, s.operator ? { type: 'operator', email: s.operator.email } : { type: 'breeder', email: s.email });
+  const out = await (await listsFree(env, s.breeder.id) ? publishFree : publishOnPlan)(env, s.breeder.id, body.puppy_ids, s.operator ? { type: 'operator', email: s.operator.email } : { type: 'breeder', email: s.email });
   return json({ ok: true, ...out });
 }
 

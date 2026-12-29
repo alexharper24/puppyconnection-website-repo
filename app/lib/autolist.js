@@ -10,12 +10,12 @@
 // unique index refuses a second puppy with the same id in one kennel, so a resend updates the listing
 // instead of making another. Photos and health papers carry the editor's id for the file the same way.
 //
-// After the first send the editor changes price, deposit and availability only, adds photos and puts the photos it
+// After the first send the editor changes price, deposit, availability and its own description only, adds photos and puts the photos it
 // sent in its own order. Every other
 // field belongs to Puppy Connection from then on, so nothing the kennel writes here is overwritten.
 //
-// Nothing here publishes or takes payment. A sent puppy is a draft like any other and goes live through
-// the usual checkout, or through a plan once the kennel has one.
+// Nothing here takes payment. A sent puppy is a draft like any other and goes live through the usual
+// checkout, through a plan once the kennel has one, or free where an owner turned that on for the kennel.
 
 import { now, ulid, randomToken, sha256hex, clean, cents, bad, notFound, HttpError, json } from './util.js';
 import {
@@ -27,7 +27,7 @@ import { cleanImage, saveWebpCopies } from './images.js';
 import { photoCheckMode, checkPhoto, reasonText } from './photocheck.js';
 import { photoPassedStmts } from './inactivity.js';
 import { payability, createCheckout } from './payments.js';
-import { canPublishWithoutCheckout, publishOnPlan } from './plans.js';
+import { canPublishWithoutCheckout, publishOnPlan, listsFree, publishFree } from './plans.js';
 
 export const KEY_PREFIX = 'pcl_';
 /** Who the audit log names for a change the editor sent. */
@@ -156,10 +156,12 @@ export async function autoListings(request, env) {
   const s = await settings(env);
   // The kennel's plan as lib/plans.js reads it, so the editor can say how many places are left.
   const can = await canPublishWithoutCheckout(env, breeder.id, 1);
+  const free = await listsFree(env, breeder.id);
   return json({
+    free,
     kennel: { id: breeder.id, name: breeder.business_name },
     plan: can.plan ? { name: can.plan.name, limit: can.limit, in_use: can.in_use, room: can.room, paused: can.reason === 'past_due' } : null,
-    max_photos: s.maxPhotos, fee_cents: s.feeCents, portal: env.PORTAL_ORIGIN || null,
+    max_photos: s.maxPhotos, fee_cents: free ? 0 : s.feeCents, portal: env.PORTAL_ORIGIN || null,
     puppies: results.map((p) => ({
       id: p.id, source_id: p.source_id, name: p.name, born_on: p.born_on, breed: p.breed, publication_state: p.publication_state,
       payment_state: p.payment_state, availability: p.availability, price_cents: p.price_cents, is_public: !!p.is_public,
@@ -175,7 +177,7 @@ export async function autoListings(request, env) {
  * Mary saved by hand are reused. One with no match is made from the editor's record and marked as
  * the editor's, which lets its photo and health papers follow.
  */
-async function parentFor(env, breeder, sex, given, t) {
+async function parentFor(env, breeder, sex, given, t, registries) {
   if (!given || typeof given !== 'object') return { id: null, stmts: [] };
   const name = clean(given.name, 80);
   if (!name) return { id: null, stmts: [] };
@@ -184,8 +186,10 @@ async function parentFor(env, breeder, sex, given, t) {
       ORDER BY created_at LIMIT 1`,
   ).bind(breeder.id, sex, name).first();
   if (had) return { id: had.id, stmts: [] };
-  const breed = /^[a-z0-9-]+$/.test(String(given.breed || '')) ? String(given.breed) : null;
-  const f = parentFields({ name, sex, breed }, null);
+  // Only a breed the site knows and a registry it takes, because a parent's breed is shown to families.
+  const breed = await env.DB.prepare('SELECT slug FROM breeds WHERE slug = ?').bind(String(given.breed || '')).first();
+  const registry = registries.includes(given.registry) ? given.registry : null;
+  const f = parentFields({ name, sex, breed: breed && breed.slug, registry, registration: registry ? given.registration : null }, registries);
   const id = ulid();
   return {
     id,
@@ -234,7 +238,7 @@ function applyOf(body) {
   try { return httpsLink(body.apply_url, 'The application link') || null; } catch (e) { if (e instanceof HttpError) return null; throw e; }
 }
 
-/** Change what the editor owns on a listing it has already sent: the price, the deposit, the application link and its status. */
+/** Change what the editor owns on a listing it has already sent: the price, the deposit, the application link, its status and its description. */
 async function followStmts(env, p, body, t) {
   const price = cents(body.price);
   const set = [], binds = [], before = {}, after = {};
@@ -246,6 +250,13 @@ async function followStmts(env, p, body, t) {
   if (deposit != null && deposit !== p.deposit_cents) { set.push('deposit_cents = ?'); binds.push(deposit); before.deposit_cents = p.deposit_cents; after.deposit_cents = deposit; }
   const apply = applyOf(body);
   if (apply && apply !== p.apply_url) { set.push('apply_url = ?'); binds.push(apply); before.apply_url = p.apply_url; after.apply_url = apply; }
+  // The description follows only while the words here are the ones the editor sent last, or there are none, so
+  // what the kennel or Puppy Connection wrote here is never replaced (Alex, 2026-12-29). An editor that does not
+  // say what it sent last changes none.
+  if ('description_was' in body) {
+    const want = clean(body.description, 4000) || null, had = p.description || null, last = clean(body.description_was, 4000) || null;
+    if (want !== had && (had === null || had === last)) { set.push('description = ?'); binds.push(want); before.description = had; after.description = want; }
+  }
   if (!set.length) return [];
   const stmts = [
     env.DB.prepare(`UPDATE puppies SET ${set.join(', ')}, updated_at = ?, version = version + 1 WHERE id = ? AND breeder_id = ?`).bind(...binds, t, p.id, p.breeder_id),
@@ -257,7 +268,7 @@ async function followStmts(env, p, body, t) {
 
 /**
  * PUT /api/auto/puppies/<source id>. The first send makes the puppy with its litter and parents, as a
- * draft. Any later send changes the price, the deposit and availability and nothing else.
+ * draft. Any later send changes what followStmts allows and nothing else.
  */
 export async function autoPuppy(request, env, ctx, source) {
   const breeder = await keyBreeder(request, env);
@@ -310,10 +321,10 @@ export async function autoPuppy(request, env, ctx, source) {
   if (!breed) throw bad(`Puppy Connection has no breed called ${clean(body.breed, 60) || 'that'} yet.`, { breed: true });
   const f = puppyFields({
     name: body.name, sex: body.sex, color: body.color, price: body.price, deposit: depositOf(body) == null ? null : depositOf(body) / 100, availability: 'available', breeder_url: body.breeder_url,
-    includes: body.includes, vaccinations: body.vaccinations, disclosures: body.disclosures,
+    includes: body.includes, vaccinations: body.vaccinations, disclosures: body.disclosures, description: body.description,
   }, s.registries);
-  const mom = await parentFor(env, breeder, 'female', body.mom, t);
-  const dad = await parentFor(env, breeder, 'male', body.dad, t);
+  const mom = await parentFor(env, breeder, 'female', body.mom, t, s.registries);
+  const dad = await parentFor(env, breeder, 'male', body.dad, t, s.registries);
   const lf = litterFields({
     breed_id: breed.id, born_on: body.born_on, ready_on: body.ready_on,
     mom_weight_lb: body.mom && body.mom.weight_lb, dad_weight_lb: body.dad && body.dad.weight_lb, mom_id: mom.id, dad_id: dad.id,
@@ -357,8 +368,8 @@ export async function autoPuppy(request, env, ctx, source) {
 /**
  * POST /api/auto/puppies/<source id>/publish. The editor asks this once a puppy and its photos have
  * arrived. Whether it goes live with no checkout is lib/plans.js's answer and nobody else's: this
- * calls its two functions and touches nothing on the publish and payment path. A kennel with no plan,
- * or no room on it, gets { published: false, reason } and the listing waits unpaid for the checkout.
+ * calls its functions and touches nothing on the publish and payment path. A kennel listed free goes
+ * live at once. One with no plan, or no room on it, gets { published: false, reason } and waits unpaid.
  */
 export async function autoPublish(request, env, ctx, source) {
   const breeder = await keyBreeder(request, env);
@@ -369,11 +380,12 @@ export async function autoPublish(request, env, ctx, source) {
   if (p.publication_state === 'archived') throw new HttpError(409, `${p.name} was removed on Puppy Connection.`, { removed: true });
   const s = await settings(env);
   if (p.publication_state === 'published') return json({ ...(await puppyState(env, p, s)), published: true, reason: null });
-  const can = await canPublishWithoutCheckout(env, breeder.id, 1);
+  const free = await listsFree(env, breeder.id);
+  const can = free ? { ok: breeder.status === 'approved', reason: 'not_approved' } : await canPublishWithoutCheckout(env, breeder.id, 1);
   if (!can.ok) return json({ ...(await puppyState(env, p, s)), published: false, reason: can.reason });
   let went = false, reason = null, problems = null;
   try {
-    const r = await publishOnPlan(env, breeder.id, [p.id], { type: EDITOR_ACTOR[0], email: EDITOR_ACTOR[1] });
+    const r = await (free ? publishFree : publishOnPlan)(env, breeder.id, [p.id], { type: EDITOR_ACTOR[0], email: EDITOR_ACTOR[1] });
     went = r.ids.includes(p.id);
     if (!went) reason = 'at_limit';
   } catch (e) {
@@ -448,6 +460,12 @@ export async function autoCheckout(request, env) {
   }
   if (!ready.length) throw bad(results.length ? 'None of the sent puppies can be paid for yet.' : 'No sent puppy is waiting for payment.', { problems: waiting });
   const origin = String(env.PORTAL_ORIGIN || new URL(request.url).origin).replace(/\/+$/, '');
+  // Sent before the kennel was listed free, so these go up now and nobody is charged. The address is the
+  // portal's, for an editor that opens whatever it is given.
+  if (await listsFree(env, breeder.id)) {
+    const r = await publishFree(env, breeder.id, ready.map((p) => p.id), { type: EDITOR_ACTOR[0], email: EDITOR_ACTOR[1] });
+    return json({ url: `${origin}/#/litters`, free: true, count: r.listed, fee_cents: 0, total_cents: 0, puppies: ready.map((p) => p.name), left_out: waiting });
+  }
   const out = await createCheckout(env, breeder, ready.map((p) => p.id), origin);
   return json({
     url: new URL(out.url, origin).toString(), count: ready.length, fee_cents: s.feeCents, total_cents: ready.length * s.feeCents,

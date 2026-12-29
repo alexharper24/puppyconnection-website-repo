@@ -350,7 +350,7 @@ async function part1() {
   });
   check('no page gives a running total of puppies or breeds', totals.length === 0, totals.slice(0, 5).join(', '));
   const mainJs = fs.readFileSync(path.join(out, 'js/main.js'), 'utf8');
-  check('the puppies page says available now, newest first, and Show more gives no total', /Puppies available now<\/span> <span class="count-sort">Newest first/.test(fs.readFileSync(path.join(out, 'puppies.html'), 'utf8')) && mainJs.includes("Puppies available now") && !mainJs.includes("' more of '"));
+  check('the puppies page says available now, new listings first, and Show more gives no total', /Puppies available now<\/span> <span class="count-sort">New listings first/.test(fs.readFileSync(path.join(out, 'puppies.html'), 'utf8')) && mainJs.includes("Puppies available now") && !mainJs.includes("' more of '"));
   check('no page says how many breeders there are', tally.length === 0, tally.slice(0, 5).join(', '));
   // Alex, 2026-12-25: a card gives what a family can ask about today, never a running total.
   check('a breeder card says Available now or All placed and never a number', /<span class="card-ready">(Available now|All placed)<\/span>/.test(hub) && !/card-ready">\d/.test(hub));

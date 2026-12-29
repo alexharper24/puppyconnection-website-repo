@@ -152,6 +152,68 @@
   }
   /*end-breeders-for-day*/
 
+  /* The order of every list that mixes breeders (Alex, 2026-12-28): the home row, the Puppies page and the state
+     puppies pages. Available puppies come first, then pending, then adopted. An available puppy leads for its first
+     7 days, and after that every breeder takes an equal turn. Both groups are dealt in rounds, one puppy from each
+     breeder and then a second from each, so a big litter never fills the top. The breeders move along every day at
+     midnight in Indiana, and over as many days as there are breeders each one starts from every place once.
+     Which of a breeder's puppies goes first changes daily too, and the same breed is kept apart where the round
+     allows. Each puppy needs slug, breeder_slug, breed, status and listed. app/build/generate.mjs runs this same
+     function, so keep the two markers around it. */
+  /*fair-order*/
+  function fairOrder(list, day) {
+    var NEW_DAYS = 7, newFrom = (day - NEW_DAYS) * 864e5 + 5 * 36e5;
+    var mix = function (s) {
+      var h = 2166136261;
+      for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+      h = Math.imul(h ^ (h >>> 15), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return (h ^ (h >>> 16)) >>> 0;
+    };
+    var by = function (seed, key) {
+      return function (a, b) { var x = key(a), y = key(b); return mix(seed + ':' + x) - mix(seed + ':' + y) || (x < y ? -1 : x > y ? 1 : 0); };
+    };
+    var gcd = function (a, b) { return b ? gcd(b, a % b) : a; };
+    var deal = function (group) {
+      var own = {}, out = [];
+      group.forEach(function (l) { var k = l.breeder_slug || l.breeder_domain || 'puppy-' + l.slug; (own[k] = own[k] || []).push(l); });
+      var names = Object.keys(own), n = names.length;
+      if (!n) return out;
+      names.sort(by(Math.floor(day / n), function (x) { return x; }));
+      var step = Math.max(1, Math.round(n * .38));
+      while (gcd(step, n) > 1) step++;
+      var start = (day % n) * step % n;
+      names = names.slice(start).concat(names.slice(0, start));
+      names.forEach(function (k) { own[k].sort(by(day, function (l) { return l.slug; })); });
+      for (var r = 0; out.length < group.length; r++) {
+        var round = names.map(function (k) { return own[k][r]; }).filter(Boolean);
+        while (round.length) {
+          var near = out.slice(-3).map(function (l) { return l.breed; }), last = near[near.length - 1], at = -1, i;
+          for (i = 0; i < round.length && at < 0; i++) if (near.indexOf(round[i].breed) < 0) at = i;
+          for (i = 0; i < round.length && at < 0; i++) if (round[i].breed !== last) at = i;
+          out.push(round.splice(Math.max(at, 0), 1)[0]);
+        }
+      }
+      return out;
+    };
+    var fresh = [], rest = [], pending = [], placed = [];
+    list.forEach(function (l) {
+      (l.status === 'adopted' ? placed : l.status === 'pending' ? pending : Date.parse(l.listed || '') >= newFrom ? fresh : rest).push(l);
+    });
+    return deal(fresh).concat(deal(rest), deal(pending), deal(placed));
+  }
+  /*end-fair-order*/
+
+  /* A state puppies page is written at the last publish, so on a later day its cards move into that day's order. */
+  (function () {
+    var g = document.querySelector('[data-fair-day]'), today = indianaDay(new Date());
+    if (!g || +g.getAttribute('data-fair-day') === today) return;
+    fairOrder([].map.call(g.children, function (el) {
+      var f = (el.getAttribute('data-fair') || '').split('|');
+      return { slug: f[0], breeder_slug: f[1], breed: f[2], status: f[3], listed: f[4], el: el };
+    }), today).forEach(function (l) { g.appendChild(l.el); });
+  })();
+
   /* ---------- card ---------- */
   var cardIndex = 0;
   function card(l) {
@@ -523,7 +585,7 @@
   /* ---------- home ---------- */
   if (document.querySelector('#homeFeatured')) {
     var seenBreed = {};
-    var featured = L.filter(function (l) {
+    var featured = fairOrder(L, indianaDay(new Date())).filter(function (l) {
       if (!isAvailable(l) || !img(l) || !l.breed || seenBreed[l.breed]) return false;
       seenBreed[l.breed] = 1;
       return true;
@@ -547,10 +609,9 @@
     }
 
     /* Most visitors go from home to the browse grid next, so warm exactly what
-       that grid paints first: available puppies, cheapest first. Matching the
-       browse ordering matters, or this just refetches the featured row. */
-    var nextUp = L.filter(function (x) { return isAvailable(x) && img(x); })
-                  .sort(function (a, b) { return (a.price || 0) - (b.price || 0); })
+       that grid paints first. Matching the browse ordering matters, or this just
+       refetches the featured row. */
+    var nextUp = fairOrder(L.filter(function (x) { return isAvailable(x) && img(x); }), indianaDay(new Date()))
                   .slice(0, 12)
                   .map(function (x) { return wix(img(x), 600, 400); });
     warmNext(nextUp, 12);
@@ -674,8 +735,8 @@
         if (q && !listingMatches(l, q)) return false;
         return true;
       });
-      // Newest listing first (Alex, 2026-10-31), then by price.
-      if (!ONLY) current.sort(function (a, b) { return String(b.listed || '').localeCompare(String(a.listed || '')) || (a.price || 0) - (b.price || 0); });
+      // New listings lead for 7 days, then breeders take equal turns (Alex, 2026-12-28). A city page keeps closest first.
+      if (!ONLY) current = fairOrder(current, indianaDay(new Date()));
       shown = PAGE;
       paint();
       // No running totals, so the page reads like families' puppies and not a catalog (Alex, 2026-12-25).

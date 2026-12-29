@@ -57,6 +57,34 @@ const stateShape = (S) => {
   const v = STATE_SHAPES[S];
   return v ? `<svg class="state-shape" viewBox="-3 -3 ${v.w + 6} ${v.h + 6}" aria-hidden="true" focusable="false"><path d="${v.d}"/></svg>` : '';
 };
+// The photo beside the opening of a state's two pages, chosen by Alex 2026-12-28 and cut by ops/state_photos.py. A state
+// with no photo keeps its outline. Wide screens only, so a phone reaches the puppies sooner and never downloads it.
+// Each caption names the real place, so nobody takes it for a breeder's farm. Sources, checked 2026-12-28:
+//   indiana       loc.gov/item/2016632025, Highsmith collection, no known restrictions (colors matched to the brighter copy Alex saw)
+//   illinois      Commons "Fall Colors 2019 (20190920-FS-Midewin-WS-09).jpg", U.S. Forest Service, public domain
+//   michigan      Commons "Lake Michigan Sleeping Bear Dunes.jpg", CC BY 2.0
+//   missouri      Commons "Alley Spring mill cfriese1.jpg", CC BY 2.0
+//   pennsylvania  Commons "US Route 222 (4) (20192946586).jpg", CC BY 2.0
+// CC BY asks for the author, the license and a note that the photo was changed, so the caption carries all three.
+const CC_BY = '<a href="https://creativecommons.org/licenses/by/2.0/" rel="license noopener" target="_blank">CC BY 2.0</a>, cropped';
+const STATE_PHOTOS = {
+  Indiana: { place: "The Red Barn at St. Patrick's Farm in South Bend, Indiana", by: 'Carol M. Highsmith, Library of Congress' },
+  Illinois: { place: 'Wildflowers at Midewin National Tallgrass Prairie, Illinois', by: 'U.S. Forest Service' },
+  Michigan: { place: 'Lake Michigan from Empire Bluffs, Sleeping Bear Dunes, Michigan', by: 'Rachel Kramer', license: CC_BY },
+  Missouri: { place: 'Alley Mill in the Ozarks, Missouri', by: 'Christopher Friese', license: CC_BY },
+  Pennsylvania: { place: 'Farm in West Earl Township, Lancaster County, Pennsylvania', by: 'Nicholas A. Tonelli', license: CC_BY },
+};
+const statePicture = (S) => {
+  const v = STATE_PHOTOS[S];
+  if (!v) return stateShape(S);
+  const src = (w) => {
+    const f = `img/states/${S.toLowerCase()}-${w}.webp`;
+    return `${f}?v=${createHash('sha1').update(fs.readFileSync(path.join(templatesDir(), f))).digest('hex').slice(0, 8)}`;
+  };
+  const place = v.place.replace(/'/g, '&#39;');
+  return `<figure class="state-photo"><picture><source media="(max-width:940px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><img src="${src(720)}" srcset="${src(720)} 720w, ${src(1360)} 1360w" sizes="(max-width:1650px) 43vw, 690px" width="1360" height="906" alt="${place}" decoding="async"></picture><figcaption>${place}. Photo: ${v.by}${v.license ? `, ${v.license}` : ''}</figcaption></figure>`;
+};
+const stateTop = (S) => (STATE_PHOTOS[S] ? 'state-top has-photo' : 'state-top');
 const CONCEPT_BASE = 'https://alexharper24.github.io/puppyconnection-website-repo/';
 const FOOTER_ANCHOR = '<li><a href="list-with-us.html#pricing">Pricing</a></li>';
 
@@ -1289,6 +1317,25 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   // eager: false for a grid that sits below the fold, such as a puppy page's littermates, so its first two cards do not
   // compete with the main photo on a phone (Alex, 2026-11-22).
   const grid = (list, empty, cls = 'grid grid-4', eager = true) => { cardN = eager ? 0 : 2; return list.length ? `<div class="${cls}">${list.map(card).join('')}</div>` : `<p class="empty">${empty}</p>`; };
+  // js/main.js's own fairOrder, so a page as built and as painted agree on the day it is built. On a later day the
+  // script moves a state page's cards into that day's order, from the data-fair on each card.
+  const fairJs = ['breeders-for-day', 'fair-order'].map((k) => {
+    const m = concept('js/main.js').match(new RegExp(`/\\*${k}\\*/([\\s\\S]*?)/\\*end-${k}\\*/`));
+    if (!m) throw new Error(`generate.mjs: js/main.js no longer has the ${k} function`);
+    return m[1];
+  }).join('\n');
+  const { fairOrder, indianaDay: fairDayOf } = new Function(`${fairJs}\nreturn { fairOrder, indianaDay };`)();
+  const fairDay = fairDayOf(new Date(buildNow));
+  const listingOf = new Map(pcListings.map((l) => [l.slug, l]));
+  const fairPuppies = (list) => { const of = new Map(list.map((p) => [p.slug, p])); return fairOrder(list.map((p) => listingOf.get(p.slug)), fairDay).map((l) => of.get(l.slug)); };
+  const fairGrid = (list, empty) => {
+    if (!list.length) return grid(list, empty);
+    cardN = 0;
+    return `<div class="grid grid-4" data-daily="all" data-fair-day="${fairDay}">${fairPuppies(list).map((p) => {
+      const l = listingOf.get(p.slug);
+      return card(p).replace('<a class="card', `<a data-fair="${esc([l.slug, l.breeder_slug || '', l.breed, l.status, l.listed || ''].join('|'))}" class="card`);
+    }).join('')}</div>`;
+  };
   const paras = (list) => list.map((t) => `<p>${esc(t)}</p>`).join('');
   const tel = (s) => String(s).replace(/[^\d+]/g, '');
   // An email address may break only after its @, so a long one fits a phone row without splitting mid-word.
@@ -1941,23 +1988,28 @@ ${others.length ? `<section class="band">
     // screen (Alex, 2026-12-28).
     const pupBody = `<main id="statePuppies">\n<span id="content" tabindex="-1"></span>
 <section class="band" style="padding-bottom:1.4rem">
-  <div class="wrap">
+  <div class="wrap ${stateTop(S)}">
+    <div>
     <p class="eyebrow"><a href="puppies.html" style="color:inherit">Puppies</a></p>
     <h1>Puppies for sale in ${esc(S)}</h1>
     <div class="prose" style="margin-top:1rem">
       <p>These are the puppies listed by breeders in ${esc(S)}${towns.length ? `, from ${esc(towns.slice(0, 6).join(', ').replace(/, ([^,]*)$/, ' and $1'))}` : ''}. Each one is raised and sold by the breeder named on its page, and you connect with that breeder or their designated representative.</p>
+      <p><a href="#about-these-puppies">Breeds and buying tips</a></p>
     </div>
+    </div>
+    ${statePicture(S)}
   </div>
 </section>
 <section class="band band-warm" id="available">
   <div class="wrap">
     <div class="sec-head"><div><p class="eyebrow">${open.length ? 'Available now' : 'Recently listed'}</p><h2>Puppies in ${esc(S)}</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
-    ${grid(shown, `No puppies are listed in ${esc(S)} at the moment.`)}
+    ${fairGrid(shown, `No puppies are listed in ${esc(S)} at the moment.`)}
   </div>
 </section>
 <section class="band" id="about-these-puppies">
   <div class="wrap">
-    <div class="prose no-cap">
+    <h2>Breeds and buying tips</h2>
+    <div class="prose no-cap" style="margin-top:1rem">
       ${breedsHere.length ? `<p>Breeds listed in ${esc(S)} right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}
       ${stateFacts(shown)}
       <p>Before you choose, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>, and ask the breeder about the parents, their health testing and what the puppy goes home with.</p>
@@ -2002,7 +2054,7 @@ ${others.length ? `<section class="band">
     const faqText = (h) => h.replace(/<\/p><p>/g, ' ').replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').trim();
     const brBody = `<main id="stateBreeders">\n<span id="content" tabindex="-1"></span>
 <section class="band" style="padding-bottom:1.4rem">
-  <div class="wrap state-top">
+  <div class="wrap ${stateTop(S)}">
     <div>
     <p class="eyebrow"><a href="breeders.html" style="color:inherit">Breeders</a></p>
     <h1>Dog breeders in ${esc(S)}</h1>
@@ -2011,7 +2063,7 @@ ${others.length ? `<section class="band">
       <p>${heartSet ? `Whether you have your heart set on ${heartSet}, or you're still discovering which breed might be the best fit for your family, this is a wonderful place to start.` : `If you're still discovering which breed might be the best fit for your family, this is a wonderful place to start.`}</p>
     </div>
     </div>
-    ${stateShape(S)}
+    ${statePicture(S)}
   </div>
 </section>
 <section class="band band-warm">
@@ -2074,7 +2126,7 @@ ${others.length ? `<section class="band">
     // The puppies page's own filter bar and phone sheet, so families can narrow the list by breed, price or name. js/main.js
     // limits it to the slugs on #results and keeps them closest first (Alex, 2026-12-18).
     const pt = fs.readFileSync(path.join(T, 'puppies.html'), 'utf8').replace(/\r\n/g, '\n');
-    const fbar = pt.slice(pt.indexOf('    <div class="avail-head"'), pt.indexOf('    <div class="grid grid-4 cols-4" id="results">')).replace('Newest first', 'Closest first');
+    const fbar = pt.slice(pt.indexOf('    <div class="avail-head"'), pt.indexOf('    <div class="grid grid-4 cols-4" data-daily="some" id="results">')).replace('New listings first', 'Closest first');
     const fs0 = pt.indexOf('  <div class="f-scrim"'), fsheet = pt.slice(fs0, pt.indexOf('</section>', fs0));
     if (!fbar.includes('id="availHead"') || !fsheet.includes('f-sheet-body')) throw new Error('Fort Wayne page: the filter bar was not found in puppies.html');
     const brs = breedersListing.filter(near).sort((a, c) => roadMiles(a) - roadMiles(c));
@@ -2284,7 +2336,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
       // Audit review 2026-12-14: the featured puppies were placeholders until js/main.js drew them, so AI
       // assistants, which read the page without running its script, saw no puppies on the home page. The build
       // now writes the same picks js/main.js makes (the first available puppy with a photo of each breed, in
-      // data.js order, twelve as on a computer) in place of the placeholders, and the script still replaces
+      // the day's order, twelve as on a computer) in place of the placeholders, and the script still replaces
       // them when it paints. They stay lazy, as the home grids sit below the hero photo (2026-11-01).
       const fa = s.indexOf('id="homeFeatured">');
       const fz = s.indexOf('data-reveal-more="homeFeatured"', fa);
@@ -2293,7 +2345,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
       const nSkel = fseg.split(skel).length - 1;
       if (!nSkel) throw new Error('generate.mjs: the home page no longer has the featured puppy placeholders');
       const seenBreed = new Set();
-      const picks = D.puppies.filter((p) => {
+      const picks = fairPuppies(D.puppies).filter((p) => {
         if (p.availability !== 'available' || !p.photos[0] || !p.b.name || seenBreed.has(p.b.name)) return false;
         seenBreed.add(p.b.name);
         return true;
@@ -2328,15 +2380,14 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
     }
     // Search review 2026-12-10: the home page and the puppies page link every listed state's
     // puppies page, and the puppies page writes its first 40 cards into the HTML in the order
-    // js/main.js draws them (newest listing, then price), so the page carries its listings before
+    // js/main.js draws them (the day's order, fairOrder), so the page carries its listings before
     // the script runs. The script replaces them when it paints, so nothing shows twice.
     const linksLine = stateLinksLine(f === 'index.html' ? 'See puppies for sale in' : 'Puppies for sale by state:');
     s = s.replace('<!--STATE-LINKS-->', !linksLine ? '' : f === 'index.html'
       ? `<p style="margin:-.8rem 0 1.6rem">${linksLine}</p>` : `<p style="margin-top:.8rem">${linksLine}</p>`);
     if (f === 'puppies.html') {
       // A pending puppy is left out here and in the home row, as an adopted one is (Alex, 2026-12-28).
-      const firstCards = D.puppies.filter((p) => p.availability === 'available')
-        .sort((a, c) => String(c.published_at || '').localeCompare(String(a.published_at || '')) || (a.price || 0) - (c.price || 0)).slice(0, 40);
+      const firstCards = fairPuppies(D.puppies.filter((p) => p.availability === 'available')).slice(0, 40);
       cardN = 0;
       s = s.replace('<!--FIRST-CARDS-->', firstCards.map(card).join(''));
     }

@@ -243,6 +243,7 @@
       $('.rp-nums', host).innerHTML = '<div><b>' + n(now[0]) + '</b><span>views' + chg(0) + '</span></div><div><b>' + n(now[1]) + '</b><span>clicks to breeders' + chg(1) + '</span></div>';
       legend(S, all);
     }
+    var lastKey = { k: '', t: 0 };
     function legend(S, all) {
       var L = $('.rp-leg', host);
       L.innerHTML = group('by', st.by, [['kind', 'By page'], ['src', 'By source']], 'Color the bars') + S.keys.map(function (k) {
@@ -252,10 +253,15 @@
       $$('[data-by]', L).forEach(function (b) { b.addEventListener('click', function () { st.by = b.dataset.by; go(); }); });
       $('#rp-flip', L).addEventListener('click', function () { put(flip(S.off, S.keys) === 'Show all' ? [] : S.keys.slice()); go(); $('#rp-flip', host).focus(); });
       $$('[data-k]', L).forEach(function (b) {
-        var wait, k = b.dataset.k;
-        // A short wait tells one click, which shows or hides, from two, which show that one alone.
-        b.addEventListener('click', function () { clearTimeout(wait); wait = setTimeout(function () { put(toggled(S.off, k)); go(); var x = $('.rp-key[data-k="' + k + '"]', host); if (x) x.focus(); }, 220); });
-        b.addEventListener('dblclick', function () { clearTimeout(wait); put(S.keys.filter(function (x) { return x !== k; })); go(); });
+        var k = b.dataset.k;
+        // Each click counts at once, so several in a row all land. A second click on the same button shows that one alone.
+        b.addEventListener('click', function () {
+          var again = lastKey.k === k && Date.now() - lastKey.t < 350;
+          lastKey = { k: again ? '' : k, t: Date.now() };
+          put(again ? S.keys.filter(function (x) { return x !== k; }) : toggled(S.off, k));
+          go();
+          var x = $('.rp-key[data-k="' + k + '"]', host); if (x) x.focus();
+        });
       });
     }
 

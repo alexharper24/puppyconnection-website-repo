@@ -59,7 +59,7 @@ async function countSource(env, day, kind, page, source, col) {
 // and kept in click_kinds (migrations/0116). The admin and the breeder report still show one click
 // number; this keeps the split so it can be shown later. A page still holding the older script sends
 // none and counts as 'unknown'.
-export const CLICK_KINDS = ['website', 'phone', 'email', 'facebook', 'breeder_page', 'reserve', 'deposit', 'unknown'];
+export const CLICK_KINDS = ['website', 'phone', 'email', 'facebook', 'breeder_page', 'apply', 'reserve', 'deposit', 'unknown'];
 
 // Written after the main count and apart from it, so a failure here never loses the click itself.
 async function countKind(env, day, page, kind) {

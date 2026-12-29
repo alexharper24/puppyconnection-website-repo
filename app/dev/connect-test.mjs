@@ -157,6 +157,22 @@ check('asking for a deposit on a puppy without one is refused', r.status === 400
 r = await new Client(PORTAL).get(`/reserve/${sb}`);
 check('the Reserve page for a kennel without Stripe says to contact them', /does not take payments through Puppy Connection/.test(r.data));
 
+// A breeder who takes an application first (migrations/0135, Alex 2026-12-29), even with Stripe connected.
+const APPLY = 'https://kennel.test/apply.html?puppy=clover';
+sql(`UPDATE puppies SET apply_url = '${APPLY}', breeder_url = 'https://kennel.test/puppy-clover.html', deposit_url = 'https://kennel.test/pay' WHERE id = '${p2}'`);
+site = await exported();
+const applyPage = site.page(s2);
+check('a puppy with an application shows Apply as its main button and the deposit as a fact', applyPage.includes(`<a class="btn btn-primary puppy-out" data-k="apply" href="${APPLY}"`) && />Apply for Clover<\/a>/.test(applyPage) && /Deposit/.test(applyPage) && /\$250/.test(applyPage));
+check('the breeder page link is the second button', /<a class="btn btn-ghost puppy-out" data-k="breeder_page"/.test(applyPage));
+check('nothing there offers to pay', !('reserve' in rec(s2)) && !/puppy-reserve|data-k="deposit"/.test(applyPage));
+r = await new Client(PORTAL).get(`/reserve/${s2}`);
+check('its Reserve page sends the family to the application instead', /takes an application on their own website first/.test(r.data) && !/Place a deposit<\/button>/.test(r.data));
+r = await new Client(PORTAL).req('POST', `/reserve/${s2}`, ...FORM({ kind: 'deposit' }));
+check('and a payment sent straight to it is refused before one is started', /takes an application on their own website first/.test(r.data) && !/Continue to payment/.test(r.data)
+  && sql(`SELECT (SELECT COUNT(*) FROM family_payments WHERE puppy_id = '${p2}') + (SELECT COUNT(*) FROM family_holds WHERE puppy_id = '${p2}') AS n`)[0].n === 0, String(r.data).slice(0, 300));
+sql(`UPDATE puppies SET apply_url = NULL, breeder_url = NULL, deposit_url = NULL WHERE id = '${p2}'`);
+site = await exported();
+
 // ---------------------------------------------------------------- holds, cancel, pay
 const fam1 = await familyStart(s1);
 check('a family starting a deposit goes to the payment page', fam1.checkout && /^\/sim\/family\/cs_sim_/.test(fam1.checkout), JSON.stringify(fam1.r));

@@ -172,6 +172,25 @@ async function main() {
   r = await E.put('jonah', pup({ price: 1450, name: 'Renamed', color: 'White', breeder_url: 'https://elsewhere.test/', born_on: '2026-10-01', description: 'Written by a machine.' }));
   rows = read('SELECT p.name, p.color, p.price_cents, p.description, p.breeder_url, p.availability, l.born_on FROM puppies p JOIN litters l ON l.id = p.litter_id WHERE p.id = ?', first.id);
   check('a later send changes the price', r.status === 200 && r.data.changed === true && rows[0].price_cents === 145000, rows[0]);
+  // The deposit and the breeder's own application (Alex, 2026-12-29).
+  const held = () => read('SELECT deposit_cents, apply_url FROM puppies WHERE id = ?', first.id)[0];
+  const APPLY = 'https://kennel.test/apply.html?puppy=jonah';
+  check('a send with no deposit or application leaves both empty', held().deposit_cents === null && held().apply_url === null, held());
+  r = await E.put('jonah', pup({ price: 1450, deposit: 483, apply_url: APPLY }));
+  check('a later send adds the deposit and the application link', r.status === 200 && r.data.changed === true && held().deposit_cents === 48300 && held().apply_url === APPLY, held());
+  r = await E.put('jonah', pup({ price: 1450, deposit: 483, apply_url: APPLY }));
+  check('the same deposit again changes nothing', r.status === 200 && r.data.changed === false, r.data);
+  r = await E.put('jonah', pup({ price: 1450 }));
+  check('and one that sends neither leaves them as they are', held().deposit_cents === 48300 && held().apply_url === APPLY, held());
+  r = await E.put('jonah', pup({ price: 1450, deposit: 1450, apply_url: 'javascript:alert(1)' }));
+  check('a deposit as big as the price and a link that is not a web address are left out', r.status === 200 && held().deposit_cents === 48300 && held().apply_url === APPLY, held());
+  r = await E.put('dora', pup({ name: 'Dora', deposit: 533, apply_url: 'https://kennel.test/apply.html?puppy=dora' }));
+  const dora = read("SELECT id, deposit_cents, apply_url FROM puppies WHERE source_id = 'dora' AND breeder_id = ?", A.id)[0];
+  check('a first send can carry both', r.status === 201 && dora.deposit_cents === 53300 && /puppy=dora$/.test(dora.apply_url), dora);
+  const { reserveProblem } = await import('../lib/connect.js');
+  const ready = { is_public: 1, availability: 'available', account_id: 'acct_test', charges_enabled: 1, name: 'Dora', price_cents: 160000, deposit_cents: 53300 };
+  check('a puppy with an application is never paid for here, even with Stripe connected', /application/.test(reserveProblem({}, { ...ready, apply_url: APPLY }, 'deposit') || '') && !/application/.test(reserveProblem({}, ready, 'deposit') || ''));
+  await E.unlist('dora', true);
   check('and nothing else', rows[0].name === 'Jonah' && rows[0].color === 'Black and silver' && !rows[0].description && rows[0].breeder_url === 'https://kennel.test/puppy-jonah.html' && rows[0].born_on === '2026-11-01', rows[0]);
   const status = () => read('SELECT availability FROM puppies WHERE id = ?', first.id)[0].availability;
   const say = async (availability, was) => { r = await E.put('jonah', pup({ price: 1450, availability, ...(was ? { was } : {}) })); return r.status === 200 ? status() : r.data; };

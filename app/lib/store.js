@@ -408,7 +408,7 @@ export const PUPPY_EDIT_COLS = ['name', 'sex', 'color', 'coat', 'price_cents', '
 export const puppySet = () => PUPPY_EDIT_COLS.map((c) => `${c} = ?`).join(', ');
 export const puppyValues = (f) => PUPPY_EDIT_COLS.map((c) => f[c] ?? null);
 
-const httpsLink = (v, what) => {
+export const httpsLink = (v, what) => {
   const url = clean(v, 400);
   if (url && !/^https?:\/\//i.test(url)) throw bad(`${what} needs to start with https://`);
   return url;

@@ -72,7 +72,8 @@ export async function exportSite(env) {
   const portal = String(env.PORTAL_ORIGIN || '').replace(/\/+$/, '');
   const deposits = new Set(portal ? (await db.prepare('SELECT breeder_id FROM breeder_stripe_accounts WHERE charges_enabled = 1 AND livemode = ?').bind(live).all()
     .catch(() => ({ results: [] }))).results.map((r) => r.breeder_id) : []);
-  const reserve = (p) => (deposits.has(p.breeder_id) && p.availability === 'available' && (p.deposit_cents > 0 || p.price_cents > 0) ? `${portal}/reserve/${encodeURIComponent(p.slug)}` : null);
+  // A puppy with the breeder's own application is never reserved here (migrations/0135).
+  const reserve = (p) => (!p.apply_url && deposits.has(p.breeder_id) && p.availability === 'available' && (p.deposit_cents > 0 || p.price_cents > 0) ? `${portal}/reserve/${encodeURIComponent(p.slug)}` : null);
   // Workplan A8. When an adopted puppy leaves the sitemap and becomes noindex.
   const indexDays = Number((await db.prepare("SELECT value FROM settings WHERE key = 'adopted_index_days'").first())?.value ?? 30);
   const unlistAfter = (p) => (p.availability === 'placed' && p.placed_at ? new Date(Date.parse(p.placed_at) + indexDays * 86400000).toISOString().slice(0, 19) + 'Z' : null);
@@ -143,7 +144,7 @@ export async function exportSite(env) {
       availability: p.availability, hypoallergenic: !!p.hypoallergenic, includes: JSON.parse(p.includes_json || '[]'),
       about: paras(p.description), breeder_url: p.breeder_url, legacy_slug: p.legacy_slug || null, ...(oldSlugs[p.id] ? { old_slugs: oldSlugs[p.id] } : {}), published_at: p.published_at,
       registry: p.registry || null, markings: p.markings || null, health: paras(p.health_notes), vaccinations: paras(p.vaccinations),
-      deworming: paras(p.deworming), disclosures: paras(p.disclosures), deposit_url: p.deposit_url || null, ...(reserve(p) ? { reserve: reserve(p) } : {}), videos: videos[p.id] || [],
+      deworming: paras(p.deworming), disclosures: paras(p.disclosures), deposit_url: p.deposit_url || null, ...(reserve(p) ? { reserve: reserve(p) } : {}), ...(p.apply_url && p.availability === 'available' ? { apply_url: p.apply_url } : {}), videos: videos[p.id] || [],
       socialization: paras(p.socialization),
       placed_at: p.placed_at || null, unlist_after: unlistAfter(p), documents: docs.puppy[p.id] || [],
       photos: (photos[p.id] || []).map((ph) => ({ ...(ph.r2_key

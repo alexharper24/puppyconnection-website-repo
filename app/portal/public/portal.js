@@ -424,10 +424,14 @@
   /* Subscription plans (lib/plans.js). The kennel's plan when it can list n more puppies with no
      checkout, from the listings the screen already loaded. */
   function planRoom(n) {
+    if ((state.listings || {}).list_free) return state.listings;
     var p = (state.listings || {}).plan;
     return p && p.plan && !p.reason && p.room >= (n || 1) ? p : null;
   }
+  /* How a listing with no checkout reads: free where Puppy Connection lists the kennel free, or on its plan. */
+  function noFee() { return (state.listings || {}).list_free ? ' free' : ' on your plan'; }
   function planListed(r) {
+    if (r.free) return (r.listed === 1 ? '1 puppy is listed. It appears' : r.listed + ' puppies are listed. They appear') + ' on the site within a few minutes.';
     return (r.listed === 1 ? '1 puppy is' : r.listed + ' puppies are') + ' listed on your plan, ' + r.in_use + ' of ' + r.limit + ' places in use. ' +
       (r.listed === 1 ? 'It appears' : 'They appear') + ' on the site within a few minutes.';
   }
@@ -435,7 +439,7 @@
   function listWords(n, name) {
     var L = state.listings || {};
     var what = n === 1 ? (name || '') : n === 2 ? 'both' : 'all ' + n;
-    if (planRoom(n)) return 'List ' + (what || 'it') + ' on your plan';
+    if (planRoom(n)) return 'List ' + (what || 'it') + noFee();
     return 'Pay ' + money(n * L.fee_cents) + ' to list' + (what ? ' ' + what : '');
   }
   /* Where the plan stands, for the screens that list: the counter, a failed card, or the limit with the
@@ -444,11 +448,12 @@
      The Overview steps and the Pay to list screen spoke only of the single listing. */
   function planOffer() {
     var f = (state.config || {}).plan_from, p = (state.listings || {}).plan;
-    if (!f || (p && p.plan)) return '';
+    if (!f || (p && p.plan) || (state.listings || {}).list_free) return '';
     return 'Listing several puppies? A monthly plan starts at ' + esc(money(f.price_cents)) + ' a month for up to ' + f.limit + ' puppies. <a href="#/plan">See the plans</a>.';
   }
   function planLine() {
     var p = (state.listings || {}).plan, L = state.listings || {};
+    if (L.list_free) return '<p class="notice notice-ok">Puppy Connection lists your puppies free, so there is nothing to pay.</p>';
     if (!p || !p.plan) return planOffer() ? '<p class="notice">' + planOffer() + '</p>' : '';
     var count = '<b>' + esc(p.plan.name) + ' plan, up to ' + p.limit + ' puppies.</b> ' + p.in_use + ' of ' + p.limit + ' places in use.';
     if (p.reason === 'past_due') return '<p class="notice notice-alert">' + count + ' The last plan payment did not go through, so new plan listings are paused. <a href="#/plan">Update your card</a>. Your listings stay on the site.</p>';
@@ -910,10 +915,10 @@
       shell(html + dueNote + firstSteps(L, all, live) + '<div class="stats">' +
         '<a class="stat" href="#/litters"><b>' + live + '</b><span>Live on the site</span></a>' +
         '<a class="stat" href="#/litters"><b>' + drafts + '</b><span>Drafts</span></a>' +
-        '<a class="stat" href="#/pay"><b>' + ready + '</b><span>Ready to pay for</span></a>' +
+        '<a class="stat" href="#/pay"><b>' + ready + '</b><span>Ready to ' + (L.list_free ? 'list' : 'pay for') + '</span></a>' +
         (L.listing_days > 0 ? '<a class="stat" href="#/pay"><b>' + soon + '</b><span>Expiring within a week</span></a>' : '<a class="stat" href="#/litters"><b>' + placed + '</b><span>Placed</span></a>') + '</div>' +
-        (live ? '<div class="card"><h2>Next steps</h2><p>Save each new mom and dad under Moms and dads, add the litter and pick them, add each puppy with a price and photos, then pay ' + esc(money(L.fee_cents)) + ' per puppy to list it ' + term(L) + '.</p>' +
-        '<div class="btn-row"><a class="btn btn-primary" href="#/litters">Litters and puppies</a>' + (ready ? '<a class="btn btn-gold" href="#/pay">Pay to list ' + ready + '</a>' : '') +
+        (live ? '<div class="card"><h2>Next steps</h2><p>Save each new mom and dad under Moms and dads, add the litter and pick them, add each puppy with a price and photos, then ' + (L.list_free ? 'list it free' : 'pay ' + esc(money(L.fee_cents)) + ' per puppy to list it ' + term(L)) + '.</p>' +
+        '<div class="btn-row"><a class="btn btn-primary" href="#/litters">Litters and puppies</a>' + (ready ? '<a class="btn btn-gold" href="#/pay">' + (L.list_free ? 'List ' : 'Pay to list ') + ready + '</a>' : '') +
         (me.site_url ? '<a class="btn" href="' + esc(me.site_url) + '" target="_blank" rel="noopener">See your page on the site</a>' : '') + '</div></div>' : ''));
       // Alex, 2026-12-06. The Views and clicks summary is off the Overview for now, and the Views and clicks page keeps the report.
     });
@@ -931,7 +936,7 @@
     var steps = [
       { done: priced > 0, title: 'Add a puppy and its litter', text: 'Press Add a puppy, give the litter its breed and dates, and give the puppy its price and at least ' + plural(L.min_photos || 1, 'photo') + '. Add the rest of the litter the same way, or all at once with Add several.', href: '#/litters', btn: 'Litters and puppies' },
       { done: picked, title: 'Add the mom and the dad', text: 'Optional. Press Add a mom or Add a dad beside the litter, or save them at any time under Moms and dads. Families see both parents on every puppy page.' },
-      { done: false, title: 'Pay to list', text: 'Pay ' + money(L.fee_cents) + ' per puppy to list it ' + term(L) + '. Finish the litter first and pay for all its puppies together.', href: '#/pay', btn: 'Pay to list', more: planOffer() },
+      { done: false, title: L.list_free ? 'List your puppies' : 'Pay to list', text: L.list_free ? 'Puppy Connection lists your puppies free, so there is nothing to pay.' : 'Pay ' + money(L.fee_cents) + ' per puppy to list it ' + term(L) + '. Finish the litter first and pay for all its puppies together.', href: '#/pay', btn: L.list_free ? 'List them' : 'Pay to list', more: planOffer() },
     ];
     var now = priced > 0 ? 2 : 0;
     return '<div class="card"><h2>Your first listing</h2><ol class="steps">' + steps.map(function (s, i) {
@@ -1300,7 +1305,7 @@
      exactly what it still needs before it can be paid for, from the server's own check. */
   function standing(x) {
     var L = state.listings || {};
-    var fee = money(L.fee_cents);
+    var fee = L.list_free ? 'free' : money(L.fee_cents);
     if (x.publication_state === 'archived') return { tone: '', text: 'Removed from your listings.' };
     if (x.operator_hold && x.hold_kind === 'photos') return { tone: 'alert', text: 'Taken off the site by Puppy Connection until new photos are uploaded.' + (x.hold_reason ? ' ' + x.hold_reason : '') + ' Upload a photo that meets the photo standard and it comes back on its own.', photos: true };
     if (x.operator_hold) return { tone: 'alert', text: 'Paused by Puppy Connection, so it is off the site for now. Contact Puppy Connection to restore it.' };
@@ -1323,7 +1328,7 @@
     }
     if (x.publication_state === 'expired') return { tone: 'warn', text: 'The listing ended' + (x.expires_at ? ' on ' + day(x.expires_at) : '') + '. Renew it for ' + fee + ' to put it back on the site.', renew: !x.pay_block };
     if (x.publication_state === 'published') return { tone: 'warn', text: 'Paid for, but not showing on the site right now, because your account is paused.' };
-    if (!x.pay_block) return { tone: 'gold', text: (planRoom(1) ? 'Ready to list on your plan.' : 'Ready to list for ' + fee + '.') + place, pay: true };
+    if (!x.pay_block) return { tone: 'gold', text: (planRoom(1) ? 'Ready to list' + noFee() + '.' : 'Ready to list for ' + fee + '.') + place, pay: true };
     var needs = (x.needs && x.needs.length) ? 'Before it can be paid for, it needs ' + x.needs.join(' and ') + '.' : x.pay_block;
     return { tone: '', text: needs };
   }
@@ -1354,7 +1359,7 @@
     if (!s.pay && !s.renew) return '';
     return '<div class="pay-next"><p><b>' + esc(x.name) + (s.renew ? ' can be renewed.' : ' is ready to list.') + '</b> ' +
       (s.renew ? 'Renew to keep the listing on the site.' : 'Pay now, or add the rest of the litter first and pay for them together.') + '</p>' +
-      '<a class="btn btn-gold" data-pay-next href="#/pay?p=' + esc(x.id) + '">' + (s.renew ? 'Renew ' : planRoom(1) ? 'List ' : 'Pay to list ') + esc(x.name) + (planRoom(1) ? ' on your plan' : fee ? ', ' + esc(fee) : '') + '</a></div>';
+      '<a class="btn btn-gold" data-pay-next href="#/pay?p=' + esc(x.id) + '">' + (s.renew ? 'Renew ' : planRoom(1) ? 'List ' : 'Pay to list ') + esc(x.name) + (planRoom(1) ? noFee() : fee ? ', ' + esc(fee) : '') + '</a></div>';
   }
   function standingLine(x) {
     var s = standing(x);
@@ -1365,13 +1370,13 @@
       var fee = money((state.listings || {}).fee_cents);
       var canPay = state.me && state.me.status === 'approved';
       return '<div class="standing-pay"><p><b>Not on the site yet.</b> Families cannot see ' + esc(x.name) + ' until it is listed.</p>' +
-        (canPay ? '<button type="button" class="btn btn-sm btn-gold" data-checkout="' + esc(x.id) + '">' + (planRoom(1) ? 'List on your plan' : 'Pay ' + esc(fee) + ' to list') + '</button>'
+        (canPay ? '<button type="button" class="btn btn-sm btn-gold" data-checkout="' + esc(x.id) + '">' + (planRoom(1) ? 'List' + noFee() : 'Pay ' + esc(fee) + ' to list') + '</button>'
           : '<a class="btn btn-sm btn-gold" href="#/pay?p=' + esc(x.id) + '">Pay to list</a>') + '</div>';
     }
     return '<div class="standing' + (s.tone ? ' standing-' + s.tone : '') + '">' + esc(s.text) +
-      (s.pay ? ' <a href="#/pay">Pay to list</a>' : s.renew ? ' <a href="#/pay">Renew</a>' : '') +
+      (s.pay ? ' <a href="#/pay">' + ((state.listings || {}).list_free ? 'List it' : 'Pay to list') + '</a>' : s.renew ? ' <a href="#/pay">Renew</a>' : '') +
       (s.photos ? ' <button type="button" class="btn btn-sm btn-gold" data-photos="' + esc(x.id) + '">Add a photo</button>' : '') +
-      (s.relist ? ' <button type="button" class="btn btn-sm btn-primary" data-relist="' + esc(x.id) + '">Relist for ' + esc(money((state.listings || {}).fee_cents)) + '</button>' : '') + '</div>';
+      (s.relist ? ' <button type="button" class="btn btn-sm btn-primary" data-relist="' + esc(x.id) + '">Relist' + ((state.listings || {}).list_free ? ' free' : ' for ' + esc(money((state.listings || {}).fee_cents))) + '</button>' : '') + '</div>';
   }
 
   function litters() {
@@ -1401,7 +1406,7 @@
           (function () {
             var due = pups.filter(function (x) { return standing(x).pay; });
             if (due.length < 2 || me.status !== 'approved') return '';
-            return '<div class="litter-pay"><p><b>' + due.length + ' puppies in this litter are not on the site yet.</b> ' + (planRoom(due.length) ? 'List them together on your plan.' : 'List them together in one payment.') + '</p>' +
+            return '<div class="litter-pay"><p><b>' + due.length + ' puppies in this litter are not on the site yet.</b> ' + (planRoom(due.length) ? 'List them together' + noFee() + '.' : 'List them together in one payment.') + '</p>' +
               '<button type="button" class="btn btn-gold" data-checkout="' + esc(due.map(function (x) { return x.id; }).join(',')) + '">' + esc(listWords(due.length)) + '</button></div>';
           })() +
           (pups.length ? '<div class="puppy-grid">' + pups.map(function (x) {
@@ -3120,7 +3125,7 @@
       });
       var blocked = rows.filter(function (r) { return r.x.pay_block && !r.x.is_public; });
       var onPlan = L.plan && L.plan.plan;
-      var html = head('Pay to list', onPlan ? 'Your plan lists a puppy with no checkout while it has room. Past the limit, each extra puppy costs ' + esc(money(L.fee_cents)) + ' to list ' + term(L) + '.'
+      var html = head(L.list_free ? 'List your puppies' : 'Pay to list', L.list_free ? 'Choose the puppies to put on the site.' : onPlan ? 'Your plan lists a puppy with no checkout while it has room. Past the limit, each extra puppy costs ' + esc(money(L.fee_cents)) + ' to list ' + term(L) + '.'
         : 'Each puppy costs ' + esc(money(L.fee_cents)) + ' to list ' + term(L) + '. Pay for a whole litter at once.') + planLine() +
         (q.indexOf('canceled=1') >= 0 ? '<p class="notice">Payment canceled. Nothing was charged, and the puppies are free to pay for again.</p>' : '') +
         '';
@@ -3149,14 +3154,14 @@
       shell(html, true);
       var form = $('#payform');
       // Subscription plans. The plan takes as many of the ticked puppies as it has room for, and the rest are single listings.
-      var room = L.plan && L.plan.plan && !L.plan.reason ? L.plan.room : 0;
+      var room = L.list_free ? Infinity : L.plan && L.plan.plan && !L.plan.reason ? L.plan.room : 0;
       function update() {
         var n = $$('input[name=p]:checked', form).length;
         var free = Math.min(n, room), paid = n - free;
         $('#total').textContent = money(paid * L.fee_cents) || '$0';
         $('#paybtn').disabled = !n;
-        $('#paybtn').textContent = !n ? (room ? 'List on your plan' : 'Continue to payment')
-          : !paid ? 'List ' + (n === 1 ? '1 puppy' : n + ' puppies') + ' on your plan'
+        $('#paybtn').textContent = !n ? (room ? 'List' + noFee() : 'Continue to payment')
+          : !paid ? 'List ' + (n === 1 ? '1 puppy' : n + ' puppies') + noFee()
           : free ? 'List ' + free + ' on your plan and pay ' + money(paid * L.fee_cents) + ' for ' + paid + ' more'
           : 'Pay ' + money(n * L.fee_cents) + ' for ' + n + ' listing' + (n === 1 ? '' : 's');
         var cb = $('#compbtn'); if (cb) { cb.disabled = !n; cb.textContent = n ? 'List ' + n + ' without payment' : 'List without payment'; }

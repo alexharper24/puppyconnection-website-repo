@@ -1052,7 +1052,7 @@
     var pf = $('#plan-settings', d);
     if (pf) pf.addEventListener('submit', function (e) {
       e.preventDefault();
-      api('PUT', '/api/breeders/' + b.id + '/plan', { premier_enabled: $('#plan-premier', d).checked, limit_override: $('#plan-limit', d).value.trim() || null })
+      api('PUT', '/api/breeders/' + b.id + '/plan', { premier_enabled: $('#plan-premier', d).checked, list_free: $('#plan-free', d).checked, limit_override: $('#plan-limit', d).value.trim() || null })
         .then(function () { toast('Plan settings saved'); again(); }).catch(fail);
     });
     $$('[data-access]', d).forEach(function (btn) {
@@ -2719,6 +2719,7 @@
   // ------------------------------------------------------------ subscription plans (lib/plans.js)
   var PLAN_STATUS = { active: '<span class="pill pill-ok">Active</span>', past_due: '<span class="pill pill-alert">Card failed</span>', canceled: '<span class="pill">Ended</span>' };
   function planState(k) {
+    if (k.list_free && !k.plan_key) return '<span class="pill pill-ok">Listed free</span>';
     if (!k.plan_key) return k.status === 'canceled' ? PLAN_STATUS.canceled : '<span class="pill">No plan</span>';
     return (PLAN_STATUS[k.status] || '') + (k.stopping ? ' <span class="pill pill-gold">Stops ' + esc(day(k.current_period_end)) + '</span>' : '');
   }
@@ -2731,8 +2732,10 @@
         (k.stopping ? ' The breeder stopped the plan, and its puppies come off the site on ' + esc(day(k.current_period_end)) + '.' : '')
       : '';
     // With no plan, the heading says it all. Alex, 2026-12-24: each setting on one line, its control on the right.
-    var none = k.plan_key ? '' : '<span class="hint">' + (k.status === 'canceled' && k.ended_at ? 'Ended ' + esc(day(k.ended_at)) + '. ' : '') + 'Each puppy is listed on its own.</span>';
+    var none = k.plan_key ? '' : '<span class="hint">' + (k.status === 'canceled' && k.ended_at ? 'Ended ' + esc(day(k.ended_at)) + '. ' : '') + (k.list_free ? 'New puppies go live with no payment.' : 'Each puppy is listed on its own.') + '</span>';
     var form = owner ? '<form id="plan-settings" class="plan-set" novalidate>' +
+      '<label class="ps-row" for="plan-free"><span><b>List puppies free</b><span class="hint">Puppies this breeder lists from now on go live with no payment, from the portal or their own website editor. Turning it off changes new listings only.</span></span>' +
+        '<input type="checkbox" id="plan-free"' + (k.list_free ? ' checked' : '') + '></label>' +
       '<label class="ps-row" for="plan-premier"><span><b>Offer Premier</b><span class="hint">Shows Premier, up to 100 puppies for $189 a month, on this breeder\'s Plan page.</span></span>' +
         '<input type="checkbox" id="plan-premier"' + (k.premier_enabled ? ' checked' : '') + '></label>' +
       '<label class="ps-row" for="plan-limit"><span><b>Custom puppy limit</b><span class="hint">For a kennel above 100 puppies. Leave it blank to use the plan\'s limit.</span></span>' +
@@ -2748,6 +2751,7 @@
       var d = r[1];
       var on = d.kennels.filter(function (k) { return k.plan_key; });
       var offered = d.kennels.filter(function (k) { return !k.plan_key && (k.premier_enabled || k.limit_override); });
+      var given = d.kennels.filter(function (k) { return k.list_free; });
       function month(m) { return esc(new Date(m + '-15T12:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })); }
       var names = {}; d.plans.forEach(function (p) { names[p.key] = p.name + ', up to ' + p.limit; });
       var billed = on.filter(function (k) { return k.status === 'active' && !k.stopping; }).length;
@@ -2761,7 +2765,8 @@
             return '<tr><td><a href="#/breeders/' + esc(k.breeder_id) + '"><b>' + esc(k.business_name) + '</b></a></td><td>' + esc(k.plan_name) + ', up to ' + k.limit + '<span class="sub">' + esc(money(k.price_cents)) + ' a month</span></td>' +
               '<td class="num">' + k.in_use + ' of ' + k.limit + '</td><td>' + planState(k) + '</td><td class="hide-sm">' + (k.stopping || k.status !== 'active' ? '' : esc(day(k.current_period_end))) + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<p class="muted small">No breeder is on a plan yet.</p>') +
-          (offered.length ? '<p class="hint" style="margin:.6rem 0 0">Offered Premier or given a limit of your own, with no plan yet: ' + offered.map(function (k) { return '<a href="#/breeders/' + esc(k.breeder_id) + '">' + esc(k.business_name) + '</a>'; }).join(', ') + '.</p>' : '') + '</section>' +
+          (offered.length ? '<p class="hint" style="margin:.6rem 0 0">Offered Premier or given a limit of your own, with no plan yet: ' + offered.map(function (k) { return '<a href="#/breeders/' + esc(k.breeder_id) + '">' + esc(k.business_name) + '</a>'; }).join(', ') + '.</p>' : '') +
+          (given.length ? '<p class="hint" style="margin:.6rem 0 0">Listed free: ' + given.map(function (k) { return '<a href="#/breeders/' + esc(k.breeder_id) + '">' + esc(k.business_name) + '</a>'; }).join(', ') + '.</p>' : '') + '</section>' +
         '<section class="card"><h2>Plan income by month</h2>' + (d.months.length ? '<div class="table-wrap"><table class="list"><thead><tr><th>Month</th><th>Plan</th><th class="num">Breeders</th><th class="num">Income</th></tr></thead><tbody>' +
           d.months.map(function (m) { return '<tr><td>' + month(m.month) + '</td><td>' + esc(names[m.plan_key] || m.plan_key || '') + '</td><td class="num">' + m.kennels + '</td><td class="num">' + esc(money(m.income_cents)) + '</td></tr>'; }).join('') +
           '</tbody></table></div>' : '<p class="muted small">No plan payment has been taken yet.</p>') +

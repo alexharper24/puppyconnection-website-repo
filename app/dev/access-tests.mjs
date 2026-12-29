@@ -149,6 +149,13 @@ async function main() {
     // The balance takes the secret link token of a paid deposit, never an id, so B's checkout id opens nothing.
     reserveStart: ['POST', `/reserve/${bDraftSlug}`, {}, 200],
     balanceStart: ['POST', `/reserve/balance/${B.checkout}`, {}],
+    // Automated listing takes a kennel's key, never a sign-in, so a signed-in breeder is refused (401). One
+    // kennel's key against another's records is in autolist-test.mjs.
+    autoPuppy: ['PUT', '/api/auto/puppies/x', {}, 401],
+    autoPublish: ['POST', '/api/auto/puppies/x/publish', {}, 401],
+    autoUnlist: ['POST', '/api/auto/puppies/x/unlist', {}, 401],
+    autoOrder: ['POST', '/api/auto/puppies/x/order', {}, 401],
+    autoParentDocument: ['POST', '/api/auto/parents/x/documents', {}, 401],
   };
   const covered = idRoutes.every((m) => attacks[m[3]]);
   check(0, `every id route in the portal router is attacked (${idRoutes.map((m) => m[3]).join(', ')})`, covered,

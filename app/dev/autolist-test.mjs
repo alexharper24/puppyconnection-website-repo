@@ -235,6 +235,68 @@ async function main() {
   check('and its price follows the editor from then on', rows[0].price_cents === 175000, rows[0]);
   check('its hand-made mom is not the editor’s', r.data.mom && r.data.mom.from_editor === false, r.data.mom);
 
+  // ---------------------------------------------------------------- a kennel listed free (migrations/0137)
+  const F = await kennel('f');
+  r = await admin.post(`/api/breeders/${F.id}/listing-key`, {});
+  const EF = editor(r.data.key);
+  const told = 'He is a playful boy who loves the children.\n\nHe goes home with his blanket.';
+  r = await EF.put('percy', pup({ name: 'Percy', description: told,
+    mom: { source_id: 'fern', name: `Fern ${stamp}`, breed: 'no-such-breed', registry: 'AKC', registration: 'TS12345678', weight_lb: 12 },
+    dad: { source_id: 'reed', name: `Reed ${stamp}`, breed: 'miniature-schnauzer', registry: 'Made Up', registration: 'X1', weight_lb: 14 } }));
+  const percy = r.data;
+  rows = read('SELECT description FROM puppies WHERE id = ?', percy.id);
+  check('the kennel’s own words go with the first send', r.status === 201 && rows[0].description === told, rows);
+  rows = read('SELECT sex, breed, registry, registration FROM parent_dogs WHERE breeder_id = ? ORDER BY sex', F.id);
+  check('a new parent takes its registration, and a breed or registry the site does not know is left out', rows[0].registry === 'AKC' && rows[0].registration === 'TS12345678' && rows[0].breed === null
+    && rows[1].breed === 'miniature-schnauzer' && rows[1].registry === null && rows[1].registration === null, rows);
+  r = await EF.put('percy', pup({ name: 'Percy', description: 'Something else.' }));
+  const words = () => read('SELECT description FROM puppies WHERE id = ?', percy.id)[0].description;
+  await EF.put('percy', pup({ name: 'Percy', description: 'Something else.', description_was: 'Not these.' }));
+  check('later words do not replace what is there', words() === told);
+  await EF.put('percy', pup({ name: 'Percy', description: 'New words.', description_was: told }));
+  check('unless they replace the editor’s own last words', words() === 'New words.');
+  await EF.put('percy', pup({ name: 'Percy' }));
+  check('an editor that sends no description changes none', words() === 'New words.');
+  await EF.put('percy', pup({ name: 'Percy', description: null, description_was: 'New words.' }));
+  await EF.put('percy', pup({ name: 'Percy', description: told, description_was: null }));
+  check('taken out and written again, it follows', words() === told);
+  for (let i = 1; i <= 8; i++) { r = await EF.photo('percy', `puppies/percy-0${i}.jpg`); if (r.data.quality === 'pass') break; }
+  r = await EF.list();
+  check('no kennel is listed free until an owner says so', r.data.free === false && r.data.fee_cents === 1499, r.data);
+  r = await EF.publish('percy');
+  check('so the listing waits for its payment', r.data.published === false && r.data.reason === 'no_plan', r.data);
+  r = await admin.put(`/api/breeders/${F.id}/plan`, { list_free: true });
+  check('the switch turns on, and the kennel page says so', r.status === 200 && r.data.plan.list_free === true && r.data.plan.premier_enabled === false, r.data && r.data.plan);
+  r = await admin.put(`/api/breeders/${F.id}/plan`, { premier_enabled: false, limit_override: null });
+  check('another plan setting leaves it alone', r.data.plan.list_free === true, r.data && r.data.plan);
+  check('and it is in the activity record', /"list_free":1/.test((read("SELECT after_json FROM audit_log WHERE action = 'plan.settings' AND entity_id = ? ORDER BY id LIMIT 1", F.id)[0] || {}).after_json || ''));
+  r = await EF.list();
+  check('the editor is told there is no fee', r.data.free === true && r.data.fee_cents === 0, r.data);
+  r = await F.c.post('/api/checkouts', { puppy_ids: [percy.id] });
+  check('a page still offering payment cannot charge', r.status === 409 && read('SELECT count(*) AS n FROM checkouts WHERE breeder_id = ?', F.id)[0].n === 0, r.data);
+  r = await EF.checkout();
+  rows = read('SELECT publication_state, payment_state, comp_basis, plan_listed FROM puppies WHERE id = ?', percy.id);
+  check('one already waiting goes up free from the pay button', r.status === 200 && r.data.free === true && r.data.count === 1 && rows[0].publication_state === 'published'
+    && rows[0].payment_state === 'comped' && rows[0].comp_basis === 'free' && !rows[0].plan_listed, { d: r.data, rows });
+  r = await EF.put('wren', pup({ name: 'Wren' }));
+  r = await EF.publish('wren');
+  check('free still needs a photo', r.data.published === false && r.data.reason === 'not_ready', r.data);
+  for (let i = 1; i <= 8; i++) { r = await EF.photo('wren', `puppies/wren-0${i}.jpg`); if (r.data.quality === 'pass') break; }
+  r = await EF.publish('wren');
+  check('a new one goes live with no payment step', r.data.published === true && r.data.is_public === true && r.data.payment_state === 'comped', r.data);
+  r = await F.c.get('/api/listings');
+  check('the portal knows too', r.data.list_free === true, Object.keys(r.data));
+  r = await EF.put('ivy', pup({ name: 'Ivy' }));
+  for (let i = 1; i <= 8; i++) { const q = await EF.photo('ivy', `puppies/ivy-0${i}.jpg`); if (q.data.quality === 'pass') break; }
+  r = await F.c.post('/api/listings/plan', { puppy_ids: [r.data.id] });
+  check('and lists free from its own button', r.status === 200 && r.data.free === true && r.data.listed === 1, r.data);
+  await admin.put(`/api/breeders/${F.id}/plan`, { list_free: false });
+  r = await EF.put('oak', pup({ name: 'Oak' }));
+  for (let i = 1; i <= 8; i++) { const q = await EF.photo('oak', `puppies/oak-0${i}.jpg`); if (q.data.quality === 'pass') break; }
+  r = await EF.publish('oak');
+  check('off again, a new one waits for payment and the free ones stay up', r.data.published === false && r.data.reason === 'no_plan'
+    && read("SELECT count(*) AS n FROM puppies WHERE breeder_id = ? AND payment_state = 'comped' AND publication_state = 'published'", F.id)[0].n === 3, r.data);
+
   // ---------------------------------------------------------------- one kennel cannot reach another
   r = await admin.post(`/api/breeders/${B.id}/listing-key`, {});
   const EB = editor(r.data.key);

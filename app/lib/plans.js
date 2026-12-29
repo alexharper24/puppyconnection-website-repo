@@ -14,6 +14,7 @@
 import { now, ulid, bad, notFound, forbidden, HttpError } from './util.js';
 import { settings, auditStmt, dirtyStmt } from './store.js';
 import { payability, stripeApi } from './payments.js';
+import { listWithoutPayment } from './listing.js';
 import { sendMail, alertOps } from './mail.js';
 
 /** Amber's plans, in her words. Premier is never advertised and shows only where she turned it on. */
@@ -29,6 +30,15 @@ export const USES_PLACE = "plan_listed = 1 AND publication_state = 'published' A
 
 export async function planRow(env, breederId) {
   return env.DB.prepare('SELECT * FROM breeder_plans WHERE breeder_id = ?').bind(breederId).first();
+}
+
+/**
+ * Whether Puppy Connection lists this kennel's puppies free (Alex, 2026-12-29, migrations/0137). Only an
+ * owner turns it on, in the kennel's Plan panel, and it is off for every kennel until one does.
+ */
+export async function listsFree(env, breederId) {
+  const row = await planRow(env, breederId);
+  return !!(row && row.list_free);
 }
 
 export async function placesInUse(env, breederId) {
@@ -69,17 +79,8 @@ const WHY = {
   not_approved: 'This kennel is not approved yet.',
 };
 
-/**
- * Publish puppies under the kennel's plan, with no checkout. actor is { type, email } for the audit.
- *
- * Returns { listed, ids, in_use, limit }. A puppy that is already live is left as it is and not
- * counted. The readiness rules are the paid listing's (a name, a price, enough photos, not in an
- * open checkout), and a puppy that fails them throws 400 with { problems } as createCheckout does.
- * No room throws 409 with { reason } from canPublishWithoutCheckout, and nothing is published.
- * Each write is guarded on the limit as well, so two calls at once cannot go over it. In that
- * race `listed` is lower than asked and `ids` names the puppies that went live.
- */
-export async function publishOnPlan(env, breederId, puppyIds, actor) {
+/** The named puppies of this kennel that can go live now, held to the paid listing's readiness rules. One already live is left out. */
+async function readyToList(env, breederId, puppyIds) {
   if (!Array.isArray(puppyIds) || !puppyIds.length) throw bad('Choose at least one puppy.');
   const ids = [...new Set(puppyIds.map(String))];
   if (ids.length > 100) throw bad('Up to 100 puppies can be listed at once.');
@@ -98,7 +99,32 @@ export async function publishOnPlan(env, breederId, puppyIds, actor) {
     if (why) problems.push({ puppy: pup.name, reason: why }); else todo.push(pup);
   }
   if (problems.length) throw bad('Some puppies cannot be listed yet.', { problems });
+  return { todo, t };
+}
 
+/**
+ * Publish puppies free, for a kennel whose listings Puppy Connection gives away. The same readiness rules
+ * as publishOnPlan, recorded as a free listing (lib/listing.js), so it takes no place on a plan.
+ */
+export async function publishFree(env, breederId, puppyIds, actor) {
+  if (!(await listsFree(env, breederId))) throw new HttpError(409, 'Puppy Connection does not list this kennel\u2019s puppies free.');
+  const { todo } = await readyToList(env, breederId, puppyIds);
+  if (todo.length) await listWithoutPayment(env, todo.map((p) => p.id), actor, 'free', breederId);
+  return { listed: todo.length, ids: todo.map((p) => p.id), free: true };
+}
+
+/**
+ * Publish puppies under the kennel's plan, with no checkout. actor is { type, email } for the audit.
+ *
+ * Returns { listed, ids, in_use, limit }. A puppy that is already live is left as it is and not
+ * counted. The readiness rules are the paid listing's (a name, a price, enough photos, not in an
+ * open checkout), and a puppy that fails them throws 400 with { problems } as createCheckout does.
+ * No room throws 409 with { reason } from canPublishWithoutCheckout, and nothing is published.
+ * Each write is guarded on the limit as well, so two calls at once cannot go over it. In that
+ * race `listed` is lower than asked and `ids` names the puppies that went live.
+ */
+export async function publishOnPlan(env, breederId, puppyIds, actor) {
+  const { todo, t } = await readyToList(env, breederId, puppyIds);
   const can = await canPublishWithoutCheckout(env, breederId, Math.max(1, todo.length));
   if (!todo.length) return { listed: 0, ids: [], in_use: can.in_use, limit: can.limit };
   if (!can.ok) throw new HttpError(409, WHY[can.reason], { reason: can.reason, plan: can.plan, in_use: can.in_use, limit: can.limit, room: can.room });
@@ -516,7 +542,7 @@ export async function adminPlans(env) {
     return { breeder_id: k.breeder_id, business_name: k.business_name || k.email, email: k.email, plan_key: def?.key || null, plan_name: def?.name || null,
       limit: def ? (k.limit_override || def.limit) : null, price_cents: def?.price_cents || null, status: k.status, in_use: k.in_use,
       past_due_since: k.past_due_since, current_period_end: k.current_period_end, stopping: !!k.cancel_at_period_end,
-      premier_enabled: !!k.premier_enabled, limit_override: k.limit_override, ended_at: k.ended_at };
+      premier_enabled: !!k.premier_enabled, list_free: !!k.list_free, limit_override: k.limit_override, ended_at: k.ended_at };
   });
   const active = rows.filter((r) => r.status === 'active' && !r.stopping);
   return { on: plansOn(env), plans: PLANS.map(({ key, name, limit, price_cents }) => ({ key, name, limit, price_cents })), kennels: rows, months,
@@ -526,7 +552,7 @@ export async function adminPlans(env) {
 /** One kennel's plan, for its page in the admin. */
 export async function adminKennelPlan(env, breederId) {
   return (await adminPlans(env)).kennels.find((k) => k.breeder_id === breederId)
-    || { breeder_id: breederId, plan_key: null, plan_name: null, status: null, in_use: 0, premier_enabled: false, limit_override: null };
+    || { breeder_id: breederId, plan_key: null, plan_name: null, status: null, in_use: 0, premier_enabled: false, list_free: false, limit_override: null };
 }
 
 /** Amber turns Premier on or off for a kennel, or sets her own limit for it (blank for the plan's). */
@@ -535,6 +561,7 @@ export async function setPlanSettings(env, breederId, body, actor) {
   if (!b) throw notFound();
   const row = await planRow(env, breederId);
   const premier = body.premier_enabled == null ? (row?.premier_enabled || 0) : (body.premier_enabled ? 1 : 0);
+  const free = body.list_free == null ? (row?.list_free || 0) : (body.list_free === true ? 1 : 0);
   let limit = row?.limit_override ?? null;
   if ('limit_override' in body) {
     limit = body.limit_override === null || body.limit_override === '' ? null : Math.floor(Number(body.limit_override));
@@ -543,11 +570,11 @@ export async function setPlanSettings(env, breederId, body, actor) {
   const t = now();
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO breeder_plans (breeder_id, premier_enabled, limit_override, updated_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT (breeder_id) DO UPDATE SET premier_enabled = excluded.premier_enabled, limit_override = excluded.limit_override, updated_at = excluded.updated_at`,
-    ).bind(breederId, premier, limit, t),
+      `INSERT INTO breeder_plans (breeder_id, premier_enabled, list_free, limit_override, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (breeder_id) DO UPDATE SET premier_enabled = excluded.premier_enabled, list_free = excluded.list_free, limit_override = excluded.limit_override, updated_at = excluded.updated_at`,
+    ).bind(breederId, premier, free, limit, t),
     auditStmt(env, actor.type, actor.email, 'plan.settings', 'breeder', breederId,
-      { premier_enabled: row?.premier_enabled || 0, limit_override: row?.limit_override ?? null }, { premier_enabled: premier, limit_override: limit }),
+      { premier_enabled: row?.premier_enabled || 0, list_free: row?.list_free || 0, limit_override: row?.limit_override ?? null }, { premier_enabled: premier, list_free: free, limit_override: limit }),
   ]);
   return adminKennelPlan(env, breederId);
 }

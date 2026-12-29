@@ -1937,6 +1937,8 @@ ${others.length ? `<section class="band">
     const towns = [...new Set(brs.map((b) => String(b.city || '').trim()).filter(Boolean))];
     const lead = leadOf(shown);
     const price = priceSpan(shown);
+    // The opening is one paragraph, then the puppies, then the rest, so a phone reaches the puppies on its first
+    // screen (Alex, 2026-12-28).
     const pupBody = `<main id="statePuppies">\n<span id="content" tabindex="-1"></span>
 <section class="band" style="padding-bottom:1.4rem">
   <div class="wrap">
@@ -1944,10 +1946,6 @@ ${others.length ? `<section class="band">
     <h1>Puppies for sale in ${esc(S)}</h1>
     <div class="prose" style="margin-top:1rem">
       <p>These are the puppies listed by breeders in ${esc(S)}${towns.length ? `, from ${esc(towns.slice(0, 6).join(', ').replace(/, ([^,]*)$/, ' and $1'))}` : ''}. Each one is raised and sold by the breeder named on its page, and you connect with that breeder or their designated representative.</p>
-      ${breedsHere.length ? `<p>Breeds listed in ${esc(S)} right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}
-      ${stateFacts(shown)}
-      <p>Before you choose, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>, and ask the breeder about the parents, their health testing and what the puppy goes home with.</p>
-      <p>See the <a href="${pageFor.stateBreeders(S)}">dog breeders in ${esc(S)}</a> who list here, or <a href="puppies.html">every puppy on Puppy Connection</a>.${S === 'Indiana' ? ` Coming from the Fort Wayne area? See the <a href="${pageFor.nearFortWayne}">puppies near Fort Wayne</a>.` : ''}</p>
     </div>
   </div>
 </section>
@@ -1955,6 +1953,16 @@ ${others.length ? `<section class="band">
   <div class="wrap">
     <div class="sec-head"><div><p class="eyebrow">${open.length ? 'Available now' : 'Recently listed'}</p><h2>Puppies in ${esc(S)}</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
     ${grid(shown, `No puppies are listed in ${esc(S)} at the moment.`)}
+  </div>
+</section>
+<section class="band" id="about-these-puppies">
+  <div class="wrap">
+    <div class="prose no-cap">
+      ${breedsHere.length ? `<p>Breeds listed in ${esc(S)} right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}
+      ${stateFacts(shown)}
+      <p>Before you choose, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>, and ask the breeder about the parents, their health testing and what the puppy goes home with.</p>
+      <p>See the <a href="${pageFor.stateBreeders(S)}">dog breeders in ${esc(S)}</a> who list here, or <a href="puppies.html">every puppy on Puppy Connection</a>.${S === 'Indiana' ? ` Coming from the Fort Wayne area? See the <a href="${pageFor.nearFortWayne}">puppies near Fort Wayne</a>.` : ''}</p>
+    </div>
   </div>
 </section>
 </main>`;

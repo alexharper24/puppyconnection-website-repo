@@ -278,6 +278,16 @@ async function part1() {
     fs.writeFileSync(f, Buffer.from(b64, 'base64'));
   }
   const g = build({ dataDir, out, guides: path.join(APP, 'dev/fixtures/guides') });
+  // Every breed listed on 2026-12-28 has its questions written, so the layout of a breed without them is checked on a
+  // second build, from the same files cut back to their intro and four points.
+  const plainDir = path.join(TMP, 'plain-breeds'), plainOut = path.join(TMP, 'out-plain');
+  fs.mkdirSync(plainDir, { recursive: true });
+  for (const f of fs.readdirSync(path.join(APP, 'content/breeds')).filter((x) => x.endsWith('.md'))) {
+    const t = fs.readFileSync(path.join(APP, 'content/breeds', f), 'utf8').replace(/\r\n/g, '\n');
+    fs.writeFileSync(path.join(plainDir, f), t.split('\n## ')[0].trimEnd() + '\n');
+  }
+  build({ dataDir, out: plainOut, guides: path.join(APP, 'dev/fixtures/guides'), highlights: plainDir });
+  const plainPage = (slug) => fs.readFileSync(path.join(plainOut, `breed-${slug}.html`), 'utf8');
   const pupCount = JSON.parse(fs.readFileSync(path.join(dataDir, 'data/puppies.json'), 'utf8')).length;
   check('the generator builds one page per puppy, breed and breeder, and two per state', g.puppies === pupCount && g.states >= 1 && g.pages === pupCount + g.breeds + g.breederPages + 6 + INFO_PAGES.length + 2 * g.states + g.guides + g.topics + (g.guides + g.topics ? 1 : 0) + g.cities, JSON.stringify(g));
   const chk = siteChecks(out);
@@ -308,7 +318,7 @@ async function part1() {
   check('the breeder page shows the logo, kennel photo, breeds raised and Facebook page (plan P2.3)',
     kennel.includes('src="brand/test-kennel-id/logo?size=card&amp;v=01testlogo"') && kennel.includes('src="brand/test-kennel-id/kennel?v=testkennel"')
     && kennel.includes('href="breed-havanese.html">Havanese') && kennel.includes('facebook.com/publishtestkennel') && kennel.includes('Visits by appointment.'));
-  const guide = fs.readFileSync(path.join(out, 'breed-cocker-spaniel.html'), 'utf8');
+  const guide = plainPage('cocker-spaniel');
   const guideText = JSON.parse(fs.readFileSync(path.join(dataDir, 'data/breeds.json'), 'utf8')).find((b) => b.slug === 'cocker-spaniel').guide[0];
   // A breed with a content/breeds highlights file opens with that intro instead of the guide's own
   // (breed page option 2, 2026-10-11), so the guide's first paragraph shows only on a breed without one.
@@ -322,7 +332,7 @@ async function part1() {
   const havGuide = fs.existsSync(path.join(out, 'guide-havanese-price.html')) ? fs.readFileSync(path.join(out, 'guide-havanese-price.html'), 'utf8') : '';
   check('a guide line starting "## " becomes a section heading on the guide page', havGuide.includes('<h2>How much is a Havanese puppy?</h2>'));
   check('the guide figures fill from the listings and leave no token behind', /Havanese puppies listed on Puppy Connection right now are priced (at|from) \$/.test(havGuide) && /mothers weigh \d/.test(havGuide) && !havGuide.includes('{{'));
-  check('the breed page carries the price range of the puppies shown, and says breeders set their prices (layout of 2026-12-27)', /<p class="bp-sub">\$[\d,.]+( to \$[\d,.]+)? <span>/.test(hav) && hav.includes('Each breeder sets their own price.'));
+  check('the breed page carries the price range of the puppies shown, and says breeders set their prices (layout of 2026-12-27)', /<p class="bp-sub">\$[\d,.]+( to \$[\d,.]+)? <span>/.test(plainPage('havanese')) && plainPage('havanese').includes('Each breeder sets their own price.'));
   const inPups = fs.readFileSync(path.join(out, 'puppies-for-sale-in-indiana.html'), 'utf8');
   const inBreeders = fs.readFileSync(path.join(out, 'dog-breeders-in-indiana.html'), 'utf8');
   check('Indiana gets a "puppies for sale in" page listing the puppies of breeders there', inPups.includes('<title>Puppies for Sale in Indiana | Puppy Connection</title>') && inPups.includes('<h1>Puppies for sale in Indiana</h1>') && inPups.includes('puppy-pepper-havanese-test.html') && inPups.includes('"@type":"ItemList"'));
@@ -390,7 +400,13 @@ async function part1() {
   const six = ['pomeranian', 'yorkshire-terrier', 'miniature-schnauzer', 'cavapoo', 'miniature-dachshund', 'golden-retriever'].map((x) => path.join(out, `breed-${x}.html`)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8'));
   check('a breed page with questions has eight facts, both boxes, similar breeds and one-at-a-time folds, with no placeholder note', six.length > 0 && six.every((h) => (h.match(/<dt>/g) || []).length === 8 && h.includes('id="about-breed"') && h.includes('id="questions"')
     && h.includes('<h2>Similar breeds</h2>') && (h.match(/class="bp-q"/g) || []).length > 8 && (h.match(/class="bp-q"/g) || []).length === (h.match(/<details class="bp-q" name="breed">/g) || []).length && !/From Amber/.test(h) && !h.includes('{{') && h.includes('"@type":"FAQPage"')), String(six.length));
-  check('a breed page without questions has the same layout, with no empty box or link to one', hav.includes('class="bp"') && hav.includes('id="about-breed"') && hav.includes('<h2>Similar breeds</h2>') && !hav.includes('bp-two') && !hav.includes('#questions') && !hav.includes('breed-top'));
+  const plainHav = plainPage('havanese');
+  check('a breed page without questions has the same layout, with no empty box or link to one', plainHav.includes('class="bp"') && plainHav.includes('id="about-breed"') && plainHav.includes('<h2>Similar breeds</h2>') && !plainHav.includes('bp-two') && !plainHav.includes('#questions') && !plainHav.includes('breed-top'));
+  // A sentence naming a breed page this build does not write drops out, and the guide across breeds keeps its link.
+  const builtBreeds = fs.readdirSync(out).filter((f) => /^breed-.*\.html$/.test(f));
+  const strayBreedLinks = builtBreeds.flatMap((f) => [...fs.readFileSync(path.join(out, f), 'utf8').matchAll(/href="(breed-[a-z0-9-]+\.html)/g)].map((m) => m[1])).filter((x) => !builtBreeds.includes(x));
+  check('no breed page links a breed page that was not built', strayBreedLinks.length === 0, [...new Set(strayBreedLinks)].join(' '));
+  check('the Havanese answer on allergies links the low-shedding guide', hav.includes('href="guide-low-shedding-puppies.html">low-shedding puppies guide</a>'));
   // Alex, 2026-12-28: four titles take the name buyers type, every breed page says who sells, and the English Bulldog
   // description opens with the breeders and never shows a price below the listing's.
   const breedHtml = (x) => { const f = path.join(out, `breed-${x}.html`); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; };
@@ -406,7 +422,7 @@ async function part1() {
   const guideDesc = (x) => (fs.readFileSync(path.join(bullGuides, `guide-english-bulldog-${x}.html`), 'utf8').match(/<meta name="description" content="([^"]*)"/) || [])[1] || '';
   check('the English Bulldog guide descriptions answer their question, with whole-dollar prices and no token left', /^(English Bulldog puppies here are priced (at )?\$[\d,]+( to \$[\d,]+)?\. )?See what drives/.test(guideDesc('price')) && /8 to 10 years/.test(guideDesc('lifespan')), `${guideDesc('price')} | ${guideDesc('lifespan')}`);
   check('a draft guide builds nothing', !fs.existsSync(path.join(out, 'guide-cocker-spaniel-shedding.html')));
-  check('the breed page shows a guides panel linking the guide, and no section on the topic the guide now covers', cocker.includes('id="guides"') && cocker.includes('href="guide-cocker-spaniel-size.html">How big does a Cocker Spaniel get?</a>') && !cocker.includes('<h2>How big does a Cocker Spaniel get full grown?</h2>'));
+  check('the breed page shows a guides panel linking the guide, and no section on the topic the guide now covers', guide.includes('id="guides"') && guide.includes('href="guide-cocker-spaniel-size.html">How big does a Cocker Spaniel get?</a>') && cocker.includes('href="guide-cocker-spaniel-size.html">How big does a Cocker Spaniel get?</a>') && !cocker.includes('<h2>How big does a Cocker Spaniel get full grown?</h2>'));
   check('the old one-page guide in breeds.guide is off the breed page, and its panel links the guide page', !hav.includes('<h2>How much is a Havanese puppy?</h2>') && !hav.includes('{{') && hav.includes('href="guide-havanese-price.html"'));
   check('the guides hub lists the guide, and the footer and sitemap reach it', fs.existsSync(path.join(out, 'guides.html')) && fs.readFileSync(path.join(out, 'guides.html'), 'utf8').includes('guide-cocker-spaniel-size.html') && hav.includes('href="guides.html"') && sm.includes('guide-cocker-spaniel-size.html'));
   if (fs.existsSync(path.join(out, 'breed-munchkin-bernedoodle.html')) &&fs.existsSync(path.join(out, 'breed-mini-bernedoodle.html'))) {

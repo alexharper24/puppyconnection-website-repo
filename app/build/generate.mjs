@@ -1530,7 +1530,10 @@ ${shownMates.length ? `<section class="band band-warm">
   const LINK = /\[([^\]]+)\]\(([a-z0-9-]+\.html)\)/g;
   // A guide can be unpublished and a state page goes when its last breeder does, so a sentence linking a page
   // this build does not write drops out. A broken link would fail site-checks and stop the publish.
-  const linkBuilt = (file) => (/^guide-/.test(file) ? GUIDES.some((g) => pageFor.guide(g.slug) === file)
+  // A breed page goes too when nobody lists the breed and it has no guide text (2026-12-28).
+  const TOPIC_FILES = loadTopics(topics).filter((t) => t.published).map((t) => pageFor.guide(t.slug));
+  const linkBuilt = (file) => (/^guide-/.test(file) ? GUIDES.some((g) => pageFor.guide(g.slug) === file) || TOPIC_FILES.includes(file)
+    : /^breed-/.test(file) ? listedBreeds.some((b) => pageFor.breed(b.slug) === file)
     : /^puppies-for-sale-in-/.test(file) ? statesListed.some((st) => pageFor.statePuppies(st) === file) : true);
   const pushFill = (t, tokens) => String(t).replace(/\{\{(\w+)\}\}/g, (m, k) => {
     if (!(k in tokens)) throw new Error(`breed page: unknown figure ${m}`);

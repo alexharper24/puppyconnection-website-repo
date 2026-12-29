@@ -216,7 +216,7 @@
     document.documentElement.classList.remove('fair-stale');
   })();
 
-  /* A long list of puppies written into the page shows its first 40 and adds 40 at a time (Alex, 2026-12-29), as the
+  /* A long list of puppies written into the page shows its first 20 and adds 20 at a time (Alex, 2026-12-29), as the
      Puppies page does. The button is made here, so with the script off every puppy shows. A hidden card's photo is
      never downloaded. */
   [].forEach.call(document.querySelectorAll('[data-more]'), function (g) {
@@ -238,13 +238,12 @@
     paint();
   });
 
-  /* The row of states slides sideways on a phone, so the state being read is brought into view. The first link
-     stays in place while the rest slide under it (css/style.css), so the way back is always there. */
+  /* The state drop-down opens by itself. A click elsewhere or Escape closes it. */
   (function () {
-    var on = document.querySelector('.state-row [aria-current]');
-    if (!on) return;
-    var row = on.parentNode, past = on.getBoundingClientRect().right + 16 - row.getBoundingClientRect().right;
-    if (past > 0) row.scrollLeft += past;
+    var d = document.querySelector('.state-pick details');
+    if (!d) return;
+    document.addEventListener('click', function (e) { if (!d.contains(e.target)) d.open = false; });
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary').focus(); } });
   })();
 
   /* ---------- card ---------- */
@@ -665,21 +664,23 @@
        Each field is [value, menu text, tag text]. An empty value is the field's resting
        state, shown under the field's label, so "Available only" is the default. */
     var FIELDS = {
+      state: { label: 'All states', title: 'State', any: 'All states', opts: [] },
       breed: { label: 'Breed', any: 'Any breed', opts: [] },
       max: { label: 'Price', any: 'Any price', opts: [['1500', 'Up to $1,500', 'Up to $1,500'], ['2000', 'Up to $2,000', 'Up to $2,000'], ['2500', 'Up to $2,500', 'Up to $2,500'], ['3500', 'Up to $3,500', 'Up to $3,500']] },
       show: { label: 'Available only', any: 'Available only', opts: [ONLY ? ['all', 'Include adopted puppies', 'Including adopted'] : ['all', 'Include pending and adopted', 'Including pending and adopted']] }
     };
     // The Fort Wayne page (ONLY) keeps its pending puppies, which its own HTML lists too.
     var offered = function (l) { return ONLY ? !isPlaced(l) : isAvailable(l); };
-    var KEYS = Object.keys(FIELDS);
     var head = document.querySelector('#availHead');
+    // A city page's bar has no State field, since its puppies are all in one state.
+    var KEYS = Object.keys(FIELDS).filter(function (k) { return head.querySelector('button.ft[data-k="' + k + '"]'); });
     var fEmpty = document.querySelector('.f-empty');
     var scrim = document.querySelector('.f-scrim'), fsheet = document.querySelector('.f-sheet');
     var sheetBody = fsheet.querySelector('.f-sheet-body');
     var LENS = head.querySelector('.ft-search svg').outerHTML;
     fEmpty.insertAdjacentHTML('beforebegin', '<p class="f-breed" hidden></p>');
     var fBreed = document.querySelector('.f-breed');
-    var blank = function () { return { breed: '', max: '', show: '', name: '' }; };
+    var blank = function () { return { state: '', breed: '', max: '', show: '', name: '' }; };
     var state = blank();
     var asked = qs('breed') || '';
     // The home page search sends a breed's name, and a filtered address carries its slug.
@@ -693,12 +694,21 @@
       if (!FIELDS.max.opts.some(function (o) { return o[0] === state.max; })) FIELDS.max.opts.push([state.max, 'Up to ' + money(askedMax), 'Up to ' + money(askedMax)]);
     }
     if (qs('q')) state.name = qs('q');
+    var askedState = !ONLY && L.filter(function (l) { return l.state && slugify(l.state) === qs('state'); })[0];
+    if (askedState) state.state = askedState.state;
 
     /* A breed's count follows the availability choice, so "Mini Aussiedoodle (8)" never
        opens onto an empty grid because all eight have gone home. */
     var countBreeds = function () {
       var n = {};
-      L.forEach(function (l) { if (state.show || offered(l)) n[l.breed] = (n[l.breed] || 0) + 1; });
+      var s = {}, order = window.PC_STATES || [];
+      L.forEach(function (l) {
+        if (!state.show && !offered(l)) return;
+        if (!state.state || l.state === state.state) n[l.breed] = (n[l.breed] || 0) + 1;
+        if (l.state && (!state.breed || l.breed === state.breed)) s[l.state] = 1;
+      });
+      if (state.state) s[state.state] = 1;
+      FIELDS.state.opts = Object.keys(s).sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); }).map(function (x) { return [x, x, x]; });
       FIELDS.breed.opts = BREEDS.filter(function (b) { return n[b.name] || b.name === state.breed; })
         .map(function (b) { return [b.name, b.name, b.name]; });
     };
@@ -710,7 +720,7 @@
     var fillSheet = function () {
       var html = '';
       KEYS.forEach(function (k) {
-        var title = k === 'show' ? 'Availability' : FIELDS[k].label;
+        var title = k === 'show' ? 'Availability' : FIELDS[k].title || FIELDS[k].label;
         html += '<div class="f-group"><h3>' + title + '</h3><div class="f-chips">' +
           [['', FIELDS[k].any, FIELDS[k].any]].concat(FIELDS[k].opts).map(function (x) {
             return '<button type="button" class="f-chip" data-k="' + k + '" data-v="' + esc(x[0]) + '" aria-pressed="' + (state[k] === x[0]) + '">' + esc(x[2]) + '</button>';
@@ -732,7 +742,7 @@
       KEYS.forEach(function (k) {
         if (!state[k]) return;
         n++;
-        html += '<span class="ft-wrap"><span class="ft on">' + esc(shortOf(k)) + '</span><button type="button" class="ft-x" data-clear="' + k + '" aria-label="Clear ' + FIELDS[k].label.toLowerCase() + '">&times;</button></span>';
+        html += '<span class="ft-wrap"><span class="ft on">' + esc(shortOf(k)) + '</span><button type="button" class="ft-x" data-clear="' + k + '" aria-label="Clear ' + (FIELDS[k].title || FIELDS[k].label).toLowerCase() + '">&times;</button></span>';
       });
       if (state.name) {
         n++;
@@ -746,7 +756,7 @@
 
     /* Render in pages. Building 200 cards with 200 images on every filter
        change is what made selection feel sluggish. */
-    var PAGE = 40;
+    var PAGE = 20;
     var shown = PAGE;
     var current = [];
 
@@ -763,6 +773,7 @@
       countBreeds();
       var q = state.name.trim().toLowerCase();
       current = L.filter(function (l) {
+        if (state.state && l.state !== state.state) return false;
         if (state.breed && l.breed !== state.breed) return false;
         if (state.max && (l.price || 0) > +state.max) return false;
         if (!state.show && !offered(l)) return false;
@@ -779,7 +790,7 @@
       var showBtn = fsheet.querySelector('.f-show');
       if (showBtn) showBtn.textContent = current.length ? 'Show puppies' : 'No matches';
       var h = document.querySelector('#browseTitle');
-      if (h) h.textContent = state.breed ? state.breed + ' puppies for sale' : 'Puppies for sale';
+      if (h) h.textContent = (state.breed ? state.breed + ' puppies for sale' : 'Puppies for sale') + (state.state ? ' in ' + state.state : '');
       var br = BREEDS.filter(function (b) { return b.name === state.breed; })[0];
       fBreed.hidden = !br;
       fBreed.innerHTML = br ? '<a href="' + pageHref('breed', br.slug) + '">Learn more about the ' + esc(br.name) + '</a>' : '';
@@ -792,7 +803,7 @@
       try {
         var u = new URL(location.href), p = u.searchParams;
         var b = BREEDS.filter(function (x) { return x.name === state.breed; })[0];
-        [['breed', b && b.slug], ['max', state.max], ['q', state.name.trim()]].forEach(function (x) {
+        [['state', state.state && slugify(state.state)], ['breed', b && b.slug], ['max', state.max], ['q', state.name.trim()]].forEach(function (x) {
           if (x[1]) p.set(x[0], x[1]); else p.delete(x[0]);
         });
         History.prototype.replaceState.call(history, history.state, '', u.pathname + u.search + u.hash);

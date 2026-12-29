@@ -207,11 +207,44 @@
   /* A state puppies page is written at the last publish, so on a later day its cards move into that day's order. */
   (function () {
     var g = document.querySelector('[data-fair-day]'), today = indianaDay(new Date());
-    if (!g || +g.getAttribute('data-fair-day') === today) return;
+    if (!g) return;
+    if (+g.getAttribute('data-fair-day') === today) return;
     fairOrder([].map.call(g.children, function (el) {
       var f = (el.getAttribute('data-fair') || '').split('|');
       return { slug: f[0], breeder_slug: f[1], breed: f[2], status: f[3], listed: f[4], el: el };
     }), today).forEach(function (l) { g.appendChild(l.el); });
+    document.documentElement.classList.remove('fair-stale');
+  })();
+
+  /* A long list of puppies written into the page shows its first 40 and adds 40 at a time (Alex, 2026-12-29), as the
+     Puppies page does. The button is made here, so with the script off every puppy shows. A hidden card's photo is
+     never downloaded. */
+  [].forEach.call(document.querySelectorAll('[data-more]'), function (g) {
+    var step = +g.getAttribute('data-more'), cards = [].slice.call(g.children), shown = step;
+    if (!(step > 0) || cards.length <= step) return;
+    var row = document.createElement('div'), btn = document.createElement('button');
+    row.className = 'more-row'; btn.type = 'button';
+    row.appendChild(btn); g.parentNode.insertBefore(row, g.nextSibling);
+    var paint = function () {
+      cards.forEach(function (c, i) { c.hidden = i >= shown; });
+      row.hidden = shown >= cards.length;
+      btn.textContent = 'Show ' + Math.min(cards.length - shown, step) + ' more';
+    };
+    btn.addEventListener('click', function () {
+      var first = cards[shown];
+      shown += step; paint();
+      if (first) first.focus({ preventScroll: true });
+    });
+    paint();
+  });
+
+  /* The row of states slides sideways on a phone, so the state being read is brought into view. The first link
+     stays in place while the rest slide under it (css/style.css), so the way back is always there. */
+  (function () {
+    var on = document.querySelector('.state-row [aria-current]');
+    if (!on) return;
+    var row = on.parentNode, past = on.getBoundingClientRect().right + 16 - row.getBoundingClientRect().right;
+    if (past > 0) row.scrollLeft += past;
   })();
 
   /* ---------- card ---------- */
@@ -260,13 +293,14 @@
   }
   /* On the home page the grids sit below the hero photo, so none of their cards competes with it
      for the first download (Alex, 2026-11-01, PageSpeed). */
-  var eagerCards = document.querySelector('#homeFeatured') ? 0 : 8;
+  var eagerCards = document.querySelector('#homeFeatured') ? 0 : PHONE.matches ? 2 : 4;
   function renderInto(sel, list, emptyMsg) {
     var el = document.querySelector(sel);
     if (!el) return;
     cardIndex = 0;
     el.innerHTML = list.length ? list.map(card).join('')
       : '<p class="empty">' + (emptyMsg || 'No puppies match those filters just now. Try widening your search.') + '</p>';
+    document.documentElement.classList.remove('fair-stale');
   }
 
   /* Once the page is settled, quietly warm a small, capped set of images the

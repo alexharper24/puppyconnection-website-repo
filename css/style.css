@@ -581,7 +581,7 @@ body::before{content:"";position:absolute;top:0;left:0;right:0;height:var(--hdr-
 
 /* Home page grids on a phone: two across, the first eight shown and "Show more" for the
    rest (js/main.js, reveal). A card sets its own display, so a hidden one needs saying. */
-.home-grid > [hidden]{display:none}
+:is(.home-grid,[data-more]) > [hidden],.more-row[hidden]{display:none}
 .reveal-row{justify-content:center}
 /* The home grids arrive holding placeholder cards of the real cards' shape, twelve on a computer and
    eight on a phone, and the script swaps the real ones in, so nothing below moves as the page fills.
@@ -593,22 +593,28 @@ body::before{content:"";position:absolute;top:0;left:0;right:0;height:var(--hdr-
 .reveal-row > [hidden]{display:none}
 @media(max-width:760px){.home-grid > .is-skel:nth-child(n+9){display:none}.reveal-row{min-height:44px}}
 @media(max-width:760px){
-  .home-grid,.grid-4.cols-4{grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
+  :is(.home-grid,.grid-4.cols-4,.two-up){grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
   /* At two across a card is about 170px wide, so the price and the ready date stack rather
      than squeezing the date onto three lines beside the price. */
   /* Portrait 4:5 photos, Teapup's tile shape, and a shorter text block, so the photo leads the
      card (Alex chose this, option B, 2026-10-07). js/main.js asks for each photo at 4:5. */
-  .home-grid .card-media,.grid-4.cols-4 .card-media{aspect-ratio:4/5}
-  .home-grid .card-media img,.grid-4.cols-4 .card-media img{object-position:center}
-  .home-grid .card-body,.grid-4.cols-4 .card-body{padding:.6rem .7rem .75rem;gap:.15rem}
-  .home-grid .card-name,.grid-4.cols-4 .card-name{font-size:1.02rem;line-height:1.15}
-  .home-grid .card-breed,.grid-4.cols-4 .card-breed{font-size:max(.74rem,12px);letter-spacing:.06em}
-  .home-grid .card-foot,.grid-4.cols-4 .card-foot{flex-direction:column;align-items:flex-start;gap:0;padding-top:.35rem}
-  .home-grid .price,.grid-4.cols-4 .price{font-size:1.02rem}
-  .home-grid .card-ready,.grid-4.cols-4 .card-ready{white-space:nowrap;font-size:max(.68rem,12px);letter-spacing:.04em}
-  .home-grid .tag,.grid-4.cols-4 .tag{font-size:max(.62rem,12px);padding:.25rem .4rem;left:.45rem}
-  .home-grid .tag:not(.tag-litter),.grid-4.cols-4 .tag:not(.tag-litter){top:.45rem}
-  .home-grid .tag-litter,.grid-4.cols-4 .tag-litter{bottom:.45rem}
+  :is(.home-grid,.grid-4.cols-4,.two-up) .card-media{aspect-ratio:4/5}
+  :is(.home-grid,.grid-4.cols-4,.two-up) .card-media img{object-position:center}
+  :is(.home-grid,.grid-4.cols-4,.two-up) .card-body{padding:.6rem .7rem .75rem;gap:.15rem}
+  :is(.home-grid,.grid-4.cols-4,.two-up) .card-name{font-size:1.02rem;line-height:1.15}
+  :is(.home-grid,.grid-4.cols-4,.two-up) .card-breed{font-size:max(.74rem,12px);letter-spacing:.06em}
+  :is(.home-grid,.grid-4.cols-4,.two-up) .card-foot{flex-direction:column;align-items:flex-start;gap:0;padding-top:.35rem}
+  :is(.home-grid,.grid-4.cols-4,.two-up) .price{font-size:1.02rem}
+  :is(.home-grid,.grid-4.cols-4,.two-up) .card-ready{white-space:nowrap;font-size:max(.68rem,12px);letter-spacing:.04em}
+  :is(.home-grid,.grid-4.cols-4,.two-up) .tag{font-size:max(.62rem,12px);padding:.25rem .4rem;left:.45rem}
+  :is(.home-grid,.grid-4.cols-4,.two-up) .tag:not(.tag-litter){top:.45rem}
+  :is(.home-grid,.grid-4.cols-4,.two-up) .tag-litter{bottom:.45rem}
+  /* A puppy card written into the page carries its phone position beside its desktop one, and a tall photo fills the
+     tile here instead of sitting whole over a blurred copy, as js/main.js draws it. */
+  .two-up .card-media img[style*="--pos-tall"]{object-position:var(--pos-tall)!important}
+  .two-up .card-media.is-whole img{object-fit:cover}
+  .two-up .card-media.is-whole::before{content:none}
+  .two-up .card-body > .card-ready{white-space:normal}
 }
 
 /* demo watermark */
@@ -962,7 +968,10 @@ aside .guide-panel{margin-top:1rem}
   .bp-list>.wrap::before{margin-bottom:1rem}
   .bp-top{grid-template-columns:1fr;gap:1rem}
   .bp-jump{justify-content:space-between;gap:.5rem;margin:-.2rem 0 .4rem}
-  .bp-pups{grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem .6rem}
+  /* Two across and up to 40 before the button, as every other list of puppies on a phone (Alex, 2026-12-29). */
+  .bp-pups{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1rem .8rem}
+  .bp-pups:not(.is-all)>a:nth-child(n+13){display:block}
+  .bp-pups:not(.is-all)>a:nth-child(n+41),.bp-more.is-few{display:none}
   .bp-sub a{display:block;width:max-content;padding:.3rem 0}
   .bp-sub span:last-of-type{display:none}
   .bp-more{width:100%}
@@ -1289,6 +1298,26 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
   .state-top.has-photo{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
   .state-photo{display:block}
 }
+.state-photo details{display:inline;margin-left:.5rem}
+.state-photo summary{display:inline;cursor:pointer;text-decoration:underline;list-style:none}
+.state-photo summary::-webkit-details-marker{display:none}
+.state-photo details[open]{display:block;margin:.2rem 0 0}
+/* All puppies and each state in one row, one line high on a phone, where it slides sideways (Alex, 2026-12-29). */
+.state-row{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1.2rem}
+.lede + .state-row{margin:1.1rem 0 0}
+.state-row a{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 .9rem;border:1.5px solid var(--line-strong);border-radius:4px;background:#fff;color:var(--ink);font-weight:600;font-size:.95rem;text-decoration:none}
+.state-row a:hover{border-color:var(--sage)}
+.state-row a[aria-current]{background:var(--sage);border-color:var(--sage);color:#fff}
+@media(max-width:760px){
+  .state-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(var(--gut) * -1)!important;padding-inline:var(--gut)}
+  .state-row::-webkit-scrollbar{display:none}
+  .state-row a:first-child{position:sticky;left:0;z-index:1;box-shadow:-.6rem 0 0 var(--paper),calc(var(--gut) * -1.4) 0 0 var(--paper),.5rem 0 0 var(--paper)}
+}
+/* The Puppies page's opening runs two thirds of the way across a computer screen (Alex, 2026-12-29). */
+@media(min-width:941px){#browse .lede{max-width:66.667%}}
+/* A list built on an earlier day waits for the day's order (generate.mjs staleDay). The height keeps what is below it still. */
+.fair-stale :is([data-fair-day],#results){min-height:150vh}
+.fair-stale :is([data-fair-day],#results) > *{display:none}
 /* Room for the Contact Us button, which covered Privacy and Listing terms at the end of the page. */
 @media(min-width:701px){.foot-base{padding-right:10.5rem}}
 

@@ -48,6 +48,7 @@ export function fileList() {
     ['build/page-dates.mjs', 'app/build/page-dates.mjs'],
     ['build/page-dates-start.json', 'app/build/page-dates-start.json'],
     ['build/state-shapes.json', 'app/build/state-shapes.json'],
+    ['build/breeder-cards.json', 'app/build/breeder-cards.json'],
     ['build/legacy-pages.tsv', 'app/build/legacy-pages.tsv'],
     ['build/legacy-products.txt', 'app/build/legacy-products.txt'],
     ['build/ci-build.sh', 'app/build/ci-build.sh'],

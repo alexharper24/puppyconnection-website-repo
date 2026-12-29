@@ -65,11 +65,12 @@ const stateShape = (S) => {
 //   michigan      Commons "Lake Michigan Sleeping Bear Dunes.jpg", CC BY 2.0
 //   missouri      Commons "Alley Spring mill cfriese1.jpg", CC BY 2.0
 //   pennsylvania  Commons "US Route 222 (4) (20192946586).jpg", CC BY 2.0
-// CC BY asks for the author, the license and a note that the photo was changed, so the caption carries all three.
-const CC_BY = '<a href="https://creativecommons.org/licenses/by/2.0/" rel="license noopener" target="_blank">CC BY 2.0</a>, cropped';
+// The caption names the place only, with no link to anyone's site (Alex, 2026-12-29). CC BY still asks for the author, the
+// license and a note that the photo was changed, so those three states carry a closed "Photo credit" line in plain text.
+const CC_BY = 'CC BY 2.0 (creativecommons.org/licenses/by/2.0), cropped';
 const STATE_PHOTOS = {
-  Indiana: { place: "The Red Barn at St. Patrick's Farm in South Bend, Indiana", by: 'Carol M. Highsmith, Library of Congress' },
-  Illinois: { place: 'Wildflowers at Midewin National Tallgrass Prairie, Illinois', by: 'U.S. Forest Service' },
+  Indiana: { place: "The Red Barn at St. Patrick's Farm in South Bend, Indiana" },
+  Illinois: { place: 'Wildflowers at Midewin National Tallgrass Prairie, Illinois' },
   Michigan: { place: 'Lake Michigan from Empire Bluffs, Sleeping Bear Dunes, Michigan', by: 'Rachel Kramer', license: CC_BY },
   Missouri: { place: 'Alley Mill in the Ozarks, Missouri', by: 'Christopher Friese', license: CC_BY },
   Pennsylvania: { place: 'Farm in West Earl Township, Lancaster County, Pennsylvania', by: 'Nicholas A. Tonelli', license: CC_BY },
@@ -82,7 +83,7 @@ const statePicture = (S) => {
     return `${f}?v=${createHash('sha1').update(fs.readFileSync(path.join(templatesDir(), f))).digest('hex').slice(0, 8)}`;
   };
   const place = v.place.replace(/'/g, '&#39;');
-  return `<figure class="state-photo"><picture><source media="(max-width:940px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><img src="${src(720)}" srcset="${src(720)} 720w, ${src(1360)} 1360w" sizes="(max-width:1650px) 43vw, 690px" width="1360" height="906" alt="${place}" decoding="async"></picture><figcaption>${place}. Photo: ${v.by}${v.license ? `, ${v.license}` : ''}</figcaption></figure>`;
+  return `<figure class="state-photo"><picture><source media="(max-width:940px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><img src="${src(720)}" srcset="${src(720)} 720w, ${src(1360)} 1360w" sizes="(max-width:1650px) 43vw, 690px" width="1360" height="906" alt="${place}" decoding="async"></picture><figcaption>${place}${v.license ? `<details><summary>Photo credit</summary>${v.by}, ${v.license}</details>` : ''}</figcaption></figure>`;
 };
 const stateTop = (S) => (STATE_PHOTOS[S] ? 'state-top has-photo' : 'state-top');
 const CONCEPT_BASE = 'https://alexharper24.github.io/puppyconnection-website-repo/';
@@ -232,6 +233,9 @@ function slideSources(photo) {
 // unseen on every phone visit to a breed or guide page). Widths are the files' real ones, never above the photo's own.
 const BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 function sidePhoto(photo, w, h, alt, { sizes = '40vw', style = null, lcp = false, wh = false } = {}) {
+  // A breeder's own kennel photo is stored as uploaded, up to 820 KB, so Cloudflare makes a 1,200 px copy of it the
+  // first time it is asked for, as slideSources does (performance audit 2026-12-29).
+  const kennel = /^brand\/[\w-]+\/kennel/.test(photo.src || '') ? `/cdn-cgi/image/width=1200,format=auto,onerror=redirect/${photo.src}` : '';
   const W = photo.w || 1600;
   let cands = [];
   if (photo.local) cands = [[photo.small, Math.min(400, W)], [photo.card, Math.min(800, W)], [photo.src, Math.min(1600, W)]];
@@ -243,7 +247,7 @@ function sidePhoto(photo, w, h, alt, { sizes = '40vw', style = null, lcp = false
   cands = cands.filter(([u], i) => u && cands.findIndex(([, x]) => x === cands[i][1]) === i);
   const set = cands.length > 1 ? ` srcset="${esc(cands.map(([u, x]) => `${u} ${x}w`).join(', '))}" sizes="${sizes}"` : '';
   const pos = style == null ? (objectPosition(photo, w, h) ? `object-position:${objectPosition(photo, w, h)}` : '') : style;
-  return `<picture><source media="(max-width:940px)" srcset="${BLANK_GIF}"><img src="${esc(fill(photo, w, h))}"${set}${pos ? ` style="${pos}"` : ''} alt="${esc(alt)}"${wh ? ` width="${w}" height="${h}"` : ''}${lcp ? ' fetchpriority="high"' : ''} decoding="async"></picture>`;
+  return `<picture><source media="(max-width:940px)" srcset="${BLANK_GIF}"><img src="${esc(kennel || fill(photo, w, h))}"${set}${pos ? ` style="${pos}"` : ''} alt="${esc(alt)}"${wh ? ` width="${w}" height="${h}"` : ''}${lcp ? ' fetchpriority="high"' : ''} decoding="async"></picture>`;
 }
 
 export const pageFor = { puppy: (s) => `puppy-${s}.html`, breed: (s) => `breed-${s}.html`, breeder: (s) => `breeder-${s}.html`, guide: (s) => `guide-${s}.html` };
@@ -1025,6 +1029,21 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     const v = (w) => `img/breeders/${slug}-photo-${w}.webp?v=${hash(fs.readFileSync(path.join(T, `img/breeders/${slug}-photo-${w}.webp`)))}`;
     return { src: v(1600), card: v(800), w: t.w, h: t.h, aspect: t.w / t.h, fx: t.fx, fy: t.fy, local: true };
   };
+  // The photo on a breeder's card and home page tile stays the one chosen, and never follows the puppies listed that day
+  // (Alex, 2026-12-29, after Bless Your Paws changed when its other puppies went home). ops/breeder_cards.py keeps a copy
+  // in img/breeders/, because a puppy's own photo leaves the site with its listing. A breeder with none saved yet
+  // takes the best photo of their earliest puppy, which holds still as new ones are listed.
+  const SAVED_CARDS = JSON.parse(fs.readFileSync(path.join(HERE, 'breeder-cards.json'), 'utf8'));
+  const breederCardPhoto = (slug, list) => {
+    if (breederPhoto(slug)) return breederPhoto(slug);
+    const t = SAVED_CARDS[slug];
+    if (t) {
+      const f = `img/breeders/${slug}-card.webp`, v = `${f}?v=${hash(fs.readFileSync(path.join(T, f)))}`;
+      return { src: v, card: v, w: t.w, h: t.h, aspect: t.w / t.h, fx: t.fx, fy: t.fy, local: true };
+    }
+    const first = [...list].filter((p) => p.photos.length).sort((x, y) => String(x.published_at || '9').localeCompare(String(y.published_at || '9')) || x.slug.localeCompare(y.slug))[0];
+    return first ? leadOf([first]) : null;
+  };
   const breedLead = (b, list) => {
     if (breedPhoto(b.slug)) return breedPhoto(b.slug);
     let ph = null;
@@ -1087,18 +1106,18 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     }
   }
   const initials = (name) => String(name).replace(/[^A-Za-z ]/g, '').split(/\s+/).filter((w) => w && !/^(and|of|the)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
-  // The home page's breeder cards: a logo, else the lead photo of their first available puppy, else initials.
+  // The home page's breeder cards: a logo, else the photo on their breeder card, else initials.
   const breederTiles = {};
   for (const b of D.breeders.filter(realBreeder)) {
     const open = D.puppies.filter((p) => p.br === b && !p.placed);
     if (!open.length) continue;
     const t = { place: place(b) || host(b.website) || '', initials: initials(b.name) };
-    const ph = (open.find((p) => p.photos.length) || { photos: [] }).photos[0];
+    const ph = breederCardPhoto(b.slug, D.puppies.filter((p) => p.br === b));
     if (b.logo && !NOT_A_LOGO.test(b.logo.src + b.logo.card)) {
       t.img = b.logo.card; t.logo = true;
       if (LOGO_FILL[b.slug] || b.logo.dark) t.fill = LOGO_FILL[b.slug] || 'var(--ink)';
     } else if (ph) {
-      t.img = isWix(ph.src) ? fill(ph, 240, 240) : /^media\/[\w-]+$/.test(ph.src) ? `${ph.src}/card` : ph.src;
+      t.img = ph.local ? ph.card : isWix(ph.src) ? fill(ph, 240, 240) : /^media\/[\w-]+$/.test(ph.src) ? `${ph.src}/card` : ph.src;
       if (!isWix(ph.src)) t.pos = objectPosition(ph, 240, 240);
     }
     breederTiles[b.slug] = t;
@@ -1290,7 +1309,7 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     const label = p.placed ? 'Adopted' : p.availability === 'pending' ? 'Pending' : '';
     return `<a class="card${p.placed ? ' is-sold' : ''}" href="${pageFor.puppy(p.slug)}">`
       + `<div class="card-media${tall ? ' is-whole' : ''}"${tall && lead ? ` style="--fill:${esc(fillUrl(lead))}"` : ''}>`
-      + (lead ? `<img ${tall ? `src="${esc(fit(lead, 600, 400))}"` : fillAttrs(lead, 600, 400).replace(/ style="([^"]*)"$/, (m, st) => { const t = objectPosition(lead, 480, 600); return ` style="${st}${t ? `;--pos-tall:${t}` : ''}"`; })} alt="${esc(p.name)}, ${esc(p.b.name)}" ${eager ? 'decoding="async"' : 'loading="lazy" decoding="async"'} width="600" height="400">` : '')
+      + (lead ? `<img ${tall ? `src="${esc(fit(lead, 600, 400))}"${objectPosition(lead, 480, 600) ? ` style="--pos-tall:${objectPosition(lead, 480, 600)}"` : ''}` : fillAttrs(lead, 600, 400).replace(/ style="([^"]*)"$/, (m, st) => { const t = objectPosition(lead, 480, 600); return ` style="${st}${t ? `;--pos-tall:${t}` : ''}"`; })} alt="${esc(p.name)}, ${esc(p.b.name)}" ${eager ? 'decoding="async"' : 'loading="lazy" decoding="async"'} width="600" height="400">` : '')
       + (label ? `<span class="tag ${p.placed ? 'tag-sold' : 'tag-pending'}">${label}</span>` : '')
       + (p.mates > 1 ? `<span class="tag tag-litter">Litter of ${p.mates}</span>` : '')
       + `</div><div class="card-body"><div class="card-name">${esc(p.name)}</div><div class="card-breed">${esc(p.b.name)}</div>`
@@ -1316,7 +1335,7 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   }
   // eager: false for a grid that sits below the fold, such as a puppy page's littermates, so its first two cards do not
   // compete with the main photo on a phone (Alex, 2026-11-22).
-  const grid = (list, empty, cls = 'grid grid-4', eager = true) => { cardN = eager ? 0 : 2; return list.length ? `<div class="${cls}">${list.map(card).join('')}</div>` : `<p class="empty">${empty}</p>`; };
+  const grid = (list, empty, cls = 'grid grid-4 two-up', eager = true) => { cardN = eager ? 0 : 2; return list.length ? `<div class="${cls}">${list.map(card).join('')}</div>` : `<p class="empty">${empty}</p>`; };
   // js/main.js's own fairOrder, so a page as built and as painted agree on the day it is built. On a later day the
   // script moves a state page's cards into that day's order, from the data-fair on each card.
   const fairJs = ['breeders-for-day', 'fair-order'].map((k) => {
@@ -1328,10 +1347,14 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   const fairDay = fairDayOf(new Date(buildNow));
   const listingOf = new Map(pcListings.map((l) => [l.slug, l]));
   const fairPuppies = (list) => { const of = new Map(list.map((p) => [p.slug, p])); return fairOrder(list.map((p) => listingOf.get(p.slug)), fairDay).map((l) => of.get(l.slug)); };
+  // A page read on a later day than it was built draws its cards in a new order. Until js/main.js has done that the
+  // cards stay out of the layout, so a phone never downloads the photos of the old first screens as well as the new
+  // ones (performance audit 2026-12-29). They show anyway after 4 seconds if the script never runs.
+  const staleDay = `<script>(function(d){if(Math.round(Date.parse(new Date().toLocaleDateString('en-CA',{timeZone:'America/Indiana/Indianapolis'}))/864e5)===${fairDay})return;var c=d.documentElement.classList;c.add('fair-stale');setTimeout(function(){c.remove('fair-stale')},4000)})(document)</script>`;
   const fairGrid = (list, empty) => {
     if (!list.length) return grid(list, empty);
-    cardN = 0;
-    return `<div class="grid grid-4" data-daily="all" data-fair-day="${fairDay}">${fairPuppies(list).map((p) => {
+    cardN = 2;
+    return `${staleDay}<div class="grid grid-4 two-up" data-more="40" data-daily="all" data-fair-day="${fairDay}">${fairPuppies(list).map((p) => {
       const l = listingOf.get(p.slug);
       return card(p).replace('<a class="card', `<a data-fair="${esc([l.slug, l.breeder_slug || '', l.breed, l.status, l.listed || ''].join('|'))}" class="card`);
     }).join('')}</div>`;
@@ -1378,6 +1401,15 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   const stateRank = (s) => { const i = STATE_ORDER.indexOf(s); return i < 0 ? STATE_ORDER.length : i; };
   const statesInOrder = [...statesListed].sort((a, c) => stateRank(a) - stateRank(c) || a.localeCompare(c));
   const listedStateOf = (b) => { const S = stateOf(b); return S && statesListed.includes(S) ? S : null; };
+  // One row of links, all puppies and each state, on the Puppies page and every state page, so a family can step back
+  // or across from any of them (Alex, 2026-12-29). It slides sideways on a phone and stays one line high.
+  const stateRow = (kind, S = null, here = S === null) => {
+    const states = S && !statesInOrder.includes(S) ? [...statesInOrder, S] : statesInOrder;
+    if (!states.length) return '';
+    const [all, name, to] = kind === 'breeders' ? ['breeders.html', 'All breeders', pageFor.stateBreeders] : ['puppies.html', 'All puppies', pageFor.statePuppies];
+    const link = (href, label, on) => `<a href="${href}"${on ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
+    return `<div class="state-row" role="navigation" aria-label="${kind === 'breeders' ? 'Breeders' : 'Puppies'} by state">${link(all, name, here)}${states.map((x) => link(to(x), x, x === S)).join('')}</div>`;
+  };
   const stateLinksLine = (lead) => (statesInOrder.length
     ? `${lead} ${andList(statesInOrder.map((S) => `<a href="${pageFor.statePuppies(S)}">${esc(S)}</a>`))}.` : '');
 
@@ -1542,7 +1574,7 @@ ${shownMates.length ? `<section class="band band-warm">
   const breedCard = (b, w = 600, hh = 400) => {
     const lead = breedTile(b.slug) || breedLead(b, D.puppies.filter((p) => p.b.slug === b.slug));
     const open = D.puppies.filter((p) => p.b.slug === b.slug && !p.placed).length;
-    return `<a class="card" href="${pageFor.breed(b.slug)}" data-q="${esc(`${b.name} ${BREED_NICKNAMES[b.slug] || ''}`)}"><div class="card-media">${lead ? `<img ${fillAttrs(lead, w, hh)} alt="${esc(b.name)}" loading="lazy" decoding="async" width="${w}" height="${hh}">`
+    return `<a class="card" href="${pageFor.breed(b.slug)}" data-q="${esc(`${b.name} ${BREED_NICKNAMES[b.slug] || ''}`)}"><div class="card-media">${lead ? `<img ${fillAttrs(lead, w, hh).replace(/ style="([^"]*)"$/, (m, st) => ` style="${st};--pos-tall:${objectPosition(lead, 480, 600) || '50% 50%'}"`)}${tileSet(lead, 1.5, [[`${Math.round(46 * Math.max(1, (lead.aspect || 1.5) / 0.8) / Math.max(1, (lead.aspect || 1.5) / 1.5))}vw`, '(max-width:760px)'], ['31vw', '(max-width:1100px)'], ['375px', '']])} alt="${esc(b.name)}" loading="lazy" decoding="async" width="${w}" height="${hh}">`
       : BREED_FALLBACK[b.slug] ? `<img src="${BREED_FALLBACK[b.slug].file}-800.webp" style="object-position:${BREED_FALLBACK[b.slug].pos}" alt="${esc(b.name)}" loading="lazy" decoding="async" width="${w}" height="${hh}">` : ''}</div>`
       + `<div class="card-body"><div class="card-name">${esc(b.name)}</div><div class="card-foot"><span class="card-ready">${open ? 'Available now' : 'Between litters'}</span><span class="card-ready">${guidesFor(b.slug).length ? 'Guides' : ''}</span></div></div></a>`;
   };
@@ -1635,17 +1667,30 @@ ${shownMates.length ? `<section class="band band-warm">
     : x.table ? `<table><thead><tr>${x.table[0].map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${x.table.slice(1).map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
       : x.source ? `<p class="bp-src">${plainLinks(x.source)}</p>` : `<p>${plainLinks(x.text)}</p>`)).join('');
   const fold = (heading, html) => `<details class="bp-q" name="breed"><summary><h3>${esc(heading)}</h3></summary><div class="bp-a">${html}</div></details>`;
+  // A small tile names the smaller copy beside the usual one, so a computer showing eight across takes the 320 px file
+  // rather than the 640 px one (performance audit 2026-12-29). A wide photo cropped to a narrower tile needs more
+  // pixels across than the tile, so sizes grows by that much. slots is [css width, media] from narrow to wide.
+  const tileSet = (photo, shape, slots) => {
+    const r2 = photo && /^media\/[\w-]+$/.test(photo.src || '') && photo.w && photo.h;
+    if (!photo || !(r2 || (photo.local && photo.small))) return '';
+    const a = photo.aspect || photo.w / photo.h, k = Math.max(1, a / shape);
+    const across = (edge) => Math.min(photo.w, Math.round(a >= 1 ? edge : edge * a));
+    const [s, l] = r2 ? [[thumbSrc(photo), across(320)], [photo.card, across(640)]] : [[photo.small, Math.min(400, photo.w)], [photo.card, Math.min(800, photo.w)]];
+    if (!s[0] || !l[0] || !(s[1] < l[1])) return '';
+    const grow = (w) => w.replace(/^[\d.]+/, (n) => String(Math.ceil(n * k)));
+    return ` srcset="${esc(`${s[0]} ${s[1]}w, ${l[0]} ${l[1]}w`)}" sizes="${slots.map(([w, m]) => `${m ? `${m} ` : ''}${grow(w)}`).join(', ')}"`;
+  };
   const smallCard = (p) => {
     const lead = p.photos[0], born = dayNumber(p.l.born_on) != null ? ` data-born="${esc(String(p.l.born_on).slice(0, 10))}"` : '';
     const ready = p.placed ? '<small>Adopted</small>' : p.availability === 'pending' ? '<small>Pending</small>'
       : p.l.ready_on ? `<small class="card-ready" data-ready="${esc(String(p.l.ready_on).slice(0, 10))}"${born}>${esc(readyLabel(p.l.ready_on, buildNow, p.l.born_on))}</small>` : '';
-    return `<a href="${pageFor.puppy(p.slug)}">${lead ? `<img ${fillAttrs(lead, 400, 400)} alt="${esc(p.name)}, ${esc(p.b.name)}" loading="lazy" decoding="async" width="400" height="400">` : '<i class="bp-none"></i>'}<b>${esc(p.name)}</b><span>${money(p.price)}</span>${ready}</a>`;
+    return `<a href="${pageFor.puppy(p.slug)}">${lead ? `<img ${fillAttrs(lead, 400, 400)}${tileSet(lead, 1, [['47vw', '(max-width:700px)'], ['16vw', '(max-width:1100px)'], ['185px', '']])} alt="${esc(p.name)}, ${esc(p.b.name)}" loading="lazy" decoding="async" width="400" height="400">` : '<i class="bp-none"></i>'}<b>${esc(p.name)}</b><span>${money(p.price)}</span>${ready}</a>`;
   };
   const smallBreed = (x) => {
     const lead = breedTile(x.slug) || breedLead(x, D.puppies.filter((p) => p.b.slug === x.slug));
     // The Basenji's tile is its own photo, so it takes its own height, not the page photo's.
     const img = lead ? (breedTile(x.slug) ? fillAttrs(lead, 480, 280).replace(/object-position:[^;"]+/, 'object-position:50% 5%') : wideCrop(x.slug, lead, fillAttrs(lead, 480, 280))) : BREED_FALLBACK[x.slug] ? `src="${BREED_FALLBACK[x.slug].file}-800.webp" style="object-position:${BREED_FALLBACK[x.slug].pos}"` : '';
-    return `<a href="${pageFor.breed(x.slug)}">${img ? `<img ${img} alt="${esc(x.name)}" loading="lazy" decoding="async" width="480" height="280">` : '<i class="bp-none"></i>'}<b>${esc(x.name)}</b></a>`;
+    return `<a href="${pageFor.breed(x.slug)}">${img ? `<img ${img}${tileSet(lead, 1.72, [['47vw', '(max-width:700px)'], ['24vw', '(max-width:1100px)'], ['185px', '']])} alt="${esc(x.name)}" loading="lazy" decoding="async" width="480" height="280">` : '<i class="bp-none"></i>'}<b>${esc(x.name)}</b></a>`;
   };
   const breedPage = ({ b, hl, push, open, shown, lead, where, by, mainState, figures, listed, seeAlso }) => {
     const short = (hl && hl.short) || b.name, similarTo = hl && hl.similar.length ? hl.similar : SIMILAR[b.slug] || [];
@@ -1673,7 +1718,7 @@ ${shownMates.length ? `<section class="band band-warm">
   ${shown.length ? `<p class="bp-sub">${sub}</p>` : ''}
   <p class="bp-sub">Puppy Connection is a listing service, and each puppy is sold by its breeder.</p>
   ${shown.length ? `<div class="bp-pups" id="bpPups">${shown.map(smallCard).join('')}</div>` : ''}
-  ${shown.length > 12 ? `<button class="bp-more${shown.length > 16 ? '' : ' is-narrow'}" type="button" aria-controls="bpPups">See more ${esc(short)} puppies</button>` : ''}
+  ${shown.length > 12 ? `<button class="bp-more${shown.length > 16 ? '' : ' is-narrow'}${shown.length > 40 ? '' : ' is-few'}" type="button" aria-controls="bpPups">See more ${esc(short)} puppies</button>` : ''}
   <div class="bp-under"><div>${SHOW_BREED_BREEDERS && by.length ? `<p>From ${linkList(by.map((x) => [pageFor.breeder(x.slug), x.name]))}.</p>` : ''}${shown.length ? `<p>${!push && priceSpan(shown) ? 'Each breeder sets their own price. ' : ''}Select a puppy to see the full listing and connect with the breeder or their designated representative.</p>` : ''}</div>${stateHas ? `<a href="${pageFor.statePuppies(mainState)}">All puppies for sale in ${esc(mainState)}</a>` : '<a href="puppies.html">All puppies for sale</a>'}</div>
 </div></section>
 ${push ? `<section class="band band-warm bp-know"><div class="wrap">
@@ -1867,7 +1912,7 @@ ${withGuides.map((b) => {
   const monogram = (b) => `<span aria-hidden="true" style="position:absolute;inset:0;display:grid;place-items:center;background:var(--sage);color:var(--gold);font-family:var(--serif);font-size:3.2rem;letter-spacing:.04em">${esc(initials(b.name))}</span>`;
   const breederCard = (b) => {
     const theirs = D.puppies.filter((p) => p.br === b);
-    const lead = breederPhoto(b.slug) || leadOf(theirs);
+    const lead = breederCardPhoto(b.slug, theirs);
     // Whether they have puppies, never how many (Alex, 2026-12-27), as the breed tiles say it.
     const open = theirs.some((p) => !p.placed);
     const bslugs = new Set([...(b.breeds || []), ...theirs.map((p) => p.b.slug)]);
@@ -1941,7 +1986,7 @@ ${top}
 <section class="band band-warm" id="their">
   <div class="wrap">
     <div class="sec-head"><div><p class="eyebrow">Currently listed</p><h2>${theirs.length ? 'Puppies from this breeder' : 'No puppies listed right now'}</h2></div>${listedStateOf(b) ? `<a class="link-more" href="${pageFor.statePuppies(listedStateOf(b))}">More puppies for sale in ${esc(listedStateOf(b))}</a>` : '<a class="link-more" href="puppies.html">All puppies</a>'}</div>
-    ${grid(theirs, 'Their next puppies will appear here once they are listed.')}
+    ${grid(theirs, 'Their next puppies will appear here once they are listed.', 'grid grid-4 two-up" data-more="40')}
   </div>
 </section>
 ${others.length ? `<section class="band">
@@ -1990,7 +2035,7 @@ ${others.length ? `<section class="band">
 <section class="band" style="padding-bottom:1.4rem">
   <div class="wrap ${stateTop(S)}">
     <div>
-    <p class="eyebrow"><a href="puppies.html" style="color:inherit">Puppies</a></p>
+    ${stateRow('puppies', S)}
     <h1>Puppies for sale in ${esc(S)}</h1>
     <div class="prose" style="margin-top:1rem">
       <p>These are the puppies listed by breeders in ${esc(S)}${towns.length ? `, from ${esc(towns.slice(0, 6).join(', ').replace(/, ([^,]*)$/, ' and $1'))}` : ''}. Each one is raised and sold by the breeder named on its page, and you connect with that breeder or their designated representative.</p>
@@ -2056,7 +2101,7 @@ ${others.length ? `<section class="band">
 <section class="band" style="padding-bottom:1.4rem">
   <div class="wrap ${stateTop(S)}">
     <div>
-    <p class="eyebrow"><a href="breeders.html" style="color:inherit">Breeders</a></p>
+    ${stateRow('breeders', S)}
     <h1>Dog breeders in ${esc(S)}</h1>
     <div class="prose" style="margin-top:1rem">
       <p>Finding the right puppy starts with finding the right breeder. If you're looking for dog breeders in ${esc(S)}, we'd love to introduce you to some of the small, family breeders who share their puppies here on Puppy Connection.</p>
@@ -2150,7 +2195,7 @@ ${others.length ? `<section class="band">
       body: `<main id="cityPuppies">\n<span id="content" tabindex="-1"></span>
 <section class="band" style="padding-bottom:1.4rem">
   <div class="wrap">
-    <p class="eyebrow"><a href="puppies.html" style="color:inherit">Puppies</a></p>
+    ${stateRow('puppies', null, false)}
     <h1>Puppies for sale near Fort Wayne, Indiana</h1>
     <div class="split" style="margin-top:1rem">
       <div class="prose">
@@ -2213,11 +2258,11 @@ ${brs.length ? `<section class="band">
 <section class="band" style="padding-top:0"><div class="wrap">
 <div class="sec-head"><div><p class="eyebrow">Browse by breed</p><h2 class="list-count-h">Breeds available now</h2></div><div class="sec-tools">${listSearch('breeds', 'Search breeds, e.g. Frenchie', 'breedGrid')}<a class="link-more" href="puppies.html">Browse all puppies</a></div></div>
 ${listNone('breeds')}
-<div class="grid grid-4" id="breedGrid">${breedsOpen.map((b) => breedCard(b)).join('')}</div></div></section>
+<div class="grid grid-4 two-up" id="breedGrid">${breedsOpen.map((b) => breedCard(b)).join('')}</div></div></section>
 ${breedsBetween.length ? `<section class="band band-warm" id="between-litters"><div class="wrap">
 <div class="sec-head"><div><p class="eyebrow">Between litters</p><h2>More breeds to get to know</h2></div></div>
 <p class="lede" style="max-width:70ch">Breeders on Puppy Connection have raised these breeds and will list them again. Each breed's page has its guides and the breeders who raise it.</p>
-<div class="grid grid-4" style="margin-top:1.4rem">${breedsBetween.map((b) => breedCard(b)).join('')}</div></div></section>` : ''}
+<div class="grid grid-4 two-up" style="margin-top:1.4rem">${breedsBetween.map((b) => breedCard(b)).join('')}</div></div></section>` : ''}
 </main>`,
   });
   // Breeders between litters keep a link from the directory, so families and search engines still reach their pages
@@ -2314,7 +2359,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
 <section class="band band-warm" id="available">
   <div class="wrap">
     <div class="sec-head"><div><h2>${recent.length ? 'Listed in the last 14 days' : 'Most recently listed'}</h2></div><a class="link-more" href="puppies.html">All puppies</a></div>
-    ${cards ? `<div class="grid grid-4">${cards}</div>` : ''}
+    ${cards ? `<div class="grid grid-4 two-up" data-more="40">${cards}</div>` : ''}
   </div>
 </section>${alertBox('arrivals', { listed: alertBreeds.filter((b) => listedBreeds.some((x) => x.slug === b.slug)) })}
 </main>`,
@@ -2382,14 +2427,16 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
     // puppies page, and the puppies page writes its first 40 cards into the HTML in the order
     // js/main.js draws them (the day's order, fairOrder), so the page carries its listings before
     // the script runs. The script replaces them when it paints, so nothing shows twice.
-    const linksLine = stateLinksLine(f === 'index.html' ? 'See puppies for sale in' : 'Puppies for sale by state:');
+    const linksLine = f === 'index.html' ? stateLinksLine('See puppies for sale in') : stateRow('puppies');
     s = s.replace('<!--STATE-LINKS-->', !linksLine ? '' : f === 'index.html'
-      ? `<p style="margin:-.8rem 0 1.6rem">${linksLine}</p>` : `<p style="margin-top:.8rem">${linksLine}</p>`);
+      ? `<p style="margin:-.8rem 0 1.6rem">${linksLine}</p>` : linksLine);
     if (f === 'puppies.html') {
       // A pending puppy is left out here and in the home row, as an adopted one is (Alex, 2026-12-28).
       const firstCards = fairPuppies(D.puppies.filter((p) => p.availability === 'available')).slice(0, 40);
-      cardN = 0;
+      cardN = 2;
       s = s.replace('<!--FIRST-CARDS-->', firstCards.map(card).join(''));
+      if (!s.includes('    <div class="grid grid-4 cols-4" data-daily="some" id="results">')) throw new Error('generate.mjs: puppies.html no longer has its results grid');
+      s = s.replace('    <div class="grid grid-4 cols-4" data-daily="some" id="results">', `    ${staleDay}<div class="grid grid-4 cols-4" data-daily="some" id="results">`);
     }
     s = s.replace(/<meta name="robots"[^>]*>\n/, robots);
     // The concept pages name the staging portal, so the build swaps in the real one (launch, 2026-10-31).

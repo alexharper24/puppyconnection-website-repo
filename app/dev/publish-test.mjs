@@ -316,7 +316,7 @@ async function part1() {
   check('a gallery takes the 320 px copies for its thumbnails and full photos for the main view', salt.includes('data-src="media/tph4/thumb"') && salt.includes('data-full="media/tph4"'), (salt.match(/media\/[^"]+/g) || []).slice(0, 6).join(' '));
   const kennel = fs.readFileSync(path.join(out, 'breeder-publish-test-kennel.html'), 'utf8');
   check('the breeder page shows the logo, kennel photo, breeds raised and Facebook page (plan P2.3)',
-    kennel.includes('src="brand/test-kennel-id/logo?size=card&amp;v=01testlogo"') && kennel.includes('src="brand/test-kennel-id/kennel?v=testkennel"')
+    kennel.includes('src="brand/test-kennel-id/logo?size=card&amp;v=01testlogo"') && kennel.includes('src="/cdn-cgi/image/width=1200,format=auto,onerror=redirect/brand/test-kennel-id/kennel?v=testkennel"')
     && kennel.includes('href="breed-havanese.html">Havanese') && kennel.includes('facebook.com/publishtestkennel') && kennel.includes('Visits by appointment.'));
   const guide = plainPage('cocker-spaniel');
   const guideText = JSON.parse(fs.readFileSync(path.join(dataDir, 'data/breeds.json'), 'utf8')).find((b) => b.slug === 'cocker-spaniel').guide[0];
@@ -532,7 +532,7 @@ async function part1() {
     && redirects.indexOf('/product-page/clark-great-dane ') < redirects.indexOf('/product-page/* '), redirects.match(/^\/product-page\/(clark|felix|sage)-.*$/gm));
   const named = [pup, salt, kennel].flatMap((h) => [...h.matchAll(/(?:src|data-full)="([^"]+)"/g)].map((m) => m[1])).filter((u) => !/^https?:/.test(u));
   check('every image a page names is a file in the output, or a photo the site Worker serves',
-    named.length > 4 && named.every((u) => (u.startsWith('img/') || u.startsWith('css/') || u.startsWith('js/') || u.startsWith('data/') ? fs.existsSync(path.join(out, u.split('?')[0])) : /^(media\/[\w-]+(\/(card|thumb))?|brand\/[\w-]+\/(logo|kennel)\?.*)$/.test(u.replace(/&amp;/g, '&')))), named.join(' '));
+    named.length > 4 && named.every((u) => (u.startsWith('img/') || u.startsWith('css/') || u.startsWith('js/') || u.startsWith('data/') ? fs.existsSync(path.join(out, u.split('?')[0])) : /^(media\/[\w-]+(\/(card|thumb))?|(\/cdn-cgi\/image\/[\w=,]+\/)?brand\/[\w-]+\/(logo|kennel)\?.*)$/.test(u.replace(/&amp;/g, '&')))), named.join(' '));
   check('no photo is copied into the output, only the concept\'s own images', !fs.existsSync(path.join(out, 'img/p')) && !fs.existsSync(path.join(out, 'img/b')) && !fs.existsSync(path.join(out, 'media')));
   check('_headers keeps versioned stylesheets and scripts for a year', /\/css\/\*\n  Cache-Control: public, max-age=31536000, immutable/.test(fs.readFileSync(path.join(out, '_headers'), 'utf8')));
   check('the old puppy.html?slug= address sends visitors to the new page', /location\.replace\('puppy-'\+s\+'\.html'\)/.test(fs.readFileSync(path.join(out, 'puppy.html'), 'utf8')));

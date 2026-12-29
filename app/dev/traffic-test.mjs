@@ -1,5 +1,5 @@
 // The traffic chart on Reports (Alex, 2026-11-01): page counts on the site and the admin's
-// traffic routes, against the local database.
+// Reports counts, against the local database.
 //
 //   node app/dev/traffic-test.mjs
 //   ADMIN=http://127.0.0.1:8852 node app/dev/traffic-test.mjs   the admin on another port
@@ -129,26 +129,41 @@ console.log('\n-- the admin');
   // eslint-disable-next-line no-new-func
   const allowed = new Function(`${block.replace('const STAFF_ALLOWED =', 'return')}`)();
   const staff = (p) => allowed.some(([m, rx]) => m === 'GET' && rx.test(p));
-  check('Reports and its traffic routes stay owner-only', !staff('/api/reports') && !staff('/api/reports/traffic') && !staff('/api/reports/traffic/top'));
+  check('Reports and its counts stay owner-only', !staff('/api/reports') && !staff('/api/reports/activity'));
   let up = false;
   try { up = (await fetch(`${ADMIN}/api/whoami`)).ok; } catch { /* not running */ }
   if (!up) console.log(`  skip the admin at ${ADMIN} does not answer`);
   else {
-    const t = await (await fetch(`${ADMIN}/api/reports/traffic`)).json();
-    check('the traffic route gives the daily totals by kind and both start days', t.puppies_from === '2026-11-01' && Array.isArray(t.days) && t.days.some((r) => r.kind === 'breed') && /^\d{4}-\d{2}-\d{2}$/.test(t.pages_from), JSON.stringify(t).slice(0, 200));
-    const top = await (await fetch(`${ADMIN}/api/reports/traffic/top?from=${day}&to=${day}`)).json();
-    check('the top pages mix puppies and other pages, most viewed first', top.pages.some((p) => p.kind === 'puppy') && top.pages.some((p) => p.page === 'breed-havanese' && p.label === 'Havanese')
-      && top.pages.every((p, i, a) => !i || a[i - 1].views >= p.views), JSON.stringify(top.pages.slice(0, 4)));
-    const br = await (await fetch(`${ADMIN}/api/reports/traffic/top?from=${day}&to=${day}&kind=breed`)).json();
-    check('... and one kind alone', br.pages.length && br.pages.every((p) => p.kind === 'breed'), JSON.stringify(br.pages.slice(0, 3)));
-    check('a bad date is refused', (await fetch(`${ADMIN}/api/reports/traffic/top?from=x&to=${day}`)).status === 400);
-    check('an unknown kind is refused', (await fetch(`${ADMIN}/api/reports/traffic/top?from=${day}&to=${day}&kind=nope`)).status === 400);
-    check('the traffic route gives the counts by source and the day they start', Array.isArray(t.sources) && t.sources.some((r) => r.source === 'paid') && t.sources_from === day, JSON.stringify(t.sources).slice(0, 200));
-    const paid = await (await fetch(`${ADMIN}/api/reports/traffic/top?from=${day}&to=${day}&source=paid`)).json();
-    check('the top pages for paid ads hold only pages paid ads brought', paid.pages.some((p) => p.page === 'breeds') && !paid.pages.some((p) => p.page === 'about'), JSON.stringify(paid.pages.slice(0, 4)));
-    const se = await (await fetch(`${ADMIN}/api/reports/traffic/top?from=${day}&to=${day}&source=search&kind=puppy`)).json();
-    check('... and search engines with puppy pages named', se.pages.length && se.pages.every((p) => p.kind === 'puppy' && p.page && p.page.startsWith('puppy-')), JSON.stringify(se.pages.slice(0, 3)));
-    check('an unknown source is refused', (await fetch(`${ADMIN}/api/reports/traffic/top?from=${day}&to=${day}&source=nope`)).status === 400);
+    const get = async (q) => (await fetch(`${ADMIN}/api/reports/activity${q}`)).json();
+    const t = await get(`?from=${day}&to=${day}`);
+    const src = (r) => t.sources[r[2]], pg = (r) => t.pages[r[0]];
+    const sum = (rows, i) => rows.reduce((a, r) => a + r[i], 0);
+    const db = d1(localD1File());
+    const byKind = {};
+    for (const r of (await db.prepare("SELECT 'puppy' AS page, views AS v, clicks AS c FROM puppy_stats WHERE day = ?1 UNION ALL SELECT page, views, clicks FROM page_stats WHERE day = ?1").bind(day).all()).results) {
+      const kind = r.page === 'puppy' ? 'puppy' : pageKind(r.page), k = (byKind[kind] ||= { kind, v: 0, c: 0 });
+      k.v += r.v; k.c += r.c;
+    }
+    const kinds = Object.values(byKind);
+    check('each kind of page adds up to the day\'s total, whatever its source', kinds.length > 2 && kinds.every((k) => {
+      const rows = t.rows.filter((r) => pg(r).k === k.kind);
+      return sum(rows, 3) === k.v && sum(rows, 4) === k.c;
+    }), JSON.stringify(kinds.map((k) => [k, sum(t.rows.filter((r) => pg(r).k === k.kind), 3)])));
+    check('no page has two rows for one source on one day', new Set(t.rows.map((r) => r.slice(0, 3).join())).size === t.rows.length);
+    const hav = t.pages.find((p) => p.u === 'breed-havanese'), guide = t.pages.find((p) => p.u === 'guide-havanese-size');
+    check('a breed page and its guide carry the breed', !!hav && t.breeds[hav.b] === 'Havanese' && !!guide && guide.b === hav.b, JSON.stringify([hav, guide]));
+    const pup = t.pages.find((p) => p.k === 'puppy' && p.u);
+    check('a puppy carries its name, breed, breeder and status', !!pup && !!pup.n && !!t.breeds[pup.b] && !!t.breeders[pup.e] && ['For sale', 'Pending', 'Adopted', 'Off the site'].includes(pup.s), JSON.stringify(pup));
+    check('paid ads hold only the pages paid ads brought', t.rows.some((r) => src(r) === 'paid' && pg(r).u === 'breeds') && !t.rows.some((r) => src(r) === 'paid' && pg(r).u === 'about'));
+    const live = await db.prepare("SELECT COUNT(*) AS n FROM public_puppies WHERE availability NOT IN ('placed', 'pending')").first();
+    check('the puppies for sale match the public site', t.pups.filter((p) => p[2]).length === live.n, `${t.pups.filter((p) => p[2]).length} against ${live.n}`);
+    const early = await get('?from=2020-01-01');
+    check('days before launch are not asked for', early.from === '2026-11-01' && early.rows.every((r) => r[1] >= 0) && early.pups.every((p) => p[3] === null || p[3] >= 0), early.from);
+    check('nothing in it carries a sign-in address', !JSON.stringify(early).includes('@'));
+    check('a bad date is refused', (await fetch(`${ADMIN}/api/reports/activity?from=x&to=${day}`)).status === 400);
+    const ov = await (await fetch(`${ADMIN}/api/overview`)).json();
+    check('the overview names what is moving, three of each at most', ['breeds', 'breeders', 'puppies'].every((k) => Array.isArray(ov.moving[k]) && ov.moving[k].length <= 3) && ov.moving.puppies.length > 0, JSON.stringify(ov.moving));
+    check('... and still gives owners the growth and money figures', typeof ov.owner.approved_30 === 'number' && typeof ov.owner.payments_30.count === 'number' && Array.isArray(ov.owner.contact_kinds), JSON.stringify(ov.owner));
   }
 }
 

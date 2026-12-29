@@ -123,7 +123,7 @@ const dayOf = (iso) => iso.slice(0, 10);
 function overviewDays() {
   const today = dayOf(now());
   const back = (n) => dayOf(addDays(`${today}T00:00:00Z`, -n));
-  return { today, week: back(7), prev: back(14), month: back(30), monthIso: `${back(30)}T00:00:00Z`, weekIso: `${back(7)}T00:00:00Z` };
+  return { today, week: back(7), prev: back(14), month: back(30), moving: back(29), monthIso: `${back(30)}T00:00:00Z`, weekIso: `${back(7)}T00:00:00Z` };
 }
 
 async function overviewFigures(req, env, ctx, id, who) {
@@ -138,6 +138,14 @@ async function overviewFigures(req, env, ctx, id, who) {
     q(`SELECT COUNT(*) AS n FROM public_puppies pp WHERE ${NUDGE_SQL.no_views(d.week, d.weekIso)}`),
     q("SELECT COUNT(*) AS n FROM puppies WHERE publication_state = 'draft'"),
     q("SELECT COUNT(*) AS n FROM breeders WHERE status = 'pending' AND profile_submitted_at IS NULL"),
+    // What is moving, over the same 30 days Reports opens on: today and the 29 days before (Alex, 2026-12-29).
+    q(`SELECT br.name, COUNT(*) AS n FROM puppies p JOIN litters l ON l.id = p.litter_id JOIN breeds br ON br.id = l.breed_id
+        WHERE p.availability = 'placed' AND p.placed_at >= ? GROUP BY br.id ORDER BY n DESC, br.name LIMIT 3`, d.moving),
+    q(`SELECT bp.business_name AS name, COUNT(*) AS n FROM puppies p JOIN breeder_profiles bp ON bp.breeder_id = p.breeder_id
+        WHERE p.availability = 'placed' AND p.placed_at >= ? GROUP BY p.breeder_id ORDER BY n DESC, bp.business_name LIMIT 3`, d.moving),
+    q(`SELECT p.name, br.name AS breed, SUM(s.views) AS n FROM puppy_stats s JOIN puppies p ON p.id = s.puppy_id JOIN litters l ON l.id = p.litter_id
+         JOIN breeds br ON br.id = l.breed_id WHERE s.day >= ? AND p.availability NOT IN ('placed', 'pending') AND EXISTS (SELECT 1 FROM public_puppies pp WHERE pp.id = p.id)
+        GROUP BY p.id ORDER BY n DESC, p.name LIMIT 3`, d.moving),
   ];
   const clickFrom = d.month > CLICK_KINDS_FROM ? d.month : CLICK_KINDS_FROM;
   if (owner) stmts.push(
@@ -167,13 +175,14 @@ async function overviewFigures(req, env, ctx, id, who) {
     contacts: pair('contacts'),
     placed_30: r[1][0].placed, listed_30: r[1][0].listed,
     nudge: { no_live: r[2][0].n, no_views: r[3][0].n, drafts: r[4][0].n, signing_up: r[5][0].n },
+    moving: { breeds: r[6], breeders: r[7], puppies: r[8] },
   };
   if (owner) {
     out.owner = {
-      approved_30: r[6][0].n,
-      payments_30: { count: r[7][0].n, cents: r[7][0].cents },
-      puppies_live: r[8][0].puppies, breeders_approved: r[8][0].breeders,
-      contact_kinds: r[9], contact_kinds_from: clickFrom, contact_kinds_partial: clickFrom > d.month,
+      approved_30: r[9][0].n,
+      payments_30: { count: r[10][0].n, cents: r[10][0].cents },
+      puppies_live: r[11][0].puppies, breeders_approved: r[11][0].breeders,
+      contact_kinds: r[12], contact_kinds_from: clickFrom, contact_kinds_partial: clickFrom > d.month,
     };
   }
   return json(out);
@@ -1131,77 +1140,79 @@ const DAY_RX = /^\d{4}-\d{2}-\d{2}$/;
 // app/.state/source-backfill/build_backfill.py.
 const SOURCES_ESTIMATED_TO = '2026-11-18';
 
-async function traffic(req, env) {
-  const today = now().slice(0, 10);
-  const since = [TRAFFIC_FROM, addDays(now(), -400).slice(0, 10)].sort()[1];
-  const { results } = await env.DB.prepare('SELECT day, kind, views, clicks FROM traffic_daily WHERE day >= ? ORDER BY day').bind(since).all();
-  // page_stats_day answers this from one index entry.
-  const first = await env.DB.prepare('SELECT MIN(day) AS d FROM page_stats').first();
-  // Where visitors came from (Alex, 2026-11-19, migrations/0101), counted from the deploy that began it.
-  const { results: sources } = await env.DB.prepare('SELECT day, kind, source, views, clicks FROM traffic_source_daily WHERE day >= ? ORDER BY day').bind(since).all();
-  const sfirst = sources.length ? sources[0].day : null;
-  return json({ today, puppies_from: TRAFFIC_FROM, pages_from: (first && first.d) || null, sources_from: sfirst,
-    sources_estimated_to: sfirst && sfirst <= SOURCES_ESTIMATED_TO ? SOURCES_ESTIMATED_TO : null, days: results, sources });
-}
+const dayNo = (day) => Math.round((Date.parse(day) - Date.parse(TRAFFIC_FROM)) / 86400000);
 
-/** The most viewed pages between two days, puppies and the other pages together, for one kind or all. */
-async function trafficTop(req, env) {
+/**
+ * Everything the Reports screen filters, for the days asked for (Alex, 2026-12-29): each page's views and
+ * clicks by day and source, with the breed and breeder the page belongs to, the puppies for sale and
+ * placed, and the breeds searched for. The browser filters and groups these rows, so any mix of kinds of
+ * page, sources, breeds and breeders comes from one load. Days are numbers counted from TRAFFIC_FROM.
+ */
+async function activity(req, env) {
   const q = new URL(req.url).searchParams;
-  const from = q.get('from'), to = q.get('to'), kind = q.get('kind') || 'all', source = q.get('source') || 'all';
-  if (!DAY_RX.test(from || '') || !DAY_RX.test(to || '') || from > to) throw bad('Choose a from and to day.');
-  if (!['all', 'puppy', 'home', 'breed', 'breeder', 'guide', 'other'].includes(kind)) throw bad('Unknown kind of page.');
-  if (source !== 'all' && !SOURCES.includes(source)) throw bad('Unknown source.');
-  const LIMIT = 100; // the chart shows 20 at a time, with Show more
-  const out = [];
-  if (kind === 'all' || kind === 'puppy') {
-    const { results: top } = await (source === 'all'
-      ? env.DB.prepare(
-        `SELECT puppy_id, SUM(views) AS views, SUM(clicks) AS clicks FROM puppy_stats
-          WHERE day BETWEEN ? AND ? GROUP BY puppy_id ORDER BY views DESC, clicks DESC LIMIT ${LIMIT}`,
-      ).bind(from, to)
-      : env.DB.prepare(
-        `SELECT substr(page, 7) AS puppy_id, SUM(views) AS views, SUM(clicks) AS clicks FROM page_source_stats
-          WHERE day BETWEEN ? AND ? AND source = ? AND page LIKE 'puppy:%' GROUP BY page ORDER BY views DESC, clicks DESC LIMIT ${LIMIT}`,
-      ).bind(from, to, source)).all();
-    if (top.length) {
-      const { results: names } = await env.DB.prepare(
-        `SELECT p.id, p.name, p.slug, br.name AS breed, bp.business_name
-           FROM puppies p JOIN litters l ON l.id = p.litter_id JOIN breeds br ON br.id = l.breed_id
-           LEFT JOIN breeder_profiles bp ON bp.breeder_id = p.breeder_id
-          WHERE p.id IN (${top.map(() => '?').join(',')})`,
-      ).bind(...top.map((t) => t.puppy_id)).all();
-      const byId = Object.fromEntries(names.map((n) => [n.id, n]));
-      for (const t of top) {
-        const n = byId[t.puppy_id] || {};
-        out.push({ kind: 'puppy', page: n.slug ? `puppy-${n.slug}` : null, label: n.name || t.puppy_id, sub: [n.breed, n.business_name].filter(Boolean).join(', '), views: t.views, clicks: t.clicks });
+  const today = now().slice(0, 10);
+  let from = q.get('from') || TRAFFIC_FROM, to = q.get('to') || today;
+  if (!DAY_RX.test(from) || !DAY_RX.test(to) || from > to) throw bad('Choose a from and to day.');
+  if (from < TRAFFIC_FROM) from = TRAFFIC_FROM;
+  if (to > today) to = today;
+  const [bySource, totals, pups, breedRows, kennelRows, searchRows] = (await env.DB.batch([
+    env.DB.prepare('SELECT page, day, source, views, clicks FROM page_source_stats WHERE day BETWEEN ? AND ?').bind(from, to),
+    env.DB.prepare(`SELECT 'puppy:' || puppy_id AS page, day, views, clicks FROM puppy_stats WHERE day BETWEEN ?1 AND ?2
+      UNION ALL SELECT page, day, views, clicks FROM page_stats WHERE day BETWEEN ?1 AND ?2`).bind(from, to),
+    env.DB.prepare(`SELECT p.id, p.name, p.slug, p.availability, p.placed_at, p.breeder_id, l.breed_id, p.id IN (SELECT id FROM public_puppies) AS live
+        FROM puppies p JOIN litters l ON l.id = p.litter_id`),
+    env.DB.prepare('SELECT id, name, slug FROM breeds ORDER BY name'),
+    env.DB.prepare('SELECT breeder_id AS id, business_name AS name, slug FROM breeder_profiles ORDER BY business_name'),
+    env.DB.prepare('SELECT breed_id, day, searches FROM breed_searches WHERE day BETWEEN ? AND ?').bind(from, to),
+  ])).map((r) => r.results);
+  const index = (rows) => new Map(rows.map((r, i) => [r.id, i]));
+  const breedAt = index(breedRows), kennelAt = index(kennelRows), pupAt = new Map(pups.map((p) => [p.id, p]));
+  const at = (map, id) => (map.has(id) ? map.get(id) : null);
+  const status = (p) => (p.availability === 'placed' ? 'Adopted' : !p.live ? 'Off the site' : p.availability === 'pending' ? 'Pending' : 'For sale');
+  const pages = [], pageAt = new Map();
+  const pageNo = (key) => {
+    if (pageAt.has(key)) return pageAt.get(key);
+    let o;
+    if (key.startsWith('puppy:')) {
+      const p = pupAt.get(key.slice(6));
+      o = p ? { k: 'puppy', n: p.name, b: at(breedAt, p.breed_id), e: at(kennelAt, p.breeder_id), s: status(p), u: p.live ? `puppy-${p.slug}` : null }
+        : { k: 'puppy', n: 'A removed puppy', b: null, e: null, s: '', u: null };
+    } else {
+      o = { k: pageKind(key), n: PAGE_NAMES[key] || pageTitle(key), b: null, e: null, s: '', u: key };
+      if (key.startsWith('breed-')) { const i = breedRows.findIndex((r) => r.slug === key.slice(6)); if (i >= 0) { o.b = i; o.n = `${breedRows[i].name} breed page`; } }
+      if (key.startsWith('breeder-')) { const i = kennelRows.findIndex((r) => r.slug === key.slice(8)); if (i >= 0) { o.e = i; o.n = `${kennelRows[i].name} kennel page`; } }
+      if (key.startsWith('guide-')) {
+        // guide-havanese-size belongs to Havanese. The longest breed that fits wins, so Mini Goldendoodle is not Goldendoodle.
+        let best = -1;
+        breedRows.forEach((r, i) => { if (key.startsWith(`guide-${r.slug}-`) && (best < 0 || r.slug.length > breedRows[best].slug.length)) best = i; });
+        if (best >= 0) o.b = best;
       }
     }
+    pageAt.set(key, pages.length); pages.push(o);
+    return pages.length - 1;
+  };
+  // A count with no source recorded goes to Not recorded, so the sources always add up to the total.
+  const left = new Map(totals.map((t) => [`${t.page}|${t.day}`, { ...t }]));
+  const rows = [], missing = new Map();
+  for (const r of bySource) {
+    const t = left.get(`${r.page}|${r.day}`);
+    if (t) { t.views -= r.views; t.clicks -= r.clicks; }
+    const row = [pageNo(r.page), dayNo(r.day), SOURCES.indexOf(r.source), r.views, r.clicks];
+    if (r.source === 'unknown') missing.set(`${r.page}|${r.day}`, row);
+    rows.push(row);
   }
-  if (kind !== 'puppy') {
-    const { results: top } = await (source === 'all'
-      ? env.DB.prepare(
-        `SELECT page, SUM(views) AS views, SUM(clicks) AS clicks FROM page_stats
-          WHERE day BETWEEN ? AND ? GROUP BY page ORDER BY views DESC, clicks DESC LIMIT 400`,
-      ).bind(from, to)
-      : env.DB.prepare(
-        `SELECT page, SUM(views) AS views, SUM(clicks) AS clicks FROM page_source_stats
-          WHERE day BETWEEN ? AND ? AND source = ? AND page NOT LIKE 'puppy:%' GROUP BY page ORDER BY views DESC, clicks DESC LIMIT 400`,
-      ).bind(from, to, source)).all();
-    const rows = top.filter((t) => kind === 'all' || pageKind(t.page) === kind).slice(0, LIMIT);
-    const slugs = (prefix) => rows.filter((t) => t.page.startsWith(prefix)).map((t) => t.page.slice(prefix.length));
-    const names = {};
-    const look = async (prefix, sql) => {
-      const s = slugs(prefix);
-      if (!s.length) return;
-      const { results } = await env.DB.prepare(sql.replace('?*', s.map(() => '?').join(','))).bind(...s).all();
-      for (const r of results) names[prefix + r.slug] = r.name;
-    };
-    await look('breed-', 'SELECT slug, name FROM breeds WHERE slug IN (?*)');
-    await look('breeder-', 'SELECT slug, business_name AS name FROM breeder_profiles WHERE slug IN (?*)');
-    for (const t of rows) out.push({ kind: pageKind(t.page), page: t.page, label: names[t.page] || PAGE_NAMES[t.page] || pageTitle(t.page), sub: null, views: t.views, clicks: t.clicks });
+  for (const [key, t] of left) {
+    const v = Math.max(0, t.views), c = Math.max(0, t.clicks);
+    if (!v && !c) continue;
+    const row = missing.get(key);
+    if (row) { row[3] += v; row[4] += c; } else rows.push([pageNo(t.page), dayNo(t.day), SOURCES.indexOf('unknown'), v, c]);
   }
-  out.sort((a, b) => b.views - a.views || b.clicks - a.clicks);
-  return json({ from, to, kind, source, site: env.SITE_ORIGIN || null, pages: out.slice(0, LIMIT) });
+  return json({ start: TRAFFIC_FROM, today, from, to, sources: SOURCES, sources_estimated_to: SOURCES_ESTIMATED_TO, site: env.SITE_ORIGIN || null,
+    breeds: breedRows.map((r) => r.name), breeders: kennelRows.map((r) => r.name || 'No name yet'), pages, rows,
+    // Placements before launch day carry the date of the Wix import, not of a sale.
+    pups: pups.map((p) => [at(breedAt, p.breed_id), at(kennelAt, p.breeder_id), status(p) === 'For sale' ? 1 : 0,
+      p.availability === 'placed' && p.placed_at && p.placed_at.slice(0, 10) >= TRAFFIC_FROM ? dayNo(p.placed_at.slice(0, 10)) : null]),
+    searches: searchRows.map((r) => [at(breedAt, r.breed_id), dayNo(r.day), r.searches]) });
 }
 
 // ------------------------------------------------------------------ monthly breeder reports
@@ -2505,11 +2516,10 @@ const ROUTES = [
   ['POST', /^\/api\/site\/publish$/, publishSite],
   ['GET', /^\/api\/email-log$/, emailLog],
   ['GET', /^\/api\/reports$/, reports],
-  ['GET', /^\/api\/reports\/traffic$/, traffic],
+  ['GET', /^\/api\/reports\/activity$/, activity],
   ['GET', /^\/api\/breeder-reports$/, breederReportList],
   ['GET', /^\/reports\/breeders$/, (r, e, c) => breederReportPage(r, e, c, null)],
   ['GET', /^\/reports\/breeders\/([\w-]+)$/, breederReportPage],
-  ['GET', /^\/api\/reports\/traffic\/top$/, trafficTop],
   ['GET', /^\/api\/reports\/(months|breeds|summary|views|searches|new_breeders|sales)\.csv$/, reportCsv],
   ['POST', /^\/api\/checkouts\/([\w-]+)\/refund$/, refundCheckout],
   ['POST', /^\/api\/checkouts\/([\w-]+)\/dispute$/, disputeCheckout],

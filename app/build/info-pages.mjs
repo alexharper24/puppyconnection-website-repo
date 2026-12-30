@@ -59,13 +59,13 @@ export const HIW_FAQ = [
  [
   "Who do I communicate with?",
   [
-   "After making an inquiry, you'll communicate with the breeder or their designated representative regarding their puppies, breeding program, contracts, pricing, and availability."
+   "You'll usually deal directly with the breeder, though some breeders ask Puppy Connection to take calls and look after their listings for them. Either way, you can ask about their puppies, breeding program, contracts, pricing, and availability."
   ]
  ],
  [
   "Who do I pay?",
   [
-   "All payments are made directly to the breeder. Puppy Connection is not involved in financial transactions between buyers and breeders."
+   "You pay the breeder. Any deposit or full payment you make through the site goes directly to the breeder."
   ]
  ],
  [
@@ -155,7 +155,7 @@ export const INFO_PAGES = [
 <ol class="hiw-steps">
 <li><div class="hiw-arch">${photoImg(10, HIW_SIZES).replace('<img ', '<img style="object-position:50% 0%" ')}</div><span class="hiw-num" aria-hidden="true">1</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><h3>Browse</h3><span class="hiw-rule" aria-hidden="true"></span><p>Explore <a href="puppies.html">puppies</a> from family breeders across a <a href="breeds.html">variety of breeds</a>. Use filters to find the perfect match for your family.</p></li>
 <li><div class="hiw-arch">${photoImg(11, HIW_SIZES).replace('<img ', '<img style="object-position:50% 0%" ')}</div><span class="hiw-num" aria-hidden="true">2</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5c3-1.5 6-1.5 9 0v14c-3-1.5-6-1.5-9 0z"/><path d="M21 5.5c-3-1.5-6-1.5-9 0v14c3-1.5 6-1.5 9 0z"/></svg><h3>Learn</h3><span class="hiw-rule" aria-hidden="true"></span><p>Review <a href="breeders.html">breeder profiles</a>, puppy details, health information and <a href="guides.html">helpful resources</a> so you can make an informed decision.</p></li>
-<li><div class="hiw-arch">${photoImg(12, HIW_SIZES)}</div><span class="hiw-num" aria-hidden="true">3</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><h3>Connect</h3><span class="hiw-rule" aria-hidden="true"></span><p>Connect with the breeder or their designated representative by phone or email from the puppy's page. Ask questions and start the conversation. Your conversation is with them, never with us.</p></li>
+<li><div class="hiw-arch">${photoImg(12, HIW_SIZES)}</div><span class="hiw-num" aria-hidden="true">3</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><h3>Connect</h3><span class="hiw-rule" aria-hidden="true"></span><p>Connect with the breeder or their designated representative by phone or email from the puppy's page. Ask questions and start the conversation. You'll usually talk with the breeder, though some breeders ask us to take calls for them.</p></li>
 <li><div class="hiw-arch">${photoImg(13, HIW_SIZES)}</div><span class="hiw-num" aria-hidden="true">4</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/><path d="M12 17s-3-1.8-3-3.6a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 1.8-3 3.6-3 3.6z"/></svg><h3>Welcome home</h3><span class="hiw-rule" aria-hidden="true"></span><p>When you've found the one, work with the breeder or their designated representative to complete the adoption and prepare for your new family member. If you are not local, <a href="transportation.html">Furry Freight can deliver your puppy</a>.</p></li>
 </ol>
 <p class="disclaimer" style="margin-top:1.2rem">Puppy Connection does not sell puppies. Read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a> before you choose.</p>
@@ -163,7 +163,7 @@ export const INFO_PAGES = [
 <section class="band band-warm"><div class="wrap split">
 <div><p class="eyebrow">For breeders</p><h2>Listing your puppies</h2>
 <p>Breeders create an account, fill in their profile and are approved by Puppy Connection. After that they add their litters and puppies with photos, and each puppy is $14.99 to list, paid once, with no commission on the sale.</p>
-<p>Every inquiry goes straight to the breeder, and the breeder portal shows how many families viewed and contacted each puppy.</p></div>
+<p>Families use the contact details on each listing to get in touch, and the breeder portal shows how many families viewed and contacted each puppy.</p></div>
 <div style="align-self:center"><div class="btn-row"><a class="btn btn-primary" href="list-with-us.html">List your puppies</a></div></div>
 </div></section>
 <section class="band" id="faq"><div class="wrap wrap-mid">

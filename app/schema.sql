@@ -464,6 +464,8 @@ CREATE TABLE IF NOT EXISTS puppies (
   plan_listed       INTEGER NOT NULL DEFAULT 0 CHECK (plan_listed IN (0,1)),
   -- migrations/0130. The owner editor's own id for this record, for a record automated listing sent (lib/autolist.js).
   source_id         TEXT,
+  -- migrations/0138. The status that editor sent last, so a listing that says something else is pointed out (lib/checks.js).
+  source_status     TEXT CHECK (source_status IN ('available','pending','placed')),
   UNIQUE (id, breeder_id),
   FOREIGN KEY (litter_id, breeder_id) REFERENCES litters (id, breeder_id)
 );
@@ -525,6 +527,8 @@ CREATE TABLE IF NOT EXISTS photos (
   quality_note       TEXT,
   -- migrations/0130. The editor's name for the file, for a photo automated listing sent.
   source_id          TEXT,
+  -- migrations/0138. The other puppy that already had this exact photo when it was added anyway.
+  shared_with        TEXT,
   CHECK (r2_key IS NOT NULL OR external_url IS NOT NULL),
   FOREIGN KEY (puppy_id, breeder_id) REFERENCES puppies (id, breeder_id)
 );
@@ -584,7 +588,9 @@ CREATE TABLE IF NOT EXISTS listing_keys (
   created_by   TEXT NOT NULL,
   last_used_at TEXT,
   revoked_at   TEXT,
-  revoked_by   TEXT
+  revoked_by   TEXT,
+  -- migrations/0138. Where the kennel's own editor is.
+  editor_url   TEXT
 );
 CREATE INDEX IF NOT EXISTS listing_keys_breeder ON listing_keys(breeder_id, created_at);
 

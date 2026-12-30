@@ -43,6 +43,7 @@ export async function draftSettings(env) {
 export function draftNeeds(p, s, usable) {
   const needs = [];
   if (p.price_cents == null) needs.push('a price');
+  if (!p.born_on) needs.push('a birth date on its litter');
   const short = s.minPhotos - usable;
   if (short > 0) needs.push(short === 1 ? (usable ? 'one more photo' : 'a photo') : `${short} more photos`);
   return needs;
@@ -54,7 +55,7 @@ export async function draftReminderPlan(env, { at = Date.now() } = {}) {
   const s = await settings(env);
   const t = iso(at);
   const { results: drafts } = await env.DB.prepare(
-    `SELECT p.id, p.name, p.breeder_id, p.price_cents, p.created_at, p.publication_state, p.operator_hold, p.inactive_stage, p.expires_at,
+    `SELECT p.id, p.name, p.breeder_id, p.litter_id, l.born_on, p.price_cents, p.created_at, p.publication_state, p.operator_hold, p.inactive_stage, p.expires_at,
             COALESCE(bp.business_name, '') AS business,
             (SELECT COUNT(*) FROM photos ph WHERE ph.puppy_id = p.id AND (ph.quality IS NULL OR ph.quality IN ('pass','pending'))) AS usable
        FROM puppies p JOIN breeders b ON b.id = p.breeder_id JOIN litters l ON l.id = p.litter_id

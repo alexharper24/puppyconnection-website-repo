@@ -255,6 +255,7 @@ node app/dev/checklist-test.mjs # docs/launch-workplan.md A17: the launch checkl
 node app/dev/email-html-test.mjs # the branded HTML part of every email on Node, no server: logo, button, footer, escaping, the opening lines, and every text part unchanged from origin/main. Writes dev/email-samples/*.html to open
 node app/dev/alerts-test.mjs    # launch workplan B10 and C5 on Node, no server: each failure alert forced, the hour's quiet window, and a send to subscribers or to all contacts
 node app/dev/add-puppy-test.mjs     # Add a puppy with its litter and parents in one save (2026-12-23): both or neither, a repeated request makes one litter, changing parents from a puppy, and no reach into another kennel
+node app/dev/listing-checks-test.mjs # the checks before a save (2026-12-30): dates, birth date, a shared photo, another puppy's name, the kennel's own editor
 node app/dev/autolist-test.mjs      # Automated listing from a kennel's website editor (2026-12-24): the key is stored hashed and can be replaced and switched off, a puppy is listed once however often it is sent, a later send changes only the price, a reservation (pending here, 2026-12-25) and whether it has gone home, and undoes only what the editor set, a hand-typed listing is joined, going live is lib/plans.js's call, and one kennel's key reaches nothing of another's
 node app/dev/parents-docs-test.mjs   # launch workplan A19 to A21: the health test lists, saved moms and dads on a litter and a puppy page, public and private documents, the site Worker over a stand-in D1, and the listing quality prompts
 node app/dev/doc-prefill-test.mjs    # fill from a document and Rotate on Node, no server: how the model's answer is cleaned, and made-up sample PDFs turned and read back with pdf.js
@@ -655,6 +656,25 @@ settings, terms and operators are not touched. The audit log and email log are k
 - Report CSVs (plan P3.7) are built on the server, and any text cell starting with `=`, `+`, `-`,
   `@`, a tab or a carriage return gets a leading apostrophe, so a puppy named like a formula
   cannot run in Amber's spreadsheet (`lib/csv.js`).
+
+## Checks before a save (Alex, 2026-12-30)
+
+`lib/checks.js` holds five checks, each from an error found in the records that day.
+
+- **Dates.** A go-home date more than 26 weeks after the birth date stops a breeder. Staff and the admin are asked
+  and can say the dates are right. A litter whose dates did not change is left alone.
+- **Birth date.** A puppy cannot be paid for, listed on a plan or listed free until its litter has a birth date. A draft
+  still saves without one, and the six listings from Wix with none stay up. It cannot be taken off a listed litter.
+- **One photo on two puppies.** An upload identical to a photo on another of the kennel's puppies for sale asks first.
+  It compares size and dimensions, then the MD5 that R2 keeps, so nothing is stored per photo.
+- **Another puppy's name.** A description that names another of the kennel's puppies and not this one asks first.
+- **The kennel's own editor.** Marking a puppy adopted by hand while its automated listing editor says otherwise asks
+  first and links the editor.
+
+A check that asks answers 409 with `{ confirm: '<name>' }`. `pcSaveAsking` in `portal/public/dialog.js` shows the message and
+sends the save again with that name in `body.confirm`, or in `?confirm=` for a photo, so every form gets the question
+with no code of its own. The admin's Waiting on you lists a shared photo that was added anyway, until staff press They
+are right, and any listing whose status differs from the kennel's editor (`puppies.source_status`).
 
 ## Subscription plans (Amber, 2026-12-24)
 

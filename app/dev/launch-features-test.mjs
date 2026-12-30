@@ -96,7 +96,7 @@ async function buildSite(opts = {}) {
 async function details() {
   const A = await breeder('details');
   const B = await breeder('other');
-  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   const L = (await A.c.get('/api/listings')).data;
   check('A3 the portal offers the registry list from her Wix form', JSON.stringify(L.registries) === JSON.stringify(['AKC', 'AKC Canine Partners', 'APRI', 'ACA', 'CKC', 'UKC']), JSON.stringify(L.registries));
   check('A3 the portal says videos are on, with the limits', L.videos && L.videos.on && L.videos.max === 2 && L.videos.max_seconds === 120, JSON.stringify(L.videos));
@@ -173,7 +173,7 @@ async function details() {
 // ---------------------------------------------------------------- A5 report a listing
 async function reports() {
   const R = await breeder('reported');
-  const litter = (await R.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await R.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   const id = await readyPuppy(R.c, litter, 'Biscuit');
   const draft = await readyPuppy(R.c, litter, 'Draft Pup');
   await pay(R.c, [id]);
@@ -223,7 +223,7 @@ async function reports() {
 async function photos() {
   const P = await breeder('photos');
   const O = await breeder('photos-other');
-  const litter = (await P.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await P.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   const id = (await P.c.post('/api/puppies', { litter_id: litter, name: 'Maple', price: 1500 })).data.id;
   const upload = async () => (await P.c.req('POST', `/api/puppies/${id}/photos`, JPG, { headers: { 'content-type': 'image/jpeg' } })).data.id;
   const judge = (c, ph, sim) => c.req('POST', `/api/photos/${ph}/check`, {}, { headers: sim ? { 'x-sim-photo-check': sim } : {} });
@@ -280,7 +280,7 @@ async function photos() {
 // ---------------------------------------------------------------- A8 adopted puppies out of Google
 async function placed() {
   const A = await breeder('placed');
-  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   const old = await readyPuppy(A.c, litter, 'Pepper'), recent = await readyPuppy(A.c, litter, 'Ginger'), open = await readyPuppy(A.c, litter, 'Nutmeg');
   await pay(A.c, [old, recent, open]);
   const at = (id) => sql(`SELECT placed_at FROM puppies WHERE id = '${id}'`)[0].placed_at;
@@ -323,7 +323,7 @@ async function placed() {
 // ---------------------------------------------------------------- A12 the photo-based schedule, on a moved clock
 async function inactivity() {
   const A = await breeder('inactive');
-  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   const x = await readyPuppy(A.c, litter, 'Rusty'), y = await readyPuppy(A.c, litter, 'Daisy'), z = await readyPuppy(A.c, litter, 'Hazel');
   await pay(A.c, [x, y, z]);
   const ago = (days) => `${new Date(Date.now() - days * 86400000).toISOString().slice(0, 19)}Z`;
@@ -512,7 +512,7 @@ async function reference() {
 // ---------------------------------------------------------------- A14 the photo standard and take offline until new photos
 async function photohold() {
   const A = await breeder('photohold');
-  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   const id = await readyPuppy(A.c, litter, 'Biscuit');
   await pay(A.c, [id]);
   const row = () => sql(`SELECT operator_hold, hold_kind, hold_reason, hold_at FROM puppies WHERE id = '${id}'`)[0];
@@ -569,7 +569,7 @@ async function photohold() {
 // ---------------------------------------------------------------- A1 listing review: breeders once, listings never
 async function approval() {
   const A = await breeder('approval');
-  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   const id = await readyPuppy(A.c, litter, 'Juniper');
   const queue0 = (await admin.get('/api/stats')).data.queue;
   await pay(A.c, [id]);
@@ -583,7 +583,7 @@ async function approval() {
 // ---------------------------------------------------------------- A4 more reports
 async function counts() {
   const A = await breeder('reports');
-  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   const id = await readyPuppy(A.c, litter, 'Pending Pup');
   await pay(A.c, [id]);
   await A.c.put(`/api/puppies/${id}/availability`, { availability: 'pending', version: (await pup(A.c, id)).version });

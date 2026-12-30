@@ -58,7 +58,7 @@ check('staff are in the portal as the operator', me.id === id && !!me.operator, 
 const sess = sql(`SELECT created_at, expires_at FROM sessions WHERE breeder_id = '${id}' AND operator_email IS NOT NULL ORDER BY created_at DESC LIMIT 1`)[0];
 check('the staff session lasts 30 days', Math.round((Date.parse(sess.expires_at) - Date.parse(sess.created_at)) / 86400000) === 30, JSON.stringify(sess));
 
-const litter = (await op.post('/api/litters', { breed_id: breeds[0].id })).data.id;
+const litter = (await op.post('/api/litters', { breed_id: breeds[0].id, born_on: '2026-11-01' })).data.id;
 const pup = (await op.post('/api/puppies', { litter_id: litter, name: 'Clover', price: '1800', socialization: 'Raised with children.\n\nUsed to car rides.' })).data.id;
 
 // ---------------------------------------------------------------- a sent-back puppy photo

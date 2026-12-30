@@ -130,12 +130,12 @@ s = (await A.c.get('/api/stripe-connect')).data;
 check('the kennel turns on the 3% card fee and 7% sales tax', r.status === 200 && s.pay.card_fee === 1 && s.pay.tax_bp === 700, JSON.stringify(s.pay));
 
 // ---------------------------------------------------------------- the Reserve button
-const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
 const p1 = await listedPuppy(A.c, litter, 'Juniper', { deposit: 300 });
 const p2 = await listedPuppy(A.c, litter, 'Clover', { deposit: 250 });
 const p3 = await listedPuppy(A.c, litter, 'Hazel');
 const B = await breeder('none');
-const litterB = (await B.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+const litterB = (await B.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
 const pb = await listedPuppy(B.c, litterB, 'Maple', { deposit: 300 });
 const [s1, s2, s3, sb] = [p1, p2, p3, pb].map(slugOf);
 let site = await exported();

@@ -209,6 +209,13 @@ export { form as stripeForm };
  * Which puppies can be paid for right now, and why the others cannot (spec 8.3 step 1).
  * Shared by the checkout route and the portal's Pay screen, so they never disagree.
  */
+/** The puppy's birth date, from its row where the query joined the litter and otherwise from the litter. */
+async function litterBorn(env, puppy) {
+  if (puppy.born_on !== undefined) return puppy.born_on;
+  const l = await env.DB.prepare('SELECT born_on FROM litters WHERE id = ?').bind(puppy.litter_id).first();
+  return l && l.born_on;
+}
+
 export async function payability(env, puppy, s, photoCount, heldBy) {
   if (puppy.publication_state === 'archived') return 'Removed from your listings.';
   if (puppy.operator_hold) return 'Paused by Puppy Connection. Contact us to restore it.';
@@ -224,6 +231,8 @@ export async function payability(env, puppy, s, photoCount, heldBy) {
     const soon = new Date(Date.now() + s.warnDays * 86400000).toISOString();
     if (puppy.expires_at > soon) return 'Already listed. Renewal opens near the expiry date.';
   }
+  // Alex, 2026-12-30. A puppy is not listed without a birth date. One already on the site stays as it is.
+  if (!(await litterBorn(env, puppy))) return 'Needs a birth date on its litter.';
   return null;
 }
 

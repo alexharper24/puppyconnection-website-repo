@@ -31,12 +31,15 @@
   function norm(s) { return String(s || '').toLowerCase(); }
 
   function api(method, path, body) {
+    return window.pcSaveAsking(function (names) { return apiSend(method, path, names.length ? Object.assign({}, body, { confirm: names }) : body); });
+  }
+  function apiSend(method, path, body) {
     var opts = { method: method, credentials: 'same-origin', headers: {} };
     if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers['content-type'] = 'application/json'; }
     return fetch(path, opts).then(function (res) {
       return res.text().then(function (t) {
         var data = null; try { data = t ? JSON.parse(t) : null; } catch (e) { data = { error: t }; }
-        if (!res.ok) { var err = new Error((data && data.error) || 'Something went wrong.'); err.status = res.status; throw err; }
+        if (!res.ok) { var err = new Error((data && data.error) || 'Something went wrong.'); err.status = res.status; err.data = data; throw err; }
         return data;
       });
     });
@@ -402,6 +405,18 @@
     if (home.length) out.push(group('<b>' + plural(home.length, 'breeder link') + '</b> now ' + (home.length === 1 ? 'lands' : 'land') + ' on the breeder\'s home page', home.map(linkRow), 'Open'));
     if (a.open_reports) out.push(li('<b>' + plural(a.open_reports, 'listing report') + '</b> from families to read', '#/reported', 'Open'));
     if (a.photo_review) out.push(li('<b>' + plural(a.photo_review, 'photo') + '</b> held by the photo check for you to look at', '#/photo-review', 'Review'));
+    /* From the checks in lib/checks.js (Alex, 2026-12-30): a photo added although another puppy has it, and a puppy
+       whose status here is not what the kennel's own website editor says. */
+    var sp = a.shared_photos || [], AVAIL = { available: 'available', pending: 'reserved', placed: 'adopted' };
+    sp.forEach(function (x) {
+      out.push('<li><span><b>' + esc(x.puppy) + '</b> and <b>' + esc(x.other) + '</b> show the same ' + (x.photos === 1 ? 'photo' : x.photos + ' photos') +
+        '<span class="att-sub">' + esc(x.business_name || '') + '</span></span><span class="btn-row"><a class="btn btn-sm" href="#/breeders/' + encodeURIComponent(x.breeder_id) + '">Open</a>' +
+        '<button class="btn btn-sm btn-quiet" type="button" data-shared-right="' + esc(x.puppy_id) + '">They are right</button></span></li>');
+    });
+    var sd = a.status_differs || [];
+    if (sd.length) out.push(group('<b>' + plural(sd.length, 'puppy', 'puppies') + '</b> ' + (sd.length === 1 ? 'has' : 'have') + ' a different status in the kennel\'s own editor', sd.map(function (x) {
+      return { name: x.business_name || 'A breeder', breeder_id: x.breeder_id, detail: esc(x.puppy) + ' is ' + AVAIL[x.availability] + ' here and ' + AVAIL[x.source_status] + ' in the editor' };
+    }), 'Open'));
     if (a.needs_review) out.push(li('<b>' + plural(a.needs_review, 'payment') + '</b> to review, where money arrived and no listing went live', '#/payments?status=needs_review', 'Open'));
     if (a.open_disputes) out.push(li('<b>' + plural(a.open_disputes, 'payment') + '</b> disputed and still open', '#/payments?status=disputed', 'Open'));
     var failed = (a.failed_jobs || []).map(function (j) { return JOB_NAMES[j.job] || j.job; });
@@ -493,6 +508,13 @@
         '<div class="cols"><section class="card" id="ov-nudge"><h2>Who needs a nudge</h2>' + (nudges.length ? '<ul class="attention">' + nudges.join('') + '</ul>' : '<p class="muted">Nobody needs a nudge right now.</p>') + '</section>' +
         ownerCard + '</div>');
       wireSpark($('#app'));
+      $$('[data-shared-right]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          b.disabled = true;
+          api('POST', '/api/puppies/' + b.dataset.sharedRight + '/shared-photos-right', {}).then(function () { toast('Taken off the list'); overview(); })
+            .catch(function (err) { b.disabled = false; toast(err.message); });
+        });
+      });
     });
   }
 
@@ -1168,6 +1190,10 @@
     }).catch(function () { return { full: file, card: null }; });
   }
   function rawApi(method, path, blob) {
+    return window.pcSaveAsking(function (names) { return rawSend(method, path + (names.length ? (path.indexOf('?') < 0 ? '?' : '&') + 'confirm=' + names.join(',') : ''), blob); })
+      .catch(function (e) { throw e.asked ? new Error('skip') : e; });
+  }
+  function rawSend(method, path, blob) {
     return fetch(path, { method: method, credentials: 'same-origin', headers: { 'content-type': blob.type || 'application/octet-stream' }, body: blob })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) {
         if (!r.ok) { var err = new Error(d.error || 'Something went wrong.'); err.status = r.status; err.data = d; throw err; }

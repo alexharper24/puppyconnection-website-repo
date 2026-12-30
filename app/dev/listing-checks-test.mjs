@@ -4,7 +4,8 @@
 //   node app/dev/listing-checks-test.mjs
 //
 // A go-home date over 26 weeks after birth, a listing with no birth date, one photo on two puppies, a
-// description that names another puppy, and a status the kennel's own editor does not agree with.
+// description that names another puppy, a status the kennel's own editor does not agree with, and one mom
+// with two litters inside 150 days.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -119,6 +120,44 @@ check('and Waiting on you shows the pair', w.length === 1 && w[0].other === 'Bos
 r = await admin.post(`/api/puppies/${butch}/shared-photos-right`, {});
 w = (await waiting()).shared_photos.filter((x) => x.puppy_id === butch);
 check('They are right takes it off', r.status === 200 && !w.length, [r.data, w]);
+
+// ---------------------------------------------------------------- one mom, two litters close together
+const parent = async (name, sex) => (await mine.post('/api/parents', { name, sex })).data;
+const kallie = await parent('Kallie', 'female'), ruby = await parent('Ruby', 'female');
+check('two moms are on the kennel', !!kallie.id && !!ruby.id, [kallie, ruby]);
+const gapLitter = (born_on, mom_id, more) => ({ breed_id: breed, born_on, mom_id, ...more });
+r = await mine.post('/api/litters', gapLitter('2025-07-16', kallie.id));
+const first = r.data.id;
+check('her first litter saves with no question', r.status === 201, r.data);
+r = await mine.post('/api/litters', gapLitter('2025-10-23', kallie.id));
+check('a second one 99 days later asks, naming her and the date', asks(r, 'litters') && /Kallie already has a litter born July 16, 2025, 99 days/.test(r.data.error), r.data);
+r = await mine.post('/api/litters', gapLitter('2025-07-16', kallie.id));
+check('one born the same day asks if it is the same litter', asks(r, 'litters') && /same day/.test(r.data.error), r.data);
+r = await mine.post('/api/litters', gapLitter('2025-12-13', kallie.id));
+check('150 days apart does not ask', r.status === 201, r.data);
+db('DELETE FROM litters WHERE id = ?', r.data.id);
+r = await mine.post('/api/litters', gapLitter('2025-10-23', ruby.id));
+const second = r.data.id;
+check('another mom on the same date does not ask', r.status === 201, r.data);
+const row = (id) => db('SELECT * FROM litters WHERE id = ?', id)[0];
+r = await mine.put(`/api/litters/${second}`, { ...gapLitter('2025-10-23', kallie.id), version: row(second).version });
+check('changing the mom on a saved litter asks', asks(r, 'litters') && row(second).mom_id === ruby.id, r.data);
+r = await admin.put(`/api/litters/${second}`, { mom_id: kallie.id, version: row(second).version });
+check('from the admin as well', asks(r, 'litters'), r.data);
+r = await mine.post('/api/puppies', { litter_id: second, name: 'Pip', price: '900', parents: { mom_id: kallie.id, version: row(second).version } });
+check('and when the mom is changed from a puppy', asks(r, 'litters') && !db("SELECT id FROM puppies WHERE name = 'Pip' AND breeder_id = ?", kennel).length, r.data);
+r = await mine.post('/api/puppies', { new_litter: gapLitter('2025-10-23', kallie.id), name: 'Pip', price: '900' });
+check('and for a puppy with a new litter', asks(r, 'litters'), r.data);
+r = await mine.put(`/api/litters/${second}`, { ...gapLitter('2025-10-23', kallie.id), version: row(second).version, confirm: ['litters'] });
+check('it saves when the person says both are right', r.status === 200 && row(second).mom_id === kallie.id, r.data);
+r = await mine.put(`/api/litters/${second}`, { ...gapLitter('2025-10-24', kallie.id, { description: 'Seven puppies.' }), version: row(second).version });
+check('and a later edit of that litter does not ask again', r.status === 200, r.data);
+await mine.req('DELETE', `/api/litters/${first}`);
+r = await mine.post('/api/litters', gapLitter('2025-06-01', kallie.id));
+check('a removed litter that went home still counts', asks(r, 'litters') && /July 16, 2025/.test(r.data.error), r.data);
+db("UPDATE litters SET archived_at = '2025-07-20T00:00:00Z' WHERE id = ?", first);
+r = await mine.post('/api/litters', gapLitter('2025-05-01', kallie.id));
+check('one removed days after its birth date was a mistake and does not', r.status === 201, r.data);
 
 // ---------------------------------------------------------------- the description
 p = await puppy(butch);

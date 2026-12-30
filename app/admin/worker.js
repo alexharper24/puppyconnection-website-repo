@@ -45,7 +45,7 @@ import {
 } from '../lib/checklist.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
-import { checkDates, checkBirthKept, checkDescription, checkPhotoShared, checkEditorStatus, recordQuestions } from '../lib/checks.js';
+import { checkDates, checkBirthKept, checkLitterGap, checkDescription, checkPhotoShared, checkEditorStatus, recordQuestions } from '../lib/checks.js';
 import { keyInfo, issueKey, revokeKey } from '../lib/autolist.js';
 import { adminPlans, adminKennelPlan, setPlanSettings, plansOn, planRow, setPlanStopping } from '../lib/plans.js';
 import { breederReports, pickMonth, reportMonths, reportPage, monthName } from '../lib/breeder-report.js';
@@ -749,6 +749,7 @@ async function editLitter(req, env, ctx, id, who) {
   const live = !!(await env.DB.prepare('SELECT 1 AS x FROM public_puppies WHERE litter_id = ? LIMIT 1').bind(id).first());
   checkBirthKept(f, l, live);
   checkDates(f, l, { staff: true, confirm: body.confirm });
+  await checkLitterGap(env, { breederId: l.breeder_id, litterId: id, f, before: l, confirm: body.confirm });
   const stmts = [
     env.DB.prepare(
       `UPDATE litters SET breed_id = ?, born_on = ?, ready_on = ?, mom_weight_lb = ?, dad_weight_lb = ?, description = ?, mom_id = ?, dad_id = ?,

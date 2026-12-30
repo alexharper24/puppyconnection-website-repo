@@ -53,7 +53,7 @@ import { extractFromDocument, extractRefusal, nameDocument, tidyFileName } from 
 import { rotatePdf } from '../lib/pdfrotate.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
-import { checkDates, checkBirthKept, checkDescription, checkPhotoShared, checkEditorStatus } from '../lib/checks.js';
+import { checkDates, checkBirthKept, checkLitterGap, checkDescription, checkPhotoShared, checkEditorStatus } from '../lib/checks.js';
 import { autoListings, autoPuppy, autoPublish, autoUnlist, autoCheckout, autoPhoto, autoOrder, autoParentPhoto, autoParentDocument } from '../lib/autolist.js';
 import { serveParentPhoto, serveDocument, serveEmailPicture, serveGuarantee } from '../lib/media.js';
 import {
@@ -1391,6 +1391,7 @@ async function createLitter(request, env) {
   const body = await readJson(request);
   const f = await checkLitterParents(env, breeder.id, litterFields(body));
   checkDates(f, null, { staff: !!operator, confirm: body.confirm });
+  await checkLitterGap(env, { breederId: breeder.id, f, confirm: body.confirm });
   const breed = await env.DB.prepare('SELECT id FROM breeds WHERE id = ?').bind(f.breed_id).first();
   if (!breed) throw bad('Choose a breed from the list.');
   const id = ulid();
@@ -1438,11 +1439,12 @@ async function guarded(env, stmts) {
  * { mom_id, dad_id, version }, the litter's version when the form opened. Only those two columns
  * change, under the same rules as updateLitter. Returns no statements when nothing changed.
  */
-async function litterParentStmts(env, breeder, litter, parents, t) {
+async function litterParentStmts(env, breeder, litter, parents, t, confirm) {
   if (!parents || typeof parents !== 'object') return [];
   if (litter.archived_at) throw bad('That litter has been removed.');
   const f = await checkLitterParents(env, breeder.id, { mom_id: clean(parents.mom_id, 40), dad_id: clean(parents.dad_id, 40) }, litter);
   if (f.mom_id === (litter.mom_id || null) && f.dad_id === (litter.dad_id || null)) return [];
+  await checkLitterGap(env, { breederId: breeder.id, litterId: litter.id, f: { ...f, born_on: litter.born_on }, before: litter, confirm });
   const stmts = [
     versionGuard(env, 'litter', litter.id, Number(parents.version)),
     env.DB.prepare('UPDATE litters SET mom_id = ?, dad_id = ?, updated_at = ?, version = version + 1 WHERE id = ? AND breeder_id = ?')
@@ -1482,6 +1484,7 @@ async function updateLitter(request, env, ctx, id) {
   const live = await hasPublic(env, 'litter_id = ?', id);
   checkBirthKept(f, before, live);
   checkDates(f, before, { staff: !!operator, confirm: body.confirm });
+  await checkLitterGap(env, { breederId: breeder.id, litterId: id, f, before, confirm: body.confirm });
   const stmts = [
     env.DB.prepare(
       `UPDATE litters SET breed_id = ?, born_on = ?, ready_on = ?, mom_weight_lb = ?, dad_weight_lb = ?, description = ?, mom_id = ?, dad_id = ?,
@@ -1526,11 +1529,12 @@ async function createPuppy(request, env) {
   if (body.request_id) { const had = await saved(); if (had) return again(had); }
   const t = now();
   const stmts = [];
-  let litterId, breedId, parentIds = [];
+  let litterId, breedId, parentIds = [], newLitter = null;
   if (body.new_litter) {
     if (typeof body.new_litter !== 'object' || body.litter_id) throw bad('Choose an existing litter or a new one.');
     const lf = await checkLitterParents(env, breeder.id, litterFields(body.new_litter));
     checkDates(lf, null, { staff: !!operator, confirm: body.confirm });
+    newLitter = lf;
     parentIds = [lf.mom_id, lf.dad_id];
     litterId = await requestedId(breeder, 'litter', body.request_id);
     breedId = lf.breed_id;
@@ -1540,11 +1544,13 @@ async function createPuppy(request, env) {
     if (litter.archived_at) throw bad('That litter has been removed.');
     litterId = litter.id;
     breedId = litter.breed_id;
-    stmts.push(...(await litterParentStmts(env, breeder, litter, body.parents, t)));
+    stmts.push(...(await litterParentStmts(env, breeder, litter, body.parents, t, body.confirm)));
   }
   const breed = await env.DB.prepare('SELECT name FROM breeds WHERE id = ?').bind(breedId).first();
   if (!breed) throw bad('Choose a breed from the list.');
   const f = puppyFields(body, (await settings(env)).registries);
+  // litterId is the same on a double press, so the second one is not asked about the litter the first one made.
+  if (newLitter) await checkLitterGap(env, { breederId: breeder.id, litterId, f: newLitter, confirm: body.confirm });
   await checkDescription(env, { breederId: breeder.id, litterId, parentIds, f, confirm: body.confirm });
   stmts.push(
     env.DB.prepare(
@@ -1678,7 +1684,7 @@ async function updatePuppy(request, env, ctx, id) {
   await checkEditorStatus(env, before, f.availability, body.confirm);
   // The litter's mom and dad, when the form changed them. The puppy's own version is guarded too,
   // so a conflict on either one saves neither.
-  const parents = body.parents ? await litterParentStmts(env, breeder, await owned(env, 'litter', before.litter_id, breeder.id), body.parents, now()) : [];
+  const parents = body.parents ? await litterParentStmts(env, breeder, await owned(env, 'litter', before.litter_id, breeder.id), body.parents, now(), body.confirm) : [];
   const guard = await placeGuard(env, before, f.availability);
   const stmts = [
     env.DB.prepare(

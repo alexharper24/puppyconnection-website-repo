@@ -659,12 +659,14 @@ settings, terms and operators are not touched. The audit log and email log are k
 
 ## Checks before a save (Alex, 2026-12-30)
 
-`lib/checks.js` holds five checks, each from an error found in the records that day.
+`lib/checks.js` holds six checks, each from an error found in the records that day.
 
 - **Dates.** A go-home date more than 26 weeks after the birth date stops a breeder. Staff and the admin are asked
   and can say the dates are right. A litter whose dates did not change is left alone.
 - **Birth date.** A puppy cannot be paid for, listed on a plan or listed free until its litter has a birth date. A draft
   still saves without one, and the six listings from Wix with none stay up. It cannot be taken off a listed litter.
+- **Two litters close together.** A mom with another litter within 150 days asks first, because the mom or a date is
+  usually wrong. A pair that was already that close stays quiet. A removed litter still counts once it is 56 days old.
 - **One photo on two puppies.** An upload identical to a photo on another of the kennel's puppies for sale asks first.
   It compares size and dimensions, then the MD5 that R2 keeps, so nothing is stored per photo.
 - **Another puppy's name.** A description that names another of the kennel's puppies and not this one asks first.

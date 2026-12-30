@@ -72,7 +72,7 @@ async function main() {
   ls = await litters(A);
   check('the same request again answers with the saved puppy and adds nothing', r.status === 200 && r.data.repeated === true && r.data.id === pid && ls.length === 1 && ls[0].puppies.length === 1, [r, ls.length]);
 
-  const body = { name: 'Twice', price: '900', request_id: key(2), new_litter: fresh({ born_on: '2026-11-21' }) };
+  const body = { name: 'Twice', price: '900', request_id: key(2), new_litter: fresh({ born_on: '2026-11-21', mom_id: await parent(A, 'Ivy', 'female') }) };
   const both = await Promise.all([1, 2, 3].map(() => A.c.post('/api/puppies', body)));
   ls = await litters(A);
   check('three of the same request at once make one litter and one puppy', both.every((x) => x.status < 300 && x.data.id === both[0].data.id) && ls.length === 2 && ls.find((l) => l.born_on === '2026-11-21').puppies.length === 1, both.map((x) => [x.status, x.data]));
@@ -100,14 +100,14 @@ async function main() {
   }
   // A database failure on the puppy itself, after the litter's own statement has run.
   sql("CREATE TRIGGER ap_test_block BEFORE INSERT ON puppies WHEN NEW.name = 'Blocked' BEGIN SELECT RAISE(ABORT, 'blocked by the test'); END");
-  try { r = await A.c.post('/api/puppies', { name: 'Blocked', price: '5', request_id: key('db'), new_litter: fresh() }); } finally { sql('DROP TRIGGER ap_test_block'); }
+  try { r = await A.c.post('/api/puppies', { name: 'Blocked', price: '5', request_id: key('db'), confirm: ['litters'], new_litter: fresh() }); } finally { sql('DROP TRIGGER ap_test_block'); }
   check('a puppy the database refuses is an error', r.status === 500, r.status);
   check('and none of those left a litter behind', (await litters(A)).length === count, (await litters(A)).length);
-  r = await A.c.post('/api/puppies', { name: 'Blocked', price: '5', request_id: key('db'), new_litter: fresh({ born_on: '2026-11-22' }) });
+  r = await A.c.post('/api/puppies', { name: 'Blocked', price: '5', request_id: key('db'), confirm: ['litters'], new_litter: fresh({ born_on: '2026-11-22' }) });
   check('the same form saves on the next try', r.status === 201 && !r.data.repeated, r.data);
 
   // ---------------------------------------------------------------- an existing litter and its parents
-  const lit = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-10-01', mom_weight_lb: 12, description: 'Raised indoors' })).data.id;
+  const lit = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-04-01', mom_weight_lb: 12, description: 'Raised indoors' })).data.id;
   const get = async () => (await litters(A)).find((l) => l.id === lit);
   r = await A.c.post('/api/puppies', { name: 'Plain', price: '700', litter_id: lit });
   check('a puppy still goes in an existing litter with nothing else sent', r.status === 201 && (await get()).version === 1, r.data);
@@ -118,9 +118,9 @@ async function main() {
   r = await A.c.put(`/api/puppies/${pip.id}`, { name: 'Pip', price: '750', version: pip.version, parents: { mom_id: mom, dad_id: dad, version: 2 } });
   L = await get();
   check('a saved puppy can add the missing dad, and saves its own change too', r.status === 200 && L.dad_id === dad && L.version === 3 && L.puppies.find((x) => x.id === pip.id).price_cents === 75000, [r.data, L]);
-  check('only the mom and dad changed on the litter', L.breed_id === 'breed-havanese' && L.born_on === '2026-10-01' && L.mom_weight_lb === 12 && L.description === 'Raised indoors', L);
+  check('only the mom and dad changed on the litter', L.breed_id === 'breed-havanese' && L.born_on === '2026-04-01' && L.mom_weight_lb === 12 && L.description === 'Raised indoors', L);
   const last = audits(lit).pop();
-  check('the change has a litter audit row, before and after', last.action === 'litter.update' && JSON.parse(last.before_json).dad_id === null && JSON.parse(last.after_json).dad_id === dad && JSON.parse(last.after_json).born_on === '2026-10-01', last);
+  check('the change has a litter audit row, before and after', last.action === 'litter.update' && JSON.parse(last.before_json).dad_id === null && JSON.parse(last.after_json).dad_id === dad && JSON.parse(last.after_json).born_on === '2026-04-01', last);
   r = await A.c.put(`/api/puppies/${pip.id}`, { name: 'Pip', price: '750', version: pip.version + 1, parents: { mom_id: mom, dad_id: dad, version: 1 } });
   check('sending the parents unchanged leaves the litter alone', r.status === 200 && (await get()).version === 3, r.data);
 

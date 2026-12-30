@@ -996,6 +996,14 @@ aside .guide-panel{margin-top:1rem}
    so the pair ends at the right edge of the facts, and a button that cannot fit takes a row. */
 .d-actions{display:flex;flex-wrap:wrap;gap:.7rem}
 .d-actions > .btn{flex:1 1 auto;white-space:nowrap;justify-content:center;text-align:center}
+/* With three buttons the first two are equal halves and Contact runs the full width (Alex, 2026-12-30).
+   On a small laptop the column is narrow, so the lettering tightens to keep each label on one line. */
+@media (min-width:561px){
+  .d-actions:has(> .btn:nth-child(3)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .d-actions:has(> .btn:nth-child(3)) > .btn{display:flex;align-items:center;white-space:normal;padding-inline:.5rem}
+  .d-actions > .btn:nth-child(3){grid-column:1/-1}
+}
+@media (min-width:941px) and (max-width:1279px){.d-actions:has(> .btn:nth-child(3)) > .btn{letter-spacing:.015em;font-size:.94rem}}
 @media (max-width:560px){.d-actions .btn,.profile-actions .btn{flex:1 1 100%;justify-content:center;text-align:center}.d-actions > .btn{white-space:normal}}
 
 /* Transportation page (launch item A7): Furry Freight's logo beside its copy, on the page ground */

@@ -48,7 +48,9 @@ export function pageContent(html, facts = '') {
   }
   main = main.replace(/(<div\b[^>]*\bdata-daily="(all|some)"[^>]*>)((?:\s*<a\b[^>]*\bclass="card[\s\S]*?<\/a>)*)/g,
     (m, tag, which, cards) => tag + (which === 'all' ? (cards.match(/<a\b[\s\S]*?<\/a>/g) || []).map((c) => c.replace(/ data-fair="[^"]*"/, '')).sort().join('') : ''));
+  // The guides' phone button repeats the side column's link to the breed page, so it is not new content (2026-12-30).
   main = main
+    .replace(/<p class="guide-cta">[\s\S]*?<\/p>/g, '')
     .replace(/<(script|style|svg)\b[\s\S]*?<\/\1>/g, ' ')
     .replace(/(<span class="card-ready"(?: data-ready="([^"]*)")?[^>]*>)[^<]*/g, (m, tag, ready) => ` ${ready || ''} `)
     .replace(/<div><dt>Ready to go home<\/dt><dd>[^<]*<\/dd><\/div>/g, ' ')

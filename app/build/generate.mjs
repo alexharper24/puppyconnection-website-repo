@@ -1801,6 +1801,9 @@ ${alertBox('breed', { breed: b })}<section class="band"><div class="wrap">
     const lead = breedLead(b, pups);
     const description = guideDescription(g, b, open);
     const siblings = guidesFor(b.slug).filter((x) => x.slug !== g.slug);
+    // On a phone the side column falls below the whole guide, so its button sat almost four screens
+    // down. This one follows the opening answer there and is hidden beside the side column (Alex, 2026-12-30).
+    const phoneCta = open.length ? `<p class="guide-cta"><a class="btn btn-primary" href="${pageFor.breed(b.slug)}">See available ${esc(b.name)} puppies</a></p>` : '';
     const body = `<main id="guidePage">\n<span id="content" tabindex="-1"></span>
 <section class="band" style="padding-bottom:1.4rem">
   <div class="wrap">
@@ -1810,7 +1813,7 @@ ${alertBox('breed', { breed: b })}<section class="band"><div class="wrap">
 </section>
 <section class="band" style="padding-top:0">
   <div class="wrap split">
-    <div class="guide">${guideHtml(g.paragraphs, guideTokens(b, pups))}</div>
+    <div class="guide">${guideHtml(g.paragraphs, guideTokens(b, pups)).replace('</p>', () => `</p>${phoneCta}`)}</div>
     <aside class="aside-still">
       ${lead ? `<figure class="breed-photo gp-photo">${sidePhoto(lead, 900, 600, b.name, { style: `--pos:${objectPosition(lead, 900, 600) || '50% 50%'};--pos-sq:${objectPosition(lead, 600, 600) || '50% 50%'}` })}<span class="photo-cap">A ${esc(b.name)} listed on Puppy Connection</span></figure>`
         : BREED_FALLBACK[b.slug] ? `<figure class="breed-photo gp-photo">${fallbackImg(b, '(max-width:940px) 92vw, 40vw')}</figure>` : ''}

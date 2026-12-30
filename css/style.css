@@ -1003,7 +1003,7 @@ aside .guide-panel{margin-top:1rem}
   .d-actions:has(> .btn:nth-child(3)) > .btn{display:flex;align-items:center;white-space:normal;padding-inline:.5rem}
   .d-actions > .btn:nth-child(3){grid-column:1/-1}
 }
-@media (min-width:941px) and (max-width:1240px){.d-actions:has(> .btn:nth-child(3)) > .btn{letter-spacing:.015em;font-size:.94rem}}
+@media (min-width:941px) and (max-width:1279px){.d-actions:has(> .btn:nth-child(3)) > .btn{letter-spacing:.015em;font-size:.94rem}}
 @media (max-width:560px){.d-actions .btn,.profile-actions .btn{flex:1 1 100%;justify-content:center;text-align:center}.d-actions > .btn{white-space:normal}}
 
 /* Transportation page (launch item A7): Furry Freight's logo beside its copy, on the page ground */

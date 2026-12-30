@@ -53,7 +53,7 @@ export const HIW_FAQ = [
  [
   "Do you sell puppies?",
   [
-   "No. Puppy Connection does not buy, sell, broker, or own puppies. Our role is to showcase breeders and help families connect with them."
+   "No. Puppy Connection does not buy, sell, or own puppies. Our role is to showcase breeders and help families connect with them."
   ]
  ],
  [
@@ -116,7 +116,7 @@ export const INFO_PAGES = [
 <p>Puppy Connection was built on the belief that dedicated breeders deserve more than a simple classified listing. That vision has grown beyond puppy listings into a resource designed to help families make informed decisions and help breeders build stronger connections with the people they serve.</p>
 <p>For years, we've had the privilege of getting to know breeders who pour their hearts into raising healthy, well-socialized puppies. We've also spoken with countless families who weren't just searching for a puppy. They were searching for confidence, transparency, and someone they could trust.</p>
 <p>As the dog world continues to evolve, we recognized an opportunity to better serve both breeders and puppy buyers.</p>
-<p>Today, Puppy Connection is a dedicated listing and connection service, as well as a growing resource for breeders and puppy buyers alike. Rather than acting as an intermediary in the purchasing process, we focus on giving breeders the tools to professionally present their programs while helping families find breeders whose values and goals align with their own.</p>
+<p>Today, Puppy Connection is a dedicated listing and connection service, as well as a growing resource for breeders and puppy buyers alike. We focus on giving breeders the tools to professionally present their programs while helping families find breeders whose values and goals align with their own.</p>
 <p>Every breeder featured on Puppy Connection operates independently, and every relationship begins directly between the breeder and the family.</p>
 <h2>What we ask of the breeders who list here</h2>
 <p>We look for breeders who genuinely love their dogs, prioritize health and temperament, and take pride in raising puppies that are well-prepared for loving homes. We value breeders who continually learn, work with their veterinarians, and give their puppies the care, socialization, and attention they need to become wonderful companions. Above all, we want to work with people who see their dogs as family and share our heart for connecting those puppies with families who will love them for a lifetime.</p>
@@ -145,7 +145,7 @@ export const INFO_PAGES = [
 <h2>Connecting breeders with loving families</h2>
 <p>Puppy Connection is a place where families can discover breeders, learn about breeds and puppy ownership, and connect directly with breeders they feel are a good fit.</p>
 <p>For breeders, Puppy Connection provides a place to showcase their breeding programs, share their puppies, and connect with families who are searching for their next companion.</p>
-<p>Puppy Connection does not sell or own puppies, and we don't act as a broker or intermediary between breeders and families. Instead, we provide the platform that brings them together. Breeders can share their programs and available puppies, while families can explore, learn, and connect directly with the breeder.</p>
+<p>Puppy Connection does not sell or own puppies. We provide the platform that brings breeders and families together. Breeders can share their programs and available puppies, while families can explore, learn, and connect directly with the breeder.</p>
 <p>Once a family connects with a breeder, the relationship continues directly between them.</p>
 </div>
 <figure class="photo-fig intro-photo">${photoImg(17, '(max-width:940px) 92vw, 600px')}</figure></div></section>

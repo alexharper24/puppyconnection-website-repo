@@ -1,6 +1,7 @@
 // Checks that ask before a likely mistake is saved (Alex, 2026-12-30). Each one comes from an error found
 // in the records on that date: a go-home date a year late, a description that names another puppy, the same
-// photos on three puppies, and a puppy marked adopted here while the kennel's own editor said reserved.
+// photos on three puppies, a puppy marked adopted here while the kennel's own editor said reserved, and one
+// mom with two litters 99 days apart.
 //
 // A check answers 409 with { confirm: '<name>' }. The page shows the message, and when the person goes on it
 // sends the same request again with that name in body.confirm, or in ?confirm= for a photo. The rule stays
@@ -35,6 +36,42 @@ export function checkDates(f, before, { staff = false, confirm } = {}) {
 /** A birth date is not taken off a litter that has a puppy on the site. */
 export function checkBirthKept(f, before, isPublic) {
   if (before.born_on && !f.born_on && isPublic) throw bad('A litter with a puppy on the site needs its birth date.');
+}
+
+export const CLOSE_LITTER_DAYS = 150;
+/** A litter taken off sooner than this after its birth date was a mistake, not a litter that went home. */
+const WENT_HOME_DAYS = 56;
+const longDay = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' });
+
+/** The mom's other litter born nearest to this date and inside 150 days of it, or null. */
+async function closeLitter(env, breederId, litterId, momId, bornOn) {
+  if (!momId || !bornOn) return null;
+  return env.DB.prepare(
+    `SELECT l.id, l.born_on, d.name AS mom, CAST(ABS(julianday(l.born_on) - julianday(?1)) AS INTEGER) AS days
+       FROM litters l JOIN parent_dogs d ON d.id = l.mom_id
+      WHERE l.breeder_id = ?2 AND l.mom_id = ?3 AND l.id != ?4 AND l.born_on IS NOT NULL
+        AND ABS(julianday(l.born_on) - julianday(?1)) < ${CLOSE_LITTER_DAYS}
+        AND (l.archived_at IS NULL OR julianday(l.archived_at) - julianday(l.born_on) >= ${WENT_HOME_DAYS})
+      ORDER BY days, l.archived_at IS NOT NULL, l.id LIMIT 1`,
+  ).bind(bornOn, breederId, momId, litterId).first();
+}
+
+/**
+ * Ask when a mom already has a litter within 150 days, which is nearly always the wrong mom or a wrong date
+ * (Alex, 2026-12-30, from Kallie's two litters 99 days apart). before is null for a new litter. A litter that
+ * was already that close to the same one is left alone, so its other details can still be edited.
+ */
+export async function checkLitterGap(env, { breederId, litterId = '', f, before = null, confirm }) {
+  if (confirmed(confirm).has('litters')) return;
+  if (before && before.mom_id === f.mom_id && before.born_on === f.born_on) return;
+  const near = await closeLitter(env, breederId, litterId, f.mom_id, f.born_on);
+  if (!near) return;
+  const was = before && await closeLitter(env, breederId, litterId, before.mom_id, before.born_on);
+  if (was && was.id === near.id) return;
+  throw ask('litters', near.days
+    ? `${near.mom} already has a litter born ${longDay(near.born_on)}, ${near.days} ${near.days === 1 ? 'day' : 'days'} from this one. Check the mom and the birth date.`
+    : `${near.mom} already has a litter born the same day, ${longDay(near.born_on)}. Check that this is not the same litter.`,
+  { yes: near.days ? 'Both are right' : 'It is a separate litter', no: 'Go back' });
 }
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -14,7 +14,7 @@
 //             answers with a 301 to her current page
 //   email     the email modules build no puppy page link of their own
 //
-// Links out to a breeder's own page for a puppy ("See Axel on the breeder's website") are fetched
+// Links out to a breeder's own page for a puppy ("See on the breeder's website") are fetched
 // too, on a live run, and any that open a page not naming the puppy are listed apart, because the
 // breeder sets that address in the portal. --no-outside skips them.
 //
@@ -224,7 +224,7 @@ export async function check(opts) {
   if (opts.site && opts.outside !== false) {
     const seenOut = new Map();
     await pool(outside, 2, async (x) => {
-      const name = (/^See (.+) on the breeder's website$/i.exec(x.label) || [])[1];
+      const name = (puppyPage.get(puppySlugOf(x.on)) || {}).name;
       if (!name) return;
       if (!seenOut.has(x.href)) {
         seenOut.set(x.href, (async () => {

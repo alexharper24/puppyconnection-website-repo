@@ -1476,7 +1476,8 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
     const docs = [...(b && b.guarantee ? [{ title: `${b.name} health guarantee`, kind: 'Health guarantee', src: b.guarantee.src, pdf: b.guarantee.pdf }] : []), ...(p.documents || [])];
     // The buttons under the price (Alex, 2026-10-11): the puppy's own page on the breeder's site
     // when there is one, otherwise their listings page, and a jump to the contact details.
-    const outLabel = ownPage(p) ? `See ${p.name} on the breeder's website` : "See the breeder's available puppies";
+    // No name in it, since the name is the page's heading just above (Alex, 2026-12-30).
+    const outLabel = ownPage(p) ? "See on the breeder's website" : "See the breeder's available puppies";
     // Links from a puppy page go out from a paid listing, so they carry rel="sponsored" as Google asks for paid placements (Alex, 2026-12-14). The breeder profile's website link stays a plain link, because the profile itself is free.
     // A breeder who takes an application first gets that as the main button, and nothing here takes a payment.
     // Their own site takes the family on to the puppy's page to pay the deposit (Alex, 2026-12-29).

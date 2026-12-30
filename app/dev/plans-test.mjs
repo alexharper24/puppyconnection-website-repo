@@ -48,7 +48,7 @@ export function freshDb() {
 }
 export function addBreeder(db, id, status = 'approved') {
   db.prepare('INSERT INTO breeders (id, email, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(id, `${id}@kennel.test`, status, T, T);
-  db.prepare('INSERT INTO litters (id, breeder_id, breed_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(`l-${id}`, id, 'br1', T, T);
+  db.prepare("INSERT INTO litters (id, breeder_id, breed_id, born_on, created_at, updated_at) VALUES (?, ?, ?, '2026-11-01', ?, ?)").run(`l-${id}`, id, 'br1', T, T);
 }
 let seq = 0;
 export function addPuppy(db, breederId, o = {}) {

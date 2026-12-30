@@ -51,7 +51,7 @@ async function makeBreeder(tag, state) {
   const b = { c, id: me.id, email };
   if (state === 'pending') return b;
   await admin.post(`/api/breeders/${b.id}/approve`, {});
-  const litter = (await c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   const draft = (await c.post('/api/puppies', { litter_id: litter, name: `${tag} draft`, price: '1500' })).data.id;
   const paid = (await c.post('/api/puppies', { litter_id: litter, name: `${tag} paid`, price: '1600' })).data.id;
   const draftPhoto = (await c.req('POST', `/api/puppies/${draft}/photos`, JPG, { headers: { 'content-type': 'image/jpeg' } })).data.id;
@@ -234,7 +234,7 @@ async function main() {
   check(4, "A cannot pay for B's puppy", spoofCo.status === 404);
 
   // 5. A pending breeder cannot create litters, pay, or publish
-  check(5, 'pending C cannot create a litter', (await C.c.post('/api/litters', { breed_id: 'breed-havanese' })).status === 403);
+  check(5, 'pending C cannot create a litter', (await C.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).status === 403);
   check(5, 'pending C cannot start a checkout', (await C.c.post('/api/checkouts', { puppy_ids: ['x'] })).status === 403);
   check(5, 'pending C is not in the public export', !(await admin.get('/api/export')).data.listings.some((l) => l.breeder_name?.startsWith('Kennel c-')));
 

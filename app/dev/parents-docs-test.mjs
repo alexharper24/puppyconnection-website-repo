@@ -259,7 +259,7 @@ async function portalChecks() {
 
   // Removing a parent from the picker keeps it on the litter that has it.
   await A.c.post(`/api/parents/${dad}/archive`, {});
-  const keep = await A.c.put(`/api/litters/${litter}`, { breed_id: 'breed-havanese', mom_id: mom, dad_id: dad, version: sql(`SELECT version FROM litters WHERE id = '${litter}'`)[0].version });
+  const keep = await A.c.put(`/api/litters/${litter}`, { breed_id: 'breed-havanese', born_on: '2026-09-01', mom_id: mom, dad_id: dad, version: sql(`SELECT version FROM litters WHERE id = '${litter}'`)[0].version });
   const reuse = await A.c.post('/api/litters', { breed_id: 'breed-havanese', dad_id: dad });
   check('a removed dad stays on his litter but cannot be picked for a new one', keep.status === 200 && reuse.status === 400);
   const sexChange = await A.c.put(`/api/parents/${mom}`, { name: 'Daisy', sex: 'male', version: sql(`SELECT version FROM parent_dogs WHERE id = '${mom}'`)[0].version });

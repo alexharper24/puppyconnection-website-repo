@@ -53,6 +53,7 @@ import { extractFromDocument, extractRefusal, nameDocument, tidyFileName } from 
 import { rotatePdf } from '../lib/pdfrotate.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
+import { checkDates, checkBirthKept, checkDescription, checkPhotoShared, checkEditorStatus } from '../lib/checks.js';
 import { autoListings, autoPuppy, autoPublish, autoUnlist, autoCheckout, autoPhoto, autoOrder, autoParentPhoto, autoParentDocument } from '../lib/autolist.js';
 import { serveParentPhoto, serveDocument, serveEmailPicture, serveGuarantee } from '../lib/media.js';
 import {
@@ -1385,9 +1386,11 @@ async function listBreeds(env) {
 
 async function createLitter(request, env) {
   requireSameOrigin(request);
-  const { breeder } = await needSession(request, env);
+  const { breeder, operator } = await needSession(request, env);
   requireDrafting(breeder);
-  const f = await checkLitterParents(env, breeder.id, litterFields(await readJson(request)));
+  const body = await readJson(request);
+  const f = await checkLitterParents(env, breeder.id, litterFields(body));
+  checkDates(f, null, { staff: !!operator, confirm: body.confirm });
   const breed = await env.DB.prepare('SELECT id FROM breeds WHERE id = ?').bind(f.breed_id).first();
   if (!breed) throw bad('Choose a breed from the list.');
   const id = ulid();
@@ -1471,11 +1474,14 @@ async function hasPublic(env, whereSql, bind) {
 
 async function updateLitter(request, env, ctx, id) {
   requireSameOrigin(request);
-  const { breeder } = await needSession(request, env);
+  const { breeder, operator } = await needSession(request, env);
   requireDrafting(breeder);
   const before = await owned(env, 'litter', id, breeder.id);
   const body = await readJson(request);
   const f = await checkLitterParents(env, breeder.id, litterFields(body), before);
+  const live = await hasPublic(env, 'litter_id = ?', id);
+  checkBirthKept(f, before, live);
+  checkDates(f, before, { staff: !!operator, confirm: body.confirm });
   const stmts = [
     env.DB.prepare(
       `UPDATE litters SET breed_id = ?, born_on = ?, ready_on = ?, mom_weight_lb = ?, dad_weight_lb = ?, description = ?, mom_id = ?, dad_id = ?,
@@ -1483,7 +1489,7 @@ async function updateLitter(request, env, ctx, id) {
     ).bind(f.breed_id, f.born_on, f.ready_on, f.mom_weight_lb, f.dad_weight_lb, f.description, f.mom_id, f.dad_id, now(), id, breeder.id, Number(body.version)),
     auditStmt(env, ...who(breeder), 'litter.update', 'litter', id, before, f),
   ];
-  if (await hasPublic(env, 'litter_id = ?', id)) stmts.push(dirtyStmt(env));
+  if (live) stmts.push(dirtyStmt(env));
   checkVersion((await env.DB.batch(stmts))[0], 'litter');
   return json({ ok: true });
 }
@@ -1511,7 +1517,7 @@ async function archiveLitter(request, env, ctx, id) {
  */
 async function createPuppy(request, env) {
   requireSameOrigin(request);
-  const { breeder } = await needSession(request, env);
+  const { breeder, operator } = await needSession(request, env);
   requireDrafting(breeder);
   const body = await readJson(request);
   const id = await requestedId(breeder, 'puppy', body.request_id);
@@ -1520,10 +1526,12 @@ async function createPuppy(request, env) {
   if (body.request_id) { const had = await saved(); if (had) return again(had); }
   const t = now();
   const stmts = [];
-  let litterId, breedId;
+  let litterId, breedId, parentIds = [];
   if (body.new_litter) {
     if (typeof body.new_litter !== 'object' || body.litter_id) throw bad('Choose an existing litter or a new one.');
     const lf = await checkLitterParents(env, breeder.id, litterFields(body.new_litter));
+    checkDates(lf, null, { staff: !!operator, confirm: body.confirm });
+    parentIds = [lf.mom_id, lf.dad_id];
     litterId = await requestedId(breeder, 'litter', body.request_id);
     breedId = lf.breed_id;
     stmts.push(...newLitterStmts(env, breeder, litterId, lf, t));
@@ -1537,6 +1545,7 @@ async function createPuppy(request, env) {
   const breed = await env.DB.prepare('SELECT name FROM breeds WHERE id = ?').bind(breedId).first();
   if (!breed) throw bad('Choose a breed from the list.');
   const f = puppyFields(body, (await settings(env)).registries);
+  await checkDescription(env, { breederId: breeder.id, litterId, parentIds, f, confirm: body.confirm });
   stmts.push(
     env.DB.prepare(
       `INSERT INTO puppies (id, breeder_id, litter_id, slug, ${PUPPY_EDIT_COLS.join(', ')}, created_at, updated_at)
@@ -1642,6 +1651,7 @@ async function setAvailability(request, env, ctx, id) {
   const body = await readJson(request);
   const availability = String(body.availability || '');
   if (!['available', 'pending', 'placed'].includes(availability)) throw bad('Status is available, pending or placed.');
+  await checkEditorStatus(env, before, availability, body.confirm);
   // Subscription plans. A placed puppy takes no place on the plan, so making it available again needs one.
   const guard = await placeGuard(env, before, availability);
   const stmts = [
@@ -1664,6 +1674,8 @@ async function updatePuppy(request, env, ctx, id) {
   const body = await readJson(request);
   // A registry since taken off the list stays valid on the puppy that already has it.
   const f = puppyFields(body, [...(await settings(env)).registries, before.registry]);
+  await checkDescription(env, { breederId: breeder.id, puppyId: id, litterId: before.litter_id, f, before, confirm: body.confirm });
+  await checkEditorStatus(env, before, f.availability, body.confirm);
   // The litter's mom and dad, when the form changed them. The puppy's own version is guarded too,
   // so a conflict on either one saves neither.
   const parents = body.parents ? await litterParentStmts(env, breeder, await owned(env, 'litter', before.litter_id, breeder.id), body.parents, now()) : [];
@@ -1713,7 +1725,7 @@ async function movePuppy(request, env, ctx, id) {
   const body = await readJson(request);
   const t = now();
   const stmts = [];
-  let to;
+  let to, born = true;
   if (body.new_litter) {
     to = ulid();
     stmts.push(env.DB.prepare(
@@ -1726,8 +1738,11 @@ async function movePuppy(request, env, ctx, id) {
     if (target.breed_id !== from.breed_id) throw bad('A puppy can only move to a litter of the same breed.');
     if (target.id === from.id) return json({ ok: true, litter_id: from.id });
     to = target.id;
+    // A listed puppy keeps a birth date, unless the litter it leaves had none either.
+    born = !!target.born_on || !from.born_on;
   }
   const wasPublic = await hasPublic(env, 'id = ?', id);
+  if (wasPublic && !born) throw bad('A puppy on the site needs a litter with a birth date.');
   stmts.push(env.DB.prepare('UPDATE puppies SET litter_id = ?, updated_at = ?, version = version + 1 WHERE id = ? AND breeder_id = ?').bind(to, t, id, breeder.id));
   stmts.push(auditStmt(env, ...who(breeder), 'puppy.move_litter', 'puppy', id, { litter: from.id }, { litter: to }));
   if (wasPublic) stmts.push(dirtyStmt(env));
@@ -1748,6 +1763,7 @@ async function uploadPhoto(request, env, ctx, puppyId) {
   if (count.n >= s.maxPhotos) throw bad(`A puppy can have up to ${s.maxPhotos} photos.`);
   const raw = new Uint8Array(await request.arrayBuffer());
   const img = cleanImage(raw);
+  const sharedWith = await checkPhotoShared(env, breeder.id, puppy, img, new URL(request.url).searchParams.get('confirm'));
   const id = ulid();
   const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[img.type];
   const key = `uploads/${breeder.id}/${id}.${ext}`;
@@ -1758,10 +1774,10 @@ async function uploadPhoto(request, env, ctx, puppyId) {
   const quality = photoCheckMode(env) === 'off' ? null : 'pending';
   const stmts = [
     env.DB.prepare(
-      `INSERT INTO photos (id, breeder_id, puppy_id, r2_key, content_type, bytes, position, aspect, width, height, created_at, quality)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, breeder.id, puppyId, key, img.type, img.bytes.length, count.first, aspect, img.size ? img.size.w : null, img.size ? img.size.h : null, now(), quality),
-    auditStmt(env, ...who(breeder), 'photo.add', 'puppy', puppyId, null, { photo: id, bytes: img.bytes.length, stripped: raw.length - img.bytes.length }),
+      `INSERT INTO photos (id, breeder_id, puppy_id, r2_key, content_type, bytes, position, aspect, width, height, created_at, quality, shared_with)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, breeder.id, puppyId, key, img.type, img.bytes.length, count.first, aspect, img.size ? img.size.w : null, img.size ? img.size.h : null, now(), quality, sharedWith),
+    auditStmt(env, ...who(breeder), 'photo.add', 'puppy', puppyId, null, { photo: id, bytes: img.bytes.length, stripped: raw.length - img.bytes.length, ...(sharedWith ? { shared_with: sharedWith } : {}) }),
   ];
   // Workplan A12. With the check off a new photo counts at once. Otherwise it counts when it passes
   // (lib/photocheck.js), so a photo that is sent back keeps nothing on the site.
@@ -2359,10 +2375,11 @@ async function listings(request, env) {
       // Workplan A9. A photo the check sent back or is holding does not count toward the listing.
       const usable = p.photos.filter((ph) => !ph.quality || ph.quality === 'pass' || ph.quality === 'pending').length;
       p.is_public = pubIds.has(p.id);
-      p.pay_block = breeder.status === 'approved' ? await payability(env, p, s, usable, p.held_by) : 'Account not approved.';
+      p.pay_block = breeder.status === 'approved' ? await payability(env, { ...p, born_on: l.born_on }, s, usable, p.held_by) : 'Account not approved.';
       // Plan P2.1. Everything a draft is missing, not only the first thing payability() names.
       p.needs = [];
       if (p.price_cents == null) p.needs.push('a price');
+      if (!l.born_on) p.needs.push('a birth date on its litter');
       const short = s.minPhotos - usable;
       if (short > 0) p.needs.push(short === 1 ? (usable ? 'one more photo' : 'a photo') : `${short} more photos`);
       // Plan P2.2. Where buyers see this puppy, once it is live.

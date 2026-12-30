@@ -89,7 +89,7 @@ const h = await op.get(new URL(r.data.url).pathname + new URL(r.data.url).search
 check('the portal opens it', h.status === 303);
 const me = (await op.get('/api/me')).data;
 check('the portal session is on the new kennel, as the operator', me.id === id && !!me.operator, JSON.stringify({ id: me.id, operator: me.operator }));
-const litter = await op.post('/api/litters', { breed_id: breeds[0].id });
+const litter = await op.post('/api/litters', { breed_id: breeds[0].id, born_on: '2026-11-01' });
 check('the operator adds a litter', litter.status === 201 || litter.status === 200, JSON.stringify(litter.data));
 const pup = await op.post('/api/puppies', { litter_id: litter.data.id, name: 'Biscuit', price: '1800' });
 check('the operator adds a puppy', (pup.status === 201 || pup.status === 200) && !!pup.data.id, JSON.stringify(pup.data));
@@ -124,7 +124,7 @@ try {
   check('staff get a Manage as hand-over', sm.status === 200 && /\/auth\/handoff\?t=/.test(sm.data.url || ''), JSON.stringify(sm.data));
   const sop = new Client(PORTAL);
   await sop.get(new URL(sm.data.url).pathname + new URL(sm.data.url).search);
-  const sl = await sop.post('/api/litters', { breed_id: breeds[0].id });
+  const sl = await sop.post('/api/litters', { breed_id: breeds[0].id, born_on: '2026-11-01' });
   check('staff add a litter as the breeder', (sl.status === 201 || sl.status === 200) && !!sl.data.id, JSON.stringify(sl.data));
   check('staff are refused turning access off', (await admin.put(`/api/breeders/${id}/access`, { on: false })).status === 403);
   check('staff are refused sending an invitation', (await admin.post(`/api/breeders/${id}/people/invite`, { email })).status === 403);

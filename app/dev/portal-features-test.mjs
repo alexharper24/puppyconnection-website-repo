@@ -103,7 +103,7 @@ async function main() {
     check('the added person signs in to the same kennel, not a new account', mMe && mMe.id === A.id, JSON.stringify(mMe).slice(0, 160));
     const acct = (await M.get('/api/account')).data;
     check('the account screen says who signed in, and marks the person joined', acct.signed_in_as === mEmail && acct.email === A.email && acct.members.find((m) => m.email === mEmail).joined_at);
-    check('the added person has the same access, such as adding a litter', (await M.post('/api/litters', { breed_id: 'breed-havanese' })).status === 201);
+    check('the added person has the same access, such as adding a litter', (await M.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).status === 201);
     check('the admin breeder view lists who else signs in', ((await admin.get(`/api/breeders/${A.id}`)).data.members || []).some((m) => m.email === mEmail));
     check('a breeder cannot remove a person from another kennel', (await B.c.req('DELETE', `/api/account/members/${acct.members[0].id}`)).status === 404);
     r = await A.c.req('DELETE', `/api/account/members/${acct.members[0].id}`);
@@ -112,7 +112,7 @@ async function main() {
   }
 
   // ---------------------------------------------------------------- P2.1 where a puppy stands
-  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   // Alex, 2026-12-23. The Overview's first-run steps lead with a puppy and its litter, because the mom
   // and dad are optional and can be added beside the litter, then paying to list.
   const pjs = await (await fetch(`${PORTAL}/portal.js`)).text();

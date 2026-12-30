@@ -39,6 +39,11 @@ export async function listWithoutPayment(env, ids, actor, basis, breederId = nul
     // clock must not start before Puppy Connection approves it.
     const k = await env.DB.prepare('SELECT status FROM breeders WHERE id = ?').bind(p.breeder_id).first();
     if (!k || k.status !== 'approved') throw bad(`${p.name || 'That puppy'} belongs to a kennel that is not approved yet.`);
+    // Alex, 2026-12-30. The same rule as a paid listing (payability in lib/payments.js). One already up is left alone.
+    if (p.publication_state !== 'published') {
+      const l = await env.DB.prepare('SELECT born_on FROM litters WHERE id = ?').bind(p.litter_id).first();
+      if (!l || !l.born_on) throw bad(`${p.name || 'That puppy'} needs a birth date on its litter before it can be listed.`);
+    }
     const base = p.expires_at && p.expires_at > t ? p.expires_at : t;
     stmts.push(
       env.DB.prepare(

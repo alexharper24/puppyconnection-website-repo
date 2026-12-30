@@ -140,8 +140,14 @@
   function isOpen(sel, id) { var f = $(sel); return !!f && f.dataset.rec === String(id); }
 
   function api(method, path, body, raw) {
-    requestStarted(method);
-    return apiFetch(method, path, body, raw).then(function (v) { requestEnded(); return v; }, function (e) { requestEnded(); throw e; });
+    var base = path;
+    return window.pcSaveAsking(function (names) {
+      requestStarted(method);
+      // The checks the person has already answered go in the body, or in the address for a photo.
+      if (names.length && raw) path = base + (base.indexOf('?') < 0 ? '?' : '&') + 'confirm=' + names.join(',');
+      else if (names.length) { body = Object.assign({}, body); body.confirm = names; }
+      return apiFetch(method, path, body, raw).then(function (v) { requestEnded(); return v; }, function (e) { requestEnded(); throw e; });
+    });
   }
   function apiFetch(method, path, body, raw) {
     var opts = { method: method, credentials: 'same-origin', headers: {} };
@@ -1479,7 +1485,7 @@
           b.disabled = true;
           api('PUT', '/api/puppies/' + x.id + '/availability', { availability: b.dataset.to, version: x.version })
             .then(function (r) { toast((r && r.message) || x.name + (b.dataset.to === 'placed' ? ' marked placed' : ' marked available')); litters(); })
-            .catch(function (err) { b.disabled = false; toast(err.message); });
+            .catch(function (err) { b.disabled = false; if (!err.asked) toast(err.message); });
         });
       });
       $$('[data-remove-puppy]').forEach(function (b) {
@@ -2318,7 +2324,7 @@
   }
   function uploadOne(puppyId, file, checking) {
     return screen(file).then(function () { return shrink(file); }).then(function (s) {
-      return api('POST', '/api/puppies/' + puppyId + '/photos', undefined, s.full).then(function (r) {
+      return api('POST', '/api/puppies/' + puppyId + '/photos', undefined, s.full).catch(function (e) { throw e.asked ? new Error('skip') : e; }).then(function (r) {
         // A missing card copy only means cards load the full photo, so its failure is not shown.
         return (s.card ? api('POST', '/api/photos/' + r.id + '/card', undefined, s.card).catch(function () {}) : Promise.resolve())
           // Workplan A9. The quality check. If it cannot run now, the photo is checked within 15 minutes.

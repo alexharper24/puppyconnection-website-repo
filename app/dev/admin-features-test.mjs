@@ -118,7 +118,7 @@ async function pay(c, ids) {
   return co.checkout_id;
 }
 async function listedPuppy(b, name) {
-  const litter = (await b.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await b.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   const id = (await b.c.post('/api/puppies', { litter_id: litter, name, price: '1500' })).data.id;
   await img(b.c, `/api/puppies/${id}/photos`);
   return { litter, id };
@@ -232,7 +232,7 @@ async function features() {
   check('P3.4 the draft publishes as a new version and becomes current', pub.status === 200 && v1 !== t0.current.version && pub.data.current.body === newText, JSON.stringify(pub.data.current).slice(0, 200));
   let meA = (await A.c.get('/api/me')).data;
   check('P3.4 an approved breeder is now asked to accept it, with the new text', meA.terms.needs_accept === true && meA.terms.version === v1 && meA.terms.body === newText);
-  check('P3.4 and is not blocked from anything meanwhile', (await A.c.get('/api/listings')).status === 200 && (await A.c.post('/api/litters', { breed_id: 'breed-havanese' })).status === 201);
+  check('P3.4 and is not blocked from anything meanwhile', (await A.c.get('/api/listings')).status === 200 && (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).status === 201);
   const termsPage = await (await fetch(`${PORTAL}/terms`)).text();
   check('P3.4 /terms shows the published text and drops the placeholder flag', termsPage.includes(`Test terms ${stamp}.`) && !/Draft, waiting on Amber/.test(termsPage) && termsPage.includes(`Terms version on file: ${v1}`));
   check('P3.4 accepting an older version answers 409', (await A.c.post('/api/terms/accept', { version: t0.current.version })).status === 409);
@@ -349,7 +349,7 @@ async function features() {
     JSON.stringify([csvCell('=1+1'), csvCell('\t=x'), csvCell('a,b')]));
   check('P3.7 toCsv quotes a risky cell that also needs quoting', toCsv(['h'], [['=HYPERLINK("x","y")']]) === `h\r\n"'=HYPERLINK(""x"",""y"")"\r\n`);
   const E = await breeder('e', true, `=HYPERLINK("http://evil.test","Kennel ${stamp}")`);
-  const eLitter = (await E.c.post('/api/litters', { breed_id: add.data.id })).data.id;
+  const eLitter = (await E.c.post('/api/litters', { breed_id: add.data.id, born_on: '2026-11-01' })).data.id;
   const evil = ['+SUM(1,2)', '-2+3', '@cmd'];
   const evilIds = [];
   for (const n of evil) {

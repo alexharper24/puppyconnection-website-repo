@@ -27,11 +27,13 @@ import { cleanImage, saveWebpCopies } from './images.js';
 import { photoCheckMode, checkPhoto, reasonText } from './photocheck.js';
 import { photoPassedStmts } from './inactivity.js';
 import { payability, createCheckout } from './payments.js';
+import { samePhoto } from './checks.js';
 import { canPublishWithoutCheckout, publishOnPlan, listsFree, publishFree } from './plans.js';
 
 export const KEY_PREFIX = 'pcl_';
 /** Who the audit log names for a change the editor sent. */
 export const EDITOR_ACTOR = ['system', 'automated listing'];
+const STATUSES = ['available', 'pending', 'placed'];
 const SOURCE_RX = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const FILE_SOURCE_RX = /^[\w~./ -]{1,200}$/;
 
@@ -55,7 +57,9 @@ export async function issueKey(env, breederId, operatorEmail) {
   const t = now();
   await env.DB.batch([
     env.DB.prepare('UPDATE listing_keys SET revoked_at = ?, revoked_by = ? WHERE breeder_id = ? AND revoked_at IS NULL').bind(t, operatorEmail, breederId),
-    env.DB.prepare('INSERT INTO listing_keys (id, breeder_id, key_hash, created_at, created_by) VALUES (?, ?, ?, ?, ?)')
+    // The new key keeps the address of the kennel's editor (migrations/0138).
+    env.DB.prepare(`INSERT INTO listing_keys (id, breeder_id, key_hash, created_at, created_by, editor_url)
+      VALUES (?1, ?2, ?3, ?4, ?5, (SELECT editor_url FROM listing_keys WHERE breeder_id = ?2 AND editor_url IS NOT NULL ORDER BY created_at DESC LIMIT 1))`)
       .bind(ulid(), breederId, await sha256hex(key), t, operatorEmail),
     auditStmt(env, 'operator', operatorEmail, 'breeder.listing_key.issue', 'breeder', breederId, null, null),
   ]);
@@ -310,6 +314,9 @@ export async function autoPuppy(request, env, ctx, source) {
     if (p.publication_state === 'archived') throw new HttpError(409, `${p.name} was removed on Puppy Connection, so it was not changed.`, { removed: true });
     // At the join the editor has set nothing here yet, so a status the kennel marked by hand stands.
     const stmts = await followStmts(env, p, linked ? { ...body, was: 'available' } : body, t);
+    // What the editor says now, kept apart from the listing's own status (migrations/0138).
+    const said = STATUSES.includes(body.availability) ? body.availability : p.source_status;
+    if (said !== p.source_status) await env.DB.prepare('UPDATE puppies SET source_status = ? WHERE id = ? AND breeder_id = ?').bind(said, p.id, breeder.id).run();
     if (stmts.length) await env.DB.batch(stmts);
     return answer(stmts.length ? await find() : p, { created: false, linked, changed: stmts.length > 0 });
   }
@@ -349,8 +356,8 @@ export async function autoPuppy(request, env, ctx, source) {
   }
   stmts.push(
     env.DB.prepare(
-      `INSERT INTO puppies (id, breeder_id, litter_id, slug, ${PUPPY_EDIT_COLS.join(', ')}, source_id, apply_url, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ${PUPPY_EDIT_COLS.map(() => '?').join(', ')}, ?, ?, ?, ?)`,
+      `INSERT INTO puppies (id, breeder_id, litter_id, slug, ${PUPPY_EDIT_COLS.join(', ')}, source_id, apply_url, source_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ${PUPPY_EDIT_COLS.map(() => '?').join(', ')}, ?, ?, 'available', ?, ?)`,
     ).bind(id, breeder.id, litterId, puppySlug(f.name, breed.name, id), ...puppyValues(f), src, applyOf(body), t, t),
     auditStmt(env, ...EDITOR_ACTOR, 'puppy.create', 'puppy', id, null, { ...f, source_id: src }),
   );
@@ -425,7 +432,7 @@ export async function autoUnlist(request, env, ctx, source) {
   const stmts = [
     env.DB.prepare('UPDATE photos SET source_id = NULL WHERE puppy_id = ? AND source_id IS NOT NULL').bind(p.id),
     env.DB.prepare(
-      `UPDATE puppies SET source_id = NULL${remove ? ", publication_state = 'archived'" : ''}, updated_at = ?, version = version + 1
+      `UPDATE puppies SET source_id = NULL, source_status = NULL${remove ? ", publication_state = 'archived'" : ''}, updated_at = ?, version = version + 1
         WHERE id = ? AND breeder_id = ?`,
     ).bind(t, p.id, breeder.id),
     auditStmt(env, ...EDITOR_ACTOR, 'puppy.unlink', 'puppy', p.id, { source_id: src }, null),
@@ -496,6 +503,8 @@ export async function autoPhoto(request, env, ctx, source, { sim = null } = {}) 
   await env.FILES.put(key, img.bytes, { httpMetadata: { contentType: img.type } });
   const aspect = img.size && img.size.h ? Math.round((img.size.w / img.size.h) * 1000) / 1000 : null;
   const quality = photoCheckMode(env) === 'off' ? null : 'pending';
+  // Nobody is there to ask, so a photo another puppy already has is kept and Puppy Connection is told (lib/checks.js).
+  const twin = await samePhoto(env, breeder.id, puppy.id, img);
   // The editor sends several photos at once, so it says where each one goes. Worked out here, two
   // arriving together would take the same place and the cover could change.
   const at = /^\d{1,3}$/.test(url.searchParams.get('at') || '') ? Number(url.searchParams.get('at')) : count.next;
@@ -504,10 +513,10 @@ export async function autoPhoto(request, env, ctx, source, { sim = null } = {}) 
   const t = now();
   const stmts = [
     env.DB.prepare(
-      `INSERT INTO photos (id, breeder_id, puppy_id, r2_key, content_type, bytes, position, aspect, width, height, focus_x, focus_y, created_at, quality, source_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO photos (id, breeder_id, puppy_id, r2_key, content_type, bytes, position, aspect, width, height, focus_x, focus_y, created_at, quality, source_id, shared_with)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, breeder.id, puppy.id, key, img.type, img.bytes.length, at, aspect, img.size ? img.size.w : null, img.size ? img.size.h : null,
-      focus ? fx : null, focus ? fy : null, t, quality, file),
+      focus ? fx : null, focus ? fy : null, t, quality, file, twin ? twin.id : null),
     auditStmt(env, ...EDITOR_ACTOR, 'photo.add', 'puppy', puppy.id, null, { photo: id, source_id: file, bytes: img.bytes.length, stripped: raw.length - img.bytes.length }),
   ];
   if (!quality) stmts.push(...await photoPassedStmts(env, puppy.id, t, { type: EDITOR_ACTOR[0], email: EDITOR_ACTOR[1] }));

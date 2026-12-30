@@ -1,0 +1,168 @@
+// The checks that ask before a likely mistake is saved (Alex, 2026-12-30, lib/checks.js, migrations/0138),
+// against the running local portal and admin.
+//
+//   node app/dev/listing-checks-test.mjs
+//
+// A go-home date over 26 weeks after birth, a listing with no birth date, one photo on two puppies, a
+// description that names another puppy, and a status the kennel's own editor does not agree with.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { Client, mailLink, usePasswordLink } from './e2e.mjs';
+import { localD1File } from './node-env.mjs';
+import { otherPuppyNamed, checkDates } from '../lib/checks.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PORTAL = process.env.PORTAL || 'http://localhost:8787';
+const ADMIN = process.env.ADMIN || 'http://localhost:8788';
+const SMALL = new Uint8Array(fs.readFileSync(path.join(HERE, 'fixtures/gps-test.jpg')));
+const LARGE = new Uint8Array(fs.readFileSync(path.join(HERE, 'fixtures/gps-test-1200.jpg')));
+const jpeg = { ask: true, headers: { 'content-type': 'image/jpeg' } };
+
+let passes = 0, fails = 0;
+function check(label, ok, detail) {
+  if (ok) passes += 1; else fails += 1;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${!ok && detail ? `\n        ${typeof detail === 'string' ? detail : JSON.stringify(detail).slice(0, 400)}` : ''}`);
+}
+function db(command, ...args) {
+  const d = new DatabaseSync(localD1File());
+  try { d.exec('PRAGMA busy_timeout = 5000'); const s = d.prepare(command); return /^\s*select/i.test(command) ? s.all(...args) : s.run(...args); } finally { d.close(); }
+}
+const asks = (r, name) => r.status === 409 && r.data.confirm === name;
+
+// ---------------------------------------------------------------- the rules on their own
+const named = (d, n, others, skip) => { const h = otherPuppyNamed(d, n, others, skip); return h && h.name; };
+check('a description that names another puppy is caught', named('Butch is a lilac male.', 'Boss', ['Butch']) === 'Butch');
+check('a description that names both puppies is not', named('Boss plays with his brother Butch.', 'Boss', ['Butch']) === null);
+check('a word that is also a name is not', named('She brings joy to every day.', 'Bella', ['Joyful', 'Joy']) === null && named('Full of hope.', 'Bella', ['Hope']) === null);
+check('a name inside a longer word is not', named('A Bellaire family raised her.', 'Daisy', ['Bella']) === null);
+check('the mom and the kennel name are not', named('Her mom Ruby lives at Bella Acres.', 'Daisy', ['Ruby', 'Bella'], ['Ruby', 'Bella Acres']) === null);
+check('the portal\'s stand-in names are not', named('Girl 1 is sweet.', 'Daisy', ['Girl 1']) === null);
+const dates = (b, r, before, o) => { try { checkDates({ born_on: b, ready_on: r }, before, o); return 'ok'; } catch (e) { return e.status; } };
+check('26 weeks saves and a day more does not', dates('2026-01-01', '2026-07-02') === 'ok' && dates('2026-01-01', '2026-07-03') === 400);
+check('dates that did not change are left alone', dates('2026-01-01', '2027-01-03', { born_on: '2026-01-01', ready_on: '2027-01-03' }) === 'ok');
+
+// ---------------------------------------------------------------- a kennel, the breeder and staff on it
+const admin = new Client(ADMIN);
+const stamp = Date.now().toString(36);
+const email = `checks-${stamp}@breeders.test`;
+const breed = (await admin.get('/api/breeds')).data[0].id;
+let r = await admin.post('/api/breeders', { email, business_name: `Checks ${stamp}`, contact_name: 'Pat Example', public_phone: '555-0144', city: 'Goshen', state: 'IN', breed_ids: [breed], invite: true });
+const kennel = r.data.breeder.id;
+const mine = new Client(PORTAL);
+await usePasswordLink(mine, await mailLink(email));
+r = await admin.post(`/api/breeders/${kennel}/manage`, {});
+const staff = new Client(PORTAL);
+const u = new URL(r.data.url);
+await staff.get(u.pathname + u.search);
+const puppy = async (id) => (await mine.get('/api/listings')).data.litters.flatMap((l) => l.puppies).find((p) => p.id === id);
+const litterOf = async (id) => (await mine.get('/api/listings')).data.litters.find((l) => l.id === id);
+
+// ---------------------------------------------------------------- dates
+const late = { breed_id: breed, born_on: '2026-12-09', ready_on: '2027-12-03' };
+r = await mine.post('/api/litters', late);
+check('a breeder is stopped on a go-home date a year late', r.status === 400 && /51 weeks/.test(r.data.error), r.data);
+r = await mine.post('/api/litters', { ...late, confirm: ['dates'] });
+check('and cannot wave it through', r.status === 400, r.data);
+r = await staff.post('/api/litters', late);
+check('staff are asked', asks(r, 'dates'), r.data);
+r = await staff.post('/api/litters', { ...late, confirm: ['dates'] });
+check('and can say the dates are right', r.status === 201, r.data);
+const old = await litterOf(r.data.id);
+r = await mine.put(`/api/litters/${old.id}`, { ...late, description: 'Raised indoors.', version: old.version });
+check('the breeder can still edit the rest of that litter', r.status === 200, r.data);
+r = await admin.put(`/api/litters/${old.id}`, { ready_on: '2027-12-10', version: old.version + 1 });
+check('the admin is asked too', asks(r, 'dates'), r.data);
+r = await mine.post('/api/puppies', { new_litter: late, name: 'Nixon', price: '900' });
+check('Add a puppy with a new litter is held to it', r.status === 400 && /weeks/.test(r.data.error), r.data);
+
+// ---------------------------------------------------------------- birth date
+r = await mine.post('/api/puppies', { new_litter: { breed_id: breed }, name: 'Boss', price: '900' });
+check('a draft saves with no birth date', r.status === 201, r.data);
+const boss = r.data.id, litter = r.data.litter_id;
+r = await mine.req('POST', `/api/puppies/${boss}/photos`, SMALL, jpeg);
+check('a first photo goes on with no question', r.status === 201, r.data);
+db("UPDATE photos SET quality = 'pass' WHERE puppy_id = ?", boss);
+let p = await puppy(boss);
+check('the portal says the birth date is missing', p.pay_block === 'Needs a birth date on its litter.' && p.needs.includes('a birth date on its litter'), [p.pay_block, p.needs]);
+r = await mine.post('/api/checkouts', { puppy_ids: [boss] });
+check('it cannot be paid for', r.status === 400, r.data);
+r = await admin.post(`/api/puppies/${boss}/comp`, { basis: 'free' });
+check('staff cannot list it free either', r.status === 400 && /birth date/.test(r.data.error), r.data);
+let l = await litterOf(litter);
+r = await mine.put(`/api/litters/${litter}`, { breed_id: breed, born_on: '2026-11-20', ready_on: '2027-01-15', version: l.version });
+p = await puppy(boss);
+check('with a birth date it can be paid for', r.status === 200 && !p.pay_block, [r.data, p.pay_block]);
+r = await admin.post(`/api/puppies/${boss}/comp`, { basis: 'free' });
+check('and listed free', r.status === 200, r.data);
+l = await litterOf(litter);
+r = await mine.put(`/api/litters/${litter}`, { breed_id: breed, born_on: '', ready_on: '', version: l.version });
+check('the birth date cannot be taken off a listed litter', r.status === 400 && /birth date/.test(r.data.error), r.data);
+
+// ---------------------------------------------------------------- one photo on two puppies
+r = await mine.post('/api/puppies', { litter_id: litter, name: 'Butch', price: '900', description: 'Butch is a blue boy.' });
+const butch = r.data.id;
+r = await mine.req('POST', `/api/puppies/${butch}/photos`, SMALL, jpeg);
+check('the same photo on a second puppy asks and names the first', asks(r, 'photo') && /already on Boss/.test(r.data.error), r.data);
+check('nothing was stored', db('SELECT COUNT(*) AS n FROM photos WHERE puppy_id = ?', butch)[0].n === 0);
+r = await admin.req('POST', `/api/puppies/${butch}/photos`, SMALL, jpeg);
+check('the admin upload asks too', asks(r, 'photo'), r.data);
+r = await mine.req('POST', `/api/puppies/${butch}/photos`, LARGE, jpeg);
+check('a different photo goes on with no question', r.status === 201, r.data);
+r = await mine.req('POST', `/api/puppies/${butch}/photos?confirm=photo`, SMALL, jpeg);
+check('it goes on when the person says so', r.status === 201, r.data);
+const waiting = async () => (await admin.get('/api/attention')).data;
+let w = (await waiting()).shared_photos.filter((x) => x.puppy_id === butch);
+check('and Waiting on you shows the pair', w.length === 1 && w[0].other === 'Boss' && w[0].photos === 1, w);
+r = await admin.post(`/api/puppies/${butch}/shared-photos-right`, {});
+w = (await waiting()).shared_photos.filter((x) => x.puppy_id === butch);
+check('They are right takes it off', r.status === 200 && !w.length, [r.data, w]);
+
+// ---------------------------------------------------------------- the description
+p = await puppy(butch);
+const form = (x, more) => ({ name: x.name, price: '900', availability: x.availability, description: x.description, version: x.version, ...more });
+r = await mine.put(`/api/puppies/${butch}`, form(p, { description: 'Boss is a blue boy.' }));
+check('a description that names Boss asks', asks(r, 'name') && /names Boss/.test(r.data.error), r.data);
+r = await admin.put(`/api/puppies/${butch}`, { description: 'Boss is a blue boy.', version: p.version });
+check('from the admin as well', asks(r, 'name'), r.data);
+r = await mine.put(`/api/puppies/${butch}`, form(p, { description: 'Boss is a blue boy.', confirm: ['name'] }));
+check('it saves as written when the person says so', r.status === 200, r.data);
+p = await puppy(butch);
+r = await mine.put(`/api/puppies/${butch}`, form(p, { price: '950' }));
+check('and a later save of something else does not ask again', r.status === 200, r.data);
+
+// ---------------------------------------------------------------- the kennel's own editor
+r = await admin.post(`/api/breeders/${kennel}/listing-key`, {});
+const key = r.data.key;
+check('the kennel has an editor key', !!key, r.data);
+db("UPDATE listing_keys SET editor_url = 'https://editor.example.test' WHERE breeder_id = ?", kennel);
+const slug = (await admin.get('/api/breeds')).data[0].slug;
+const send = async (more) => { const res = await fetch(`${PORTAL}/api/auto/puppies/winter-${stamp}`, { method: 'PUT', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Winter', price: '900', breed: slug, born_on: '2026-11-20', availability: 'available', ...more }) }); return { status: res.status, data: await res.json() }; };
+r = await send({});
+check('the editor sends Winter', r.status === 201, r.data);
+const winter = r.data.id;
+r = await send({ availability: 'pending', was: 'available' });
+check('and reserves Winter', r.status === 200 && r.data.availability === 'pending', r.data);
+db("UPDATE puppies SET publication_state = 'published', payment_state = 'comped' WHERE id = ?", winter);
+p = await puppy(winter);
+r = await mine.put(`/api/puppies/${winter}/availability`, { availability: 'placed', version: p.version });
+check('marking Winter adopted here asks and links the editor', asks(r, 'status') && /still says Winter is reserved/.test(r.data.error) && r.data.link === 'https://editor.example.test', r.data);
+r = await admin.put(`/api/puppies/${winter}`, { availability: 'placed', version: p.version });
+check('from the admin as well', asks(r, 'status'), r.data);
+r = await mine.put(`/api/puppies/${winter}/availability`, { availability: 'placed', version: p.version, confirm: ['status'] });
+check('it goes through when the person says so', r.status === 200, r.data);
+const differs = async () => (await waiting()).status_differs.filter((x) => x.puppy_id === winter);
+w = await differs();
+check('and Waiting on you shows the difference', w.length === 1 && w[0].availability === 'placed' && w[0].source_status === 'pending', w);
+r = await send({ availability: 'placed', was: 'pending' });
+check('once the editor agrees it leaves the list', r.status === 200 && !(await differs()).length, r.data);
+p = await puppy(boss);
+r = await mine.put(`/api/puppies/${boss}/availability`, { availability: 'placed', version: p.version });
+check('a puppy the kennel typed in here is marked adopted with no question', r.status === 200, r.data);
+r = await admin.post(`/api/breeders/${kennel}/listing-key`, {});
+check('a new key keeps the editor address', db('SELECT editor_url FROM listing_keys WHERE breeder_id = ? AND revoked_at IS NULL', kennel)[0].editor_url === 'https://editor.example.test', r.data);
+
+console.log(`\n${passes} passed, ${fails} failed`);
+process.exit(fails ? 1 : 0);

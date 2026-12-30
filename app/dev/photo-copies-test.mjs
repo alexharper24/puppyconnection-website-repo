@@ -145,7 +145,7 @@ async function live() {
   await c.put('/api/profile', { version: me.profile.version, business_name: `Copies Kennel ${stamp}`, public_phone: '555-0103', city: 'Goshen', state: 'IN' });
   await c.post('/api/profile/submit', { accept_terms: true, confirm_seller: true, reference: { name: 'Dr. Sam Example', role: 'vet', contact: '(260) 555-0199' } });
   await admin.post(`/api/breeders/${me.id}/approve`, {});
-  const litter = (await c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
+  const litter = (await c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
   const puppy = (await c.post('/api/puppies', { litter_id: litter, name: 'Copy', price: 1500 })).data.id;
   const jpeg = { headers: { 'content-type': 'image/jpeg' } };
 

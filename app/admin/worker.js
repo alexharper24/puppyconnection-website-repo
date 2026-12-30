@@ -45,6 +45,7 @@ import {
 } from '../lib/checklist.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
+import { checkDates, checkBirthKept, checkDescription, checkPhotoShared, checkEditorStatus, recordQuestions } from '../lib/checks.js';
 import { keyInfo, issueKey, revokeKey } from '../lib/autolist.js';
 import { adminPlans, adminKennelPlan, setPlanSettings, plansOn, planRow, setPlanStopping } from '../lib/plans.js';
 import { breederReports, pickMonth, reportMonths, reportPage, monthName } from '../lib/breeder-report.js';
@@ -720,6 +721,8 @@ async function editPuppy(req, env, ctx, id, who) {
   if (!p) throw notFound();
   if (p.publication_state === 'archived') throw bad('The breeder removed that puppy.');
   const f = puppyFields({ ...puppyInput(p), ...body }, [...(await settings(env)).registries, p.registry]);
+  await checkDescription(env, { breederId: p.breeder_id, puppyId: id, litterId: p.litter_id, f, before: p, confirm: body.confirm });
+  await checkEditorStatus(env, p, f.availability, body.confirm);
   const res = await env.DB.batch([
     env.DB.prepare(
       `UPDATE puppies SET ${puppySet()}, updated_at = ?, version = version + 1
@@ -743,6 +746,9 @@ async function editLitter(req, env, ctx, id, who) {
   // The mom and dad must be the litter's own breeder's (workplan A19), whoever makes the edit.
   const f = await checkLitterParents(env, l.breeder_id, litterFields({ ...litterInput(l), ...body }), l);
   if (!(await env.DB.prepare('SELECT 1 AS x FROM breeds WHERE id = ?').bind(f.breed_id).first())) throw bad('Choose a breed from the list.');
+  const live = !!(await env.DB.prepare('SELECT 1 AS x FROM public_puppies WHERE litter_id = ? LIMIT 1').bind(id).first());
+  checkBirthKept(f, l, live);
+  checkDates(f, l, { staff: true, confirm: body.confirm });
   const stmts = [
     env.DB.prepare(
       `UPDATE litters SET breed_id = ?, born_on = ?, ready_on = ?, mom_weight_lb = ?, dad_weight_lb = ?, description = ?, mom_id = ?, dad_id = ?,
@@ -750,7 +756,7 @@ async function editLitter(req, env, ctx, id, who) {
     ).bind(f.breed_id, f.born_on, f.ready_on, f.mom_weight_lb, f.dad_weight_lb, f.description, f.mom_id, f.dad_id, now(), id, Number(body.version)),
     auditStmt(env, 'operator', who.email, 'litter.update', 'litter', id, { ...litterInput(l), breeder_id: l.breeder_id }, { ...f, breeder_id: l.breeder_id }),
   ];
-  if (await env.DB.prepare('SELECT 1 AS x FROM public_puppies WHERE litter_id = ? LIMIT 1').bind(id).first()) stmts.push(dirtyStmt(env));
+  if (live) stmts.push(dirtyStmt(env));
   checkVersion((await env.DB.batch(stmts))[0], 'litter');
   return json({ ok: true });
 }
@@ -1348,6 +1354,7 @@ async function attention(req, env) {
     contact_changes: Object.values(contact),
     held: await one('SELECT COUNT(*) AS n FROM puppies WHERE operator_hold = 1'),
     unpublished_changes: site.waiting,
+    ...(await recordQuestions(env)),
     // The breeder link check (lib/jobs.js, links): live links that fail or now land on a home page.
     broken_links: (await env.DB.prepare(
       `SELECT lc.url, lc.verdict, lc.failing_since, p.name AS puppy, bp.business_name, p.breeder_id
@@ -2110,6 +2117,7 @@ async function adminUploadPhoto(req, env, ctx, puppyId, who) {
   if (count.n >= s.maxPhotos) throw bad(`A puppy can have up to ${s.maxPhotos} photos.`);
   const raw = new Uint8Array(await req.arrayBuffer());
   const img = cleanImage(raw);
+  const sharedWith = await checkPhotoShared(env, p.breeder_id, p, img, new URL(req.url).searchParams.get('confirm'));
   const id = ulid();
   const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[img.type];
   const key = `uploads/${p.breeder_id}/${id}.${ext}`;
@@ -2120,9 +2128,9 @@ async function adminUploadPhoto(req, env, ctx, puppyId, who) {
   // job every 15 minutes), so it reaches the site only when it passes. With the check off it counts at once.
   const quality = photoCheckMode(env) === 'off' ? null : 'pending';
   const stmts = [
-    env.DB.prepare(`INSERT INTO photos (id, breeder_id, puppy_id, r2_key, content_type, bytes, position, aspect, width, height, created_at, quality)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, p.breeder_id, puppyId, key, img.type, img.bytes.length, count.first, aspect,
-      img.size ? img.size.w : null, img.size ? img.size.h : null, now(), quality),
+    env.DB.prepare(`INSERT INTO photos (id, breeder_id, puppy_id, r2_key, content_type, bytes, position, aspect, width, height, created_at, quality, shared_with)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, p.breeder_id, puppyId, key, img.type, img.bytes.length, count.first, aspect,
+      img.size ? img.size.w : null, img.size ? img.size.h : null, now(), quality, sharedWith),
     auditStmt(env, 'operator', who.email, 'photo.add', 'puppy', puppyId, null, { photo: id, bytes: img.bytes.length, breeder_id: p.breeder_id }),
   ];
   if (!quality) stmts.push(...await photoPassedStmts(env, puppyId, now(), { type: 'operator', email: who.email }));
@@ -2166,6 +2174,18 @@ async function adminUsePhoto(req, env, ctx, id, who) {
   if (await isPublicPuppy(env, ph.puppy_id)) stmts.push(dirtyStmt(env));
   await env.DB.batch(stmts);
   return json({ ok: true, quality: 'pass' });
+}
+
+/** The photos a puppy shares with another are right as they are, so they leave Waiting on you (lib/checks.js). */
+async function sharedPhotosRight(req, env, ctx, id, who) {
+  requireSameOrigin(req);
+  const p = await env.DB.prepare('SELECT id, breeder_id FROM puppies WHERE id = ?').bind(id).first();
+  if (!p) throw notFound();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE photos SET shared_with = NULL WHERE puppy_id = ? AND shared_with IS NOT NULL').bind(id),
+    auditStmt(env, 'operator', who.email, 'photo.shared_right', 'puppy', id, null, { breeder_id: p.breeder_id }),
+  ]);
+  return json({ ok: true });
 }
 
 async function adminUploadCard(req, env, ctx, id) {
@@ -2355,7 +2375,7 @@ const STAFF_ALLOWED = [
   ['GET', /^\/api\/puppies\/[\w-]+\/photos$/],
   ['POST', /^\/api\/breeders\/[\w-]+\/notes$/],
   ['PUT', /^\/api\/breeders\/[\w-]+\/profile$/],
-  ['POST', /^\/api\/puppies\/[\w-]+\/(hold|photos)$/],
+  ['POST', /^\/api\/puppies\/[\w-]+\/(hold|photos|shared-photos-right)$/],
   ['PUT', /^\/api\/puppies\/[\w-]+(\/photo-order)?$/],
   ['PUT', /^\/api\/litters\/[\w-]+$/],
   // Alex, 2026-11-07. Hope lists puppies without payment for the breeders she manages, one at a time or a litter.
@@ -2458,6 +2478,7 @@ const ROUTES = [
   ['DELETE', /^\/api\/people\/([^/]+)$/, removePerson],
   ['GET', /^\/api\/puppies\/([\w-]+)\/photos$/, adminPuppyPhotos],
   ['POST', /^\/api\/puppies\/([\w-]+)\/photos$/, adminUploadPhoto],
+  ['POST', /^\/api\/puppies\/([\w-]+)\/shared-photos-right$/, sharedPhotosRight],
   ['PUT', /^\/api\/puppies\/([\w-]+)\/photo-order$/, adminOrderPhotos],
   ['PUT', /^\/api\/photos\/([\w-]+)\/focus$/, adminSetPhotoFocus],
   ['POST', /^\/api\/parents\/([\w-]+)\/photo$/, adminUploadParentPhoto],

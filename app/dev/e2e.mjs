@@ -33,6 +33,9 @@ export class Client {
   async req(method, p, body, extra = {}) {
     const headers = { origin: this.base, ...AUTH, ...(extra.headers || {}) };
     if (this.cookie) headers.cookie = this.cookie;
+    // Every test puppy gets the same picture, so the question about a shared photo is answered here (lib/checks.js).
+    // A test of the question itself passes { ask: true }.
+    if (method === 'POST' && !extra.ask && /^\/api\/puppies\/[\w-]+\/photos$/.test(p)) p += '?confirm=photo';
     let payload = body;
     if (body && !(body instanceof Uint8Array) && !(body instanceof URLSearchParams)) {
       headers['content-type'] = 'application/json';

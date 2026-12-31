@@ -846,6 +846,10 @@ const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } 
 const order = { available: 0, pending: 1, placed: 2 };
 const byStanding = (a, b) => (order[a.availability] - order[b.availability]) || String(b.published_at).localeCompare(String(a.published_at)) || a.slug.localeCompare(b.slug);
 
+// The breed page tests of 2027 (see breedTestsOn in build).
+const BREED_TESTS_FROM = '2027-02-16';
+const INDIANA_LINK_BREEDS = ['miniature-dachshund', 'yorkshire-terrier', 'shih-tzu', 'miniature-schnauzer'];
+
 export function build({ now = Date.now(), pageDates = null, dataDir, out, templates, guides = path.resolve(HERE, '../content/guides'), highlights = path.resolve(HERE, '../content/breeds'), topics = path.resolve(HERE, '../content/topics'), base = 'https://site.puppyconnection.workers.dev/', portal = 'https://portal.puppyconnection.workers.dev', indexable = false, strictCopy = false, alertPlaces = ALERT_PLACES }) {
   const buildNow = now;
   if (!base.endsWith('/')) base += '/';
@@ -1202,6 +1206,28 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   const sharedState = (list) => {
     const states = new Set(list.map((p) => (realBreeder(p.br) ? stateName(p.br.state) : null)));
     return states.size === 1 && !states.has(null) ? [...states][0] : null;
+  };
+  // Two page tests approved by Alex on 2026-12-31 (hs-seo-data, puppyconnection/experiments, e11 and e12). They start
+  // with the first build on this day in Indiana, after the 2027-02-11 breed page reading. Move the day here to hold them.
+  const breedTestsOn = indianaDate(now) >= BREED_TESTS_FROM;
+  // Test two (e12): a breed whose puppies are in exactly two states names both, the one with more puppies first.
+  const twoStates = (list) => {
+    const n = {};
+    for (const p of list) { const s = realBreeder(p.br) ? stateName(p.br.state) : null; if (!s) return null; n[s] = (n[s] || 0) + 1; }
+    const names = Object.keys(n).sort((a, c) => n[c] - n[a] || a.localeCompare(c));
+    return breedTestsOn && names.length === 2 ? names.join(' and ') : null;
+  };
+  // Test one (e11): the home page and the Indiana puppies page link these breed pages by the words buyers search, each only
+  // while it has an available puppy and its title names Indiana.
+  const indianaBreedLinks = () => {
+    if (!breedTestsOn) return '';
+    const links = INDIANA_LINK_BREEDS.map((slug) => {
+      const b = D.breeds.find((x) => x.slug === slug);
+      const open = D.puppies.filter((p) => p.b.slug === slug && !p.placed);
+      const hl = HIGHLIGHTS[slug];
+      return b && open.length && sharedState(open) === 'Indiana' ? `<a href="${pageFor.breed(slug)}">${esc((hl && hl.searched) || b.name)} puppies in Indiana</a>` : '';
+    }).filter(Boolean);
+    return links.length ? `See ${andList(links)}.` : '';
   };
   const priceRange = (list) => {
     const v = list.map((p) => p.price).filter((x) => x != null && x > 0);
@@ -1760,6 +1786,7 @@ ${alertBox('breed', { breed: b })}<section class="band"><div class="wrap">
     const shown = open.length ? open : pups;
     const where = sharedState(open.length ? open : pups);
     // SEO plan P13: the breeders listing this breed, linked from a sentence rather than only a card.
+    const titleWhere = where || twoStates(open.length ? open : pups);
     const by = [...new Map(shown.filter((p) => realBreeder(p.br)).map((p) => [p.br.slug, p.br])).values()];
     // Off from 2026-10-07 while the import's guessed breeders were wrong, and on again since the
     // 2026-10-18 pairing (SHOW_BREED_BREEDERS).
@@ -1773,14 +1800,14 @@ ${alertBox('breed', { breed: b })}<section class="band"><div class="wrap">
     const push = !!(hl && hl.faq.length);
     const figures = push ? pushFigures(b, open, shown, by) : null;
     const seeAlso = alsoBreeds.length ? `<p>Comparing sizes? See ${linkList(alsoBreeds.map((x) => [pageFor.breed(x.slug), `${x.name} puppies`]))} too, since breeders draw the line between Bernedoodle sizes in different places.</p>` : '';
-    const body = breedPage({ b, hl, push, open, shown, lead, where, by, mainState, figures, listed: listedBreeds, seeAlso });
+    const body = breedPage({ b, hl, push, open, shown, lead, where: titleWhere, by, mainState, figures, listed: listedBreeds, seeAlso });
     // SEO plan P5. The breed page is the money page for "<breed> puppies for sale". Its description
     // comes from the live listings, never the guide's first sentence cut off mid-word.
     // The title takes the name buyers type where the breed's content file gives one (searched), and the main heading
     // keeps the formal name (Alex, 2026-12-28).
     const n = open.length;
     write(pageFor.breed(b.slug), {
-      title: `${(hl && hl.searched) || b.name} Puppies for Sale${where ? ` in ${where}` : ''} | Puppy Connection`,
+      title: `${(hl && hl.searched) || b.name} Puppies for Sale${titleWhere ? ` in ${titleWhere}` : ''} | Puppy Connection`,
       desc: n && BREEDERS_FIRST.has(b.slug) ? withTail(breedersFirst(b, open, by, where), 'See each puppy and connect with its breeder or their designated representative.', 155) : n
         ? withTail(`${n} ${b.name} ${n === 1 ? 'puppy' : 'puppies'} for sale from ${by.length === 1 ? 'a small family breeder' : 'small family breeders'}${where ? ` in ${where}` : ''}${priceRange(open)}.`, 'See each puppy and connect with its breeder or their designated representative.', 155)
         : clip(`${b.name} puppies from small family breeders. None are listed right now, so see recent litters here or browse the other breeds.`, 155),
@@ -2074,7 +2101,7 @@ ${others.length ? `<section class="band">
   <div class="wrap">
     <h2>Breeds and buying tips</h2>
     <div class="prose no-cap" style="margin-top:1rem">
-      ${breedsHere.length ? `<p>Breeds listed in ${esc(S)} right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}
+      ${breedsHere.length ? `<p>Breeds listed in ${esc(S)} right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}${S === 'Indiana' && indianaBreedLinks() ? `\n      <p>${indianaBreedLinks()}</p>` : ''}
       ${stateFacts(shown)}
       <p>Before you choose, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>, and ask the breeder about the parents, their health testing and what the puppy goes home with.</p>
       <p>See the <a href="${pageFor.stateBreeders(S)}">dog breeders in ${esc(S)}</a> who list here, or <a href="puppies.html">every puppy on Puppy Connection</a>.${S === 'Indiana' ? ` Coming from the Fort Wayne area? See the <a href="${pageFor.nearFortWayne}">puppies near Fort Wayne</a>.` : ''}</p>
@@ -2449,7 +2476,7 @@ ${withPhoto(pg).replaceAll('{{PORTAL}}', portal)}
     // the script runs. The script replaces them when it paints, so nothing shows twice.
     const linksLine = f === 'index.html' ? stateLinksLine('See puppies for sale in') : stateLinksLine('See all the puppies for sale in');
     s = s.replace('<!--STATE-LINKS-->', !linksLine ? '' : f === 'index.html'
-      ? `<p style="margin:-.8rem 0 1.6rem">${linksLine}</p>` : `<p class="by-state">${linksLine}</p>`);
+      ? `<p style="margin:-.8rem 0 1.6rem">${linksLine}${indianaBreedLinks() ? ` ${indianaBreedLinks()}` : ''}</p>` : `<p class="by-state">${linksLine}</p>`);
     if (f === 'puppies.html') {
       // A pending puppy is left out here and in the home row, as an adopted one is (Alex, 2026-12-28).
       const firstCards = fairPuppies(D.puppies.filter((p) => p.availability === 'available')).slice(0, 20);

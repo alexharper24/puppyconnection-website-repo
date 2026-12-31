@@ -697,7 +697,7 @@ body::before{content:"";position:absolute;top:0;left:0;right:0;height:var(--hdr-
 .parent-body,.parent-facts{display:contents}
 .parent-body > *,.parent-facts > div{margin-inline:1rem;min-width:0}
 .parent-role{font-family:var(--cond);font-size:.8rem;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:.9rem 1rem 0;grid-row:2}
-.parent-body h3{margin:.1rem 1rem .5rem;grid-row:3}
+.parent-body h2{margin:.1rem 1rem .5rem;grid-row:3;font-size:1.2rem}
 .parent-facts .pf-breed{grid-row:4}
 .parent-facts .pf-reg{grid-row:5}
 .parent-facts .pf-weight{grid-row:6}

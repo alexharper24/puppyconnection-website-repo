@@ -96,3 +96,20 @@ export async function reportListingNames(request, env, url) {
   res.headers.set('cache-control', 'no-store');
   return res;
 }
+
+// Every puppy that has been on the site by its page address, with its name, breed and breeder, so the same dashboard
+// can name the breeder beside a page's views (Alex, 2026-12-31). A renamed puppy's old addresses come back as rows
+// carrying the current one. All of it is already public on the puppy's page.
+export async function reportPuppyPages(request, env) {
+  const key = env.REPORT_KEY || '';
+  if (request.method !== 'GET' || !key || !sameKey(request.headers.get('x-report-key') || '', key)) {
+    return new Response('Forbidden', { status: 403, headers: { 'cache-control': 'no-store' } });
+  }
+  const pages = (await env.DB.prepare(`SELECT pu.slug, pu.name, br.name AS breed, p.business_name AS breeder FROM puppies pu
+     LEFT JOIN litters l ON l.id = pu.litter_id LEFT JOIN breeds br ON br.id = l.breed_id LEFT JOIN breeder_profiles p ON p.breeder_id = pu.breeder_id
+     WHERE pu.published_at IS NOT NULL`).all()).results;
+  const old = (await env.DB.prepare('SELECT o.slug, pu.slug AS now_at FROM puppy_old_slugs o JOIN puppies pu ON pu.id = o.puppy_id WHERE pu.published_at IS NOT NULL').all()).results;
+  const res = json({ puppies: pages.map((r) => ({ slug: r.slug, name: r.name || '', breed: r.breed || '', breeder: r.breeder || '' })), moved: old.map((r) => ({ slug: r.slug, to: r.now_at })) });
+  res.headers.set('cache-control', 'no-store');
+  return res;
+}

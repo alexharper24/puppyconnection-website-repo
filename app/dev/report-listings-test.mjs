@@ -6,7 +6,7 @@
 // on the evening of November 7 in UTC belongs to November 7 there and one just after midnight UTC
 // still belongs to the day before.
 
-import { groupListings, reportListings, listingNames, reportListingNames } from '../lib/report-daily.js';
+import { groupListings, reportListings, listingNames, reportListingNames, reportPuppyPages } from '../lib/report-daily.js';
 
 let fails = 0;
 const check = (name, ok, detail) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && detail ? `\n      ${detail}` : ''}`); if (!ok) fails += 1; };
@@ -60,6 +60,11 @@ const nb = await reportListingNames(new Request('https://x/api/report/listing-na
 check('names: a bad date is refused', nb.status === 400);
 const nk = await reportListingNames(new Request('https://x/api/report/listing-names?from=2026-11-01&to=2026-11-02', { headers: { 'x-report-key': 'k' } }), env, new URL('https://x/api/report/listing-names?from=2026-11-01&to=2026-11-02'));
 check('names: answers with both lists', nk.status === 200 && Array.isArray((await nk.json()).puppies));
+const pr = await reportPuppyPages(new Request('https://x/api/report/puppy-pages'), env);
+check('puppy pages: refused without the key', pr.status === 403);
+const penv = { REPORT_KEY: 'k', DB: { prepare: (q) => ({ all: async () => ({ results: /puppy_old_slugs/.test(q) ? [{ slug: 'puppy-old', now_at: 'biscuit-havanese' }] : [{ slug: 'biscuit-havanese', name: 'Biscuit', breed: 'Havanese', breeder: null }] }) }) } };
+const pk = await (await reportPuppyPages(new Request('https://x/api/report/puppy-pages', { headers: { 'x-report-key': 'k' } }), penv)).json();
+check('puppy pages: the address, name, breed and breeder, and where a renamed puppy went', JSON.stringify(pk) === '{"puppies":[{"slug":"biscuit-havanese","name":"Biscuit","breed":"Havanese","breeder":""}],"moved":[{"slug":"puppy-old","to":"biscuit-havanese"}]}', JSON.stringify(pk));
 console.log(fails ? `\n${fails} failed` : '\nall passed');
 
 process.exit(fails ? 1 : 0);

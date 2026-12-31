@@ -755,7 +755,7 @@ function parentCard(role, par, weight, puppyName) {
         ${par.photo ? `<img src="${esc(par.photo.card)}"${parentPos(par.photo)} alt="${esc(par.name)}, ${role === 'Mother' ? 'mother' : 'father'} of ${esc(puppyName)}" loading="lazy" decoding="async">` : ''}
         <div class="parent-body">
           <p class="parent-role">${esc(role)}</p>
-          <h3>${esc(par.name)}</h3>
+          <h2>${esc(par.name)}</h2>
           ${facts.length ? `<dl class="parent-facts">${facts.map((f) => `<div class="pf-${f[0]}"><dt>${esc(f[1])}</dt><dd>${esc(f[2])}</dd></div>`).join('')}</dl>` : ''}
           ${par.tests.length || par.other_tests.length ? `<p class="parent-sub parent-health">Health testing</p>${par.tests.length ? `<ul class="parent-tests">${par.tests.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${par.other_tests.length ? `<div class="parent-other">${plist(par.other_tests)}</div>` : ''}` : ''}
           ${par.pedigree.length ? `<div class="parent-pedigree"><p class="parent-sub">Pedigree</p>${plist(par.pedigree)}</div>` : ''}
@@ -1594,7 +1594,7 @@ ${shownMates.length ? `<section class="band band-warm">
         image: p.photos.slice(0, 6).map(imageUrl).filter(Boolean),
         ...(p.about.length ? { description: clip(p.about.join(' '), 300) } : {}),
         offers: { '@type': 'Offer', url: `${base}${pageFor.puppy(p.slug)}`, price: p.price, priceCurrency: 'USD',
-          availability: p.placed ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+          availability: p.placed ? 'https://schema.org/SoldOut' : p.availability === 'available' ? 'https://schema.org/InStock' : 'https://schema.org/Reserved',
           ...(b ? { seller: { '@type': 'Organization', name: b.name, url: `${base}${pageFor.breeder(b.slug)}` } } : {}) } }] : [],
       images: p.photos.map(imageUrl), facts: `${p.sex || ''} ${p.b.name}${who} ${p.placed ? 'adopted' : p.l.ready_on || ''}`,
     });

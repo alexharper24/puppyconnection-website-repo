@@ -8,12 +8,16 @@ import io, os, sys
 from PIL import Image, ImageCms, ImageOps
 
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FOCUS = {'indiana': (.5, .5), 'illinois': (.5, .5), 'michigan': (.5, .5), 'missouri': (.5, .5), 'pennsylvania': (.5, .5)}
+FOCUS = {'indiana': (.5, .5), 'illinois': (.5, .5), 'michigan': (.5, .5), 'missouri': (.5, .5), 'pennsylvania': (.5, .5),
+         'ohio': (.5, .5), 'kentucky': (.5, .5), 'wisconsin': (.5, .5)}
 
 out = os.path.join(HERE, 'img', 'states')
 os.makedirs(out, exist_ok=True)
 for state, focus in FOCUS.items():
-    im = Image.open(os.path.join(sys.argv[1], state + '.jpg'))
+    src = os.path.join(sys.argv[1], state + '.jpg')
+    if not os.path.exists(src):  # cut only the states whose original is in the folder
+        continue
+    im = Image.open(src)
     icc = im.info.get('icc_profile')
     im = ImageOps.exif_transpose(im).convert('RGB')
     if icc:

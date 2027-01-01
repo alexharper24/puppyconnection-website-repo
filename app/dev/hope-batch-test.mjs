@@ -59,7 +59,7 @@ const sess = sql(`SELECT created_at, expires_at FROM sessions WHERE breeder_id =
 check('the staff session lasts 30 days', Math.round((Date.parse(sess.expires_at) - Date.parse(sess.created_at)) / 86400000) === 30, JSON.stringify(sess));
 
 const litter = (await op.post('/api/litters', { breed_id: breeds[0].id, born_on: '2026-11-01' })).data.id;
-const pup = (await op.post('/api/puppies', { litter_id: litter, name: 'Clover', price: '1800', socialization: 'Raised with children.\n\nUsed to car rides.' })).data.id;
+const pup = (await op.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter, name: 'Clover', price: '1800', socialization: 'Raised with children.\n\nUsed to car rides.' })).data.id;
 
 // ---------------------------------------------------------------- a sent-back puppy photo
 const ph = (await op.req('POST', `/api/puppies/${pup}/photos`, JPG, jpeg)).data.id;

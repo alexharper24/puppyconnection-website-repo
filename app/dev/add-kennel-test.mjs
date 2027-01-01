@@ -89,7 +89,7 @@ check('a second kennel with the same name is refused once with its name', dup.st
 
 // Drafts while it waits.
 const litter = await c.post('/api/litters', { breed_id: breeds[0].id, born_on: '2026-10-01' });
-const puppy = litter.data ? await c.post('/api/puppies', { litter_id: litter.data.id, name: `Waffles ${stamp}`, price: '1500' }) : { status: 0 };
+const puppy = litter.data ? await c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter.data.id, name: `Waffles ${stamp}`, price: '1500' }) : { status: 0 };
 const parent = await c.post('/api/parents', { name: `Mom ${stamp}`, sex: 'female', breed: 'havanese' });
 check('a litter, a puppy and a mom can be saved while the kennel waits', litter.status === 201 && puppy.status === 201 && parent.status === 201, `${litter.status} ${puppy.status} ${parent.status}`);
 const pup = puppy.data && puppy.data.id;

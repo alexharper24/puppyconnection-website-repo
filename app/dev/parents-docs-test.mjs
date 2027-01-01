@@ -185,7 +185,7 @@ async function portalChecks() {
   check('B\'s mom is unchanged', sql(`SELECT name, archived_at FROM parent_dogs WHERE id = '${bMom}'`)[0].name === 'Bella');
 
   // A puppy, listed, with a public and a private document, and a public document on the mom.
-  const pup = (await A.c.post('/api/puppies', { litter_id: litter, name: 'Pip', price: '1800', description: 'Pip is playful.' })).data.id;
+  const pup = (await A.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter, name: 'Pip', price: '1800', description: 'Pip is playful.' })).data.id;
   await raw(A.c, `/api/puppies/${pup}/photos`, JPG, 'image/jpeg');
   const pubDoc = await raw(A.c, `/api/puppies/${pup}/documents?kind=health&visibility=public&title=${encodeURIComponent('Vet check, week 8')}`, PDF, 'application/pdf');
   const privDoc = await raw(A.c, `/api/puppies/${pup}/documents?kind=other&visibility=private&title=${encodeURIComponent('Signed guarantee')}`, PDF, 'application/pdf');
@@ -250,7 +250,7 @@ async function portalChecks() {
   check('the export carries the mom photo\'s size and point', L.mom.photo.w === 1200 && L.mom.photo.fx === 0.3, JSON.stringify(L.mom.photo));
   check('the parent card is cut around the face', page.includes(`media/parent/${mom}/card?`) && /media\/parent\/[\w-]+\/card\?v=\w+" style="object-position:0% 50%"/.test(page));
   check('the puppy page shows both parents, their tests and the mom\'s photo',
-    /puppy-parents/.test(page) && page.includes('>Daisy</h3>') && page.includes('>Duke</h3>') && page.includes('Patellas (knees)') && page.includes('media/parent/'));
+    /puppy-parents/.test(page) && page.includes('>Daisy</h2>') && page.includes('>Duke</h2>') && page.includes('Patellas (knees)') && page.includes('media/parent/'));
   check('the puppy page links the public documents and never the private one',
     page.includes(`media/doc/${pubDoc.data.id}`) && page.includes(`media/doc/${momDoc.data.id}`) && !page.includes(privDoc.data.id) && !page.includes('Signed guarantee'));
   // A saved parent's fact line shows the name only, since its card gives the weight (generate.mjs parentFact, Alex 2026-11-01).

@@ -45,7 +45,7 @@ import {
 } from '../lib/checklist.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
-import { checkDates, checkBirthKept, checkLitterGap, checkDescription, checkPhotoShared, checkEditorStatus, recordQuestions } from '../lib/checks.js';
+import { checkDates, checkOldBirth, checkSpelling, checkColor, checkBirthKept, checkLitterGap, checkDescription, checkPhotoShared, checkEditorStatus, recordQuestions } from '../lib/checks.js';
 import { keyInfo, issueKey, revokeKey } from '../lib/autolist.js';
 import { adminPlans, adminKennelPlan, setPlanSettings, plansOn, planRow, setPlanStopping } from '../lib/plans.js';
 import { breederReports, pickMonth, reportMonths, reportPage, monthName } from '../lib/breeder-report.js';
@@ -722,6 +722,8 @@ async function editPuppy(req, env, ctx, id, who) {
   if (p.publication_state === 'archived') throw bad('The breeder removed that puppy.');
   const f = puppyFields({ ...puppyInput(p), ...body }, [...(await settings(env)).registries, p.registry]);
   await checkDescription(env, { breederId: p.breeder_id, puppyId: id, litterId: p.litter_id, f, before: p, confirm: body.confirm });
+  checkColor(f, p, { confirm: body.confirm });
+  checkSpelling(f, p, { confirm: body.confirm, names: [f.name] });
   await checkEditorStatus(env, p, f.availability, body.confirm);
   const res = await env.DB.batch([
     env.DB.prepare(
@@ -749,6 +751,8 @@ async function editLitter(req, env, ctx, id, who) {
   const live = !!(await env.DB.prepare('SELECT 1 AS x FROM public_puppies WHERE litter_id = ? LIMIT 1').bind(id).first());
   checkBirthKept(f, l, live);
   checkDates(f, l, { staff: true, confirm: body.confirm });
+  checkOldBirth(f, l, { confirm: body.confirm });
+  checkSpelling(f, l, { confirm: body.confirm });
   await checkLitterGap(env, { breederId: l.breeder_id, litterId: id, f, before: l, confirm: body.confirm });
   const stmts = [
     env.DB.prepare(

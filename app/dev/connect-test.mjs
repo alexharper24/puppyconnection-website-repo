@@ -55,7 +55,7 @@ async function breeder(tag) {
 
 /** A puppy with a photo, listed through the practice checkout. */
 async function listedPuppy(c, litter, name, extra = {}) {
-  const id = (await c.post('/api/puppies', { litter_id: litter, name, price: 1500, sex: 'female', ...extra })).data.id;
+  const id = (await c.post('/api/puppies', { color: 'Red', litter_id: litter, name, price: 1500, sex: 'female', ...extra })).data.id;
   await c.req('POST', `/api/puppies/${id}/photos`, JPG, { headers: { 'content-type': 'image/jpeg' } });
   const co = (await c.post('/api/checkouts', { puppy_ids: [id] })).data;
   const r = await c.req('POST', `${new URL(co.url).pathname}/pay`, ...FORM({ webhook: '1' }));

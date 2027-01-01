@@ -146,7 +146,7 @@ async function live() {
   await c.post('/api/profile/submit', { accept_terms: true, confirm_seller: true, reference: { name: 'Dr. Sam Example', role: 'vet', contact: '(260) 555-0199' } });
   await admin.post(`/api/breeders/${me.id}/approve`, {});
   const litter = (await c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
-  const puppy = (await c.post('/api/puppies', { litter_id: litter, name: 'Copy', price: 1500 })).data.id;
+  const puppy = (await c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter, name: 'Copy', price: 1500 })).data.id;
   const jpeg = { headers: { 'content-type': 'image/jpeg' } };
 
   for (const [who, cl] of [['a breeder', c], ['staff', admin]]) {

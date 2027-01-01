@@ -118,16 +118,16 @@ async function main() {
   const pjs = await (await fetch(`${PORTAL}/portal.js`)).text();
   const at = (t) => pjs.indexOf(`title: '${t}'`);
   check('the first-run steps run a puppy and its litter, then the mom and dad, then pay to list',
-    at('Add a puppy and its litter') > 0 && at('Add a puppy and its litter') < at('Add the mom and the dad') && at('Add the mom and the dad') < at('Pay to list') && !/they come first/.test(pjs));
+    at('Add a puppy and its litter') > 0 && at('Add a puppy and its litter') < at('Add the mom and the dad') && at('Add the mom and the dad') < pjs.indexOf("'List your puppies' : 'Pay to list'") && !/they come first/.test(pjs));
   // Alex, 2026-11-01. A puppy cannot be paid for without a price, so a save without one is refused,
   // except for a puppy marked placed, which is no longer offered.
-  const noPrice = await A.c.post('/api/puppies', { litter_id: litter, name: 'Pepper' });
+  const noPrice = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter, name: 'Pepper' });
   check('a puppy with no price is refused, saying a price is needed to list it', noPrice.status === 400 && /Give the puppy a price/.test(noPrice.data.error) && /pay to list/.test(noPrice.data.error), JSON.stringify(noPrice.data));
-  const placedNoPrice = await A.c.post('/api/puppies', { litter_id: litter, name: 'Gone Home', availability: 'placed' });
+  const placedNoPrice = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter, name: 'Gone Home', availability: 'placed' });
   check('a puppy marked placed may save with no price', placedNoPrice.status === 201, JSON.stringify(placedNoPrice.data));
   let p = await pup(A.c, placedNoPrice.data.id);
   check('P2.1 a puppy with no price and no photo names both', JSON.stringify(p.needs) === '["a price","a photo"]' && /price/.test(p.pay_block), JSON.stringify([p.needs, p.pay_block]));
-  const bare = (await A.c.post('/api/puppies', { litter_id: litter, name: 'Pepper', price: '1800' })).data.id;
+  const bare = (await A.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter, name: 'Pepper', price: '1800' })).data.id;
   p = await pup(A.c, bare);
   const cleared = await A.c.put(`/api/puppies/${bare}`, { name: 'Pepper', price: '', version: p.version });
   check('an edit that clears the price is refused and the price stays', cleared.status === 400 && (await pup(A.c, bare)).price_cents === 180000, JSON.stringify(cleared.data));
@@ -135,7 +135,7 @@ async function main() {
   const breedList = (await A.c.get('/api/breeds')).data;
   const hav = breedList.find((b) => b.id === 'breed-havanese'), dachs = breedList.find((b) => b.slug === 'miniature-dachshund');
   check('the breeds the editor reads carry suggested colors, and coat types only where a breed has them', !!hav && hav.colors.includes('Cream') && hav.coats.length === 0 && !!dachs && dachs.coats.includes('Long-haired'), JSON.stringify([hav, dachs]).slice(0, 240));
-  await A.c.put(`/api/puppies/${bare}`, { name: 'Pepper', price: '1800', color: 'Cream', coat: 'Long-haired', version: p.version });
+  await A.c.put(`/api/puppies/${bare}`, { name: 'Pepper', price: '1800', sex: 'female', color: 'Cream', coat: 'Long-haired', version: p.version });
   p = await pup(A.c, bare);
   check('a puppy keeps the color and coat the breeder chose', p.color === 'Cream' && p.coat === 'Long-haired', JSON.stringify([p.color, p.coat]));
   check('P2.1 with a price it needs only the photo', JSON.stringify(p.needs) === '["a photo"]' && /photo/.test(p.pay_block), JSON.stringify([p.needs, p.pay_block]));

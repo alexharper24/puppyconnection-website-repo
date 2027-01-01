@@ -26,7 +26,7 @@ async function kennel(tag, name, puppies) {
   const litter = (await c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-09-01', ready_on: '2026-10-27' })).data.id;
   const ids = [];
   for (const n of puppies) {
-    const r = await c.post('/api/puppies', { litter_id: litter, name: n, sex: 'female', price: '2000' });
+    const r = await c.post('/api/puppies', { color: 'Red', litter_id: litter, name: n, sex: 'female', price: '2000' });
     await c.req('POST', `/api/puppies/${r.data.id}/photos`, jpg, { headers: { 'content-type': 'image/jpeg' } });
     ids.push(r.data.id);
   }

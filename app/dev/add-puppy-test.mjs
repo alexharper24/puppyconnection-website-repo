@@ -59,7 +59,7 @@ async function main() {
   const fresh = (over = {}) => ({ breed_id: 'breed-cavapoo', born_on: '2026-11-20', ready_on: '2027-01-15', mom_id: mom, dad_id: dad, ...over });
 
   // ---------------------------------------------------------------- a puppy and its new litter
-  let r = await A.c.post('/api/puppies', { name: 'Biscuit', price: '1800', request_id: key(1), new_litter: fresh() });
+  let r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'Biscuit', price: '1800', request_id: key(1), new_litter: fresh() });
   let ls = await litters(A);
   const one = ls.find((l) => l.id === r.data.litter_id);
   check('one request saves the litter and the puppy in it', r.status === 201 && ls.length === 1 && one && one.puppies.length === 1 && one.puppies[0].id === r.data.id, r.data);
@@ -68,7 +68,7 @@ async function main() {
   check('both have an audit row', audits(one.id).map((a) => a.action).join() === 'litter.create' && audits(r.data.id).map((a) => a.action).join() === 'puppy.create');
   const pid = r.data.id;
 
-  r = await A.c.post('/api/puppies', { name: 'Biscuit', price: '1800', request_id: key(1), new_litter: fresh() });
+  r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'Biscuit', price: '1800', request_id: key(1), new_litter: fresh() });
   ls = await litters(A);
   check('the same request again answers with the saved puppy and adds nothing', r.status === 200 && r.data.repeated === true && r.data.id === pid && ls.length === 1 && ls[0].puppies.length === 1, [r, ls.length]);
 
@@ -77,9 +77,9 @@ async function main() {
   ls = await litters(A);
   check('three of the same request at once make one litter and one puppy', both.every((x) => x.status < 300 && x.data.id === both[0].data.id) && ls.length === 2 && ls.find((l) => l.born_on === '2026-11-21').puppies.length === 1, both.map((x) => [x.status, x.data]));
 
-  r = await B.c.post('/api/puppies', { name: 'Biscuit', price: '1800', request_id: key(1), new_litter: { breed_id: 'breed-cavapoo' } });
+  r = await B.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'Biscuit', price: '1800', request_id: key(1), new_litter: { breed_id: 'breed-cavapoo' } });
   check('another kennel sending the same key gets its own puppy', r.status === 201 && r.data.id !== pid, r.data);
-  r = await A.c.post('/api/puppies', { name: 'X', price: '1', request_id: 'short', new_litter: fresh() });
+  r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'X', price: '1', request_id: 'short', new_litter: fresh() });
   check('a key that is not a proper one is refused', r.status === 400, r.data);
 
   // ---------------------------------------------------------------- a failure leaves nothing behind
@@ -100,18 +100,18 @@ async function main() {
   }
   // A database failure on the puppy itself, after the litter's own statement has run.
   sql("CREATE TRIGGER ap_test_block BEFORE INSERT ON puppies WHEN NEW.name = 'Blocked' BEGIN SELECT RAISE(ABORT, 'blocked by the test'); END");
-  try { r = await A.c.post('/api/puppies', { name: 'Blocked', price: '5', request_id: key('db'), confirm: ['litters'], new_litter: fresh() }); } finally { sql('DROP TRIGGER ap_test_block'); }
+  try { r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'Blocked', price: '5', request_id: key('db'), confirm: ['litters'], new_litter: fresh() }); } finally { sql('DROP TRIGGER ap_test_block'); }
   check('a puppy the database refuses is an error', r.status === 500, r.status);
   check('and none of those left a litter behind', (await litters(A)).length === count, (await litters(A)).length);
-  r = await A.c.post('/api/puppies', { name: 'Blocked', price: '5', request_id: key('db'), confirm: ['litters'], new_litter: fresh({ born_on: '2026-11-22' }) });
+  r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'Blocked', price: '5', request_id: key('db'), confirm: ['litters'], new_litter: fresh({ born_on: '2026-11-22' }) });
   check('the same form saves on the next try', r.status === 201 && !r.data.repeated, r.data);
 
   // ---------------------------------------------------------------- an existing litter and its parents
   const lit = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-04-01', mom_weight_lb: 12, description: 'Raised indoors' })).data.id;
   const get = async () => (await litters(A)).find((l) => l.id === lit);
-  r = await A.c.post('/api/puppies', { name: 'Plain', price: '700', litter_id: lit });
+  r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'Plain', price: '700', litter_id: lit });
   check('a puppy still goes in an existing litter with nothing else sent', r.status === 201 && (await get()).version === 1, r.data);
-  r = await A.c.post('/api/puppies', { name: 'Pip', price: '700', litter_id: lit, request_id: key(3), parents: { mom_id: mom, dad_id: '', version: 1 } });
+  r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'Pip', price: '700', litter_id: lit, request_id: key(3), parents: { mom_id: mom, dad_id: '', version: 1 } });
   let L = await get();
   check('adding a puppy can pick the litter\'s mom', r.status === 201 && L.mom_id === mom && L.dad_id === null && L.version === 2 && L.puppies.length === 2, [r.data, L]);
   const pip = L.puppies.find((x) => x.name === 'Pip');
@@ -132,13 +132,13 @@ async function main() {
   r = await A.c.put(`/api/puppies/${pip.id}`, { name: 'Late', price: '1', version: 1, parents: { mom_id: '', dad_id: dad, version: 3 } });
   L = await get();
   check('an old puppy version is a conflict, and the litter does not change either', r.status === 409 && /puppy was changed/.test(r.data.error) && L.mom_id === mom && L.version === 3, [r.status, r.data]);
-  r = await A.c.post('/api/puppies', { name: 'Late', price: '1', litter_id: lit, parents: { mom_id: '', dad_id: dad, version: 1 } });
+  r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'Late', price: '1', litter_id: lit, parents: { mom_id: '', dad_id: dad, version: 1 } });
   check('a new puppy with an old litter version is not added', r.status === 409 && (await get()).puppies.length === 2, [r.status, r.data]);
   check('no refused save left an audit row', read("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'guard'")[0].n === 0 && audits(lit).length === 3, audits(lit).map((a) => a.action));
 
   // ---------------------------------------------------------------- whose litter, whose parents, and removed ones
   const theirLitter = (await B.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
-  r = await A.c.post('/api/puppies', { name: 'P', price: '5', litter_id: theirLitter });
+  r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'P', price: '5', litter_id: theirLitter });
   check('another breeder\'s litter is not found', r.status === 404, r.status);
   r = await A.c.put(`/api/puppies/${pip.id}`, { name: 'Pip', price: '5', version: pv, parents: { mom_id: theirs, dad_id: dad, version: 3 } });
   check('another breeder\'s mom cannot go on a litter from a puppy', r.status === 404 && (await get()).mom_id === mom, r.status);
@@ -146,7 +146,7 @@ async function main() {
   check('and another breeder cannot reach this puppy at all', r.status === 404, r.status);
   const old = await parent(A, 'Retired', 'female');
   await A.c.post(`/api/parents/${old}/archive`, { archived: true });
-  r = await A.c.post('/api/puppies', { name: 'P', price: '5', new_litter: fresh({ mom_id: old }) });
+  r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'P', price: '5', new_litter: fresh({ mom_id: old }) });
   check('a removed mom is refused on a new litter', r.status === 400 && /removed/.test(r.data.error), r.data);
   r = await A.c.put(`/api/puppies/${pip.id}`, { name: 'Pip', price: '5', version: pv, parents: { mom_id: old, dad_id: dad, version: 3 } });
   check('and from a saved puppy', r.status === 400 && /removed/.test(r.data.error), r.data);
@@ -155,7 +155,7 @@ async function main() {
   check('a removed mom already on the litter may stay while the dad changes', r.status === 200 && (await get()).mom_id === mom && (await get()).dad_id === null, r.data);
   const gone = (await A.c.post('/api/litters', { breed_id: 'breed-havanese' })).data.id;
   await A.c.post(`/api/litters/${gone}/archive`, {});
-  r = await A.c.post('/api/puppies', { name: 'P', price: '5', litter_id: gone });
+  r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'P', price: '5', litter_id: gone });
   check('a removed litter is refused', r.status === 400 && /removed/.test(r.data.error), r.data);
   r = await A.c.req('POST', '/api/puppies', { name: 'P', price: '5', new_litter: fresh() }, { headers: { origin: 'https://example.com' } });
   check('a request from another site is refused', r.status === 403, r.status);

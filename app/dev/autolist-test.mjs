@@ -226,7 +226,7 @@ async function main() {
 
   // ---------------------------------------------------------------- a listing typed in by hand
   const mom = (await A.c.post('/api/parents', { name: `Rosie ${stamp}`, sex: 'female' })).data.id;
-  r = await A.c.post('/api/puppies', { name: 'Biscuit', price: '1800', request_id: `test-request-${stamp}-1`, new_litter: { breed_id: 'breed-cavapoo', born_on: '2026-11-20', ready_on: '2027-01-15', mom_id: mom } });
+  r = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', name: 'Biscuit', price: '1800', request_id: `test-request-${stamp}-1`, new_litter: { breed_id: 'breed-cavapoo', born_on: '2026-11-20', ready_on: '2027-01-15', mom_id: mom } });
   const typed = r.data.id;
   if (!typed) console.log('      typed puppy:', r.status, JSON.stringify(r.data));
   r = await E.put('biscuit', pup({ name: 'biscuit ', price: 1750, breed: 'cavapoo', born_on: '2026-11-20', mom: { source_id: 'rosie', name: `Rosie ${stamp}` }, dad: null }));

@@ -145,7 +145,7 @@ async function main() {
   const litterId = r.data.id;
   const ids = [];
   for (const [name, price] of [['Biscuit', '2100'], ['Clover', '2250'], ['Dash', '1995']]) {
-    r = await c.post('/api/puppies', { litter_id: litterId, name, sex: 'female', price, deposit: '500', includes: ['Vet exam', 'Microchipped'] });
+    r = await c.post('/api/puppies', { color: 'Red', litter_id: litterId, name, sex: 'female', price, deposit: '500', includes: ['Vet exam', 'Microchipped'] });
     check(`puppy ${name} is created`, r.status === 201, JSON.stringify(r.data));
     ids.push(r.data.id);
   }
@@ -220,7 +220,7 @@ async function main() {
 
   // Suspension hides the listings on the next request
   await admin.post(`/api/breeders/${breederId}/suspend`, { reason: 'e2e check' });
-  const blocked = await c.post('/api/puppies', { litter_id: litterId, name: 'Echo', price: '1' });
+  const blocked = await c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litterId, name: 'Echo', price: '1' });
   check('a suspended breeder cannot add a puppy', blocked.status === 403);
   const exp2 = await admin.get('/api/export');
   check('a suspended breeder\'s listings leave the export', !exp2.data.listings.some((x) => x.breeder_name === `E2E Kennel ${stamp}`));

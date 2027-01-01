@@ -53,7 +53,7 @@ import { extractFromDocument, extractRefusal, nameDocument, tidyFileName } from 
 import { rotatePdf } from '../lib/pdfrotate.js';
 import { focusBody, focusStmt, focusBinds, parentFocusStmt } from '../lib/focusedit.js';
 import { listWithoutPayment, litterCompIds } from '../lib/listing.js';
-import { checkDates, checkBirthKept, checkLitterGap, checkDescription, checkPhotoShared, checkEditorStatus } from '../lib/checks.js';
+import { checkDates, checkOldBirth, checkSpelling, checkColor, missingFacts, checkBirthKept, checkLitterGap, checkDescription, checkPhotoShared, checkEditorStatus } from '../lib/checks.js';
 import { autoListings, autoPuppy, autoPublish, autoUnlist, autoCheckout, autoPhoto, autoOrder, autoParentPhoto, autoParentDocument } from '../lib/autolist.js';
 import { serveParentPhoto, serveDocument, serveEmailPicture, serveGuarantee } from '../lib/media.js';
 import {
@@ -1391,6 +1391,8 @@ async function createLitter(request, env) {
   const body = await readJson(request);
   const f = await checkLitterParents(env, breeder.id, litterFields(body));
   checkDates(f, null, { staff: !!operator, confirm: body.confirm });
+  checkOldBirth(f, null, { confirm: body.confirm });
+  checkSpelling(f, null, { confirm: body.confirm });
   await checkLitterGap(env, { breederId: breeder.id, f, confirm: body.confirm });
   const breed = await env.DB.prepare('SELECT id FROM breeds WHERE id = ?').bind(f.breed_id).first();
   if (!breed) throw bad('Choose a breed from the list.');
@@ -1484,6 +1486,8 @@ async function updateLitter(request, env, ctx, id) {
   const live = await hasPublic(env, 'litter_id = ?', id);
   checkBirthKept(f, before, live);
   checkDates(f, before, { staff: !!operator, confirm: body.confirm });
+  checkOldBirth(f, before, { confirm: body.confirm });
+  checkSpelling(f, before, { confirm: body.confirm });
   await checkLitterGap(env, { breederId: breeder.id, litterId: id, f, before, confirm: body.confirm });
   const stmts = [
     env.DB.prepare(
@@ -1534,6 +1538,8 @@ async function createPuppy(request, env) {
     if (typeof body.new_litter !== 'object' || body.litter_id) throw bad('Choose an existing litter or a new one.');
     const lf = await checkLitterParents(env, breeder.id, litterFields(body.new_litter));
     checkDates(lf, null, { staff: !!operator, confirm: body.confirm });
+    checkOldBirth(lf, null, { confirm: body.confirm });
+    checkSpelling(lf, null, { confirm: body.confirm });
     newLitter = lf;
     parentIds = [lf.mom_id, lf.dad_id];
     litterId = await requestedId(breeder, 'litter', body.request_id);
@@ -1552,6 +1558,8 @@ async function createPuppy(request, env) {
   // litterId is the same on a double press, so the second one is not asked about the litter the first one made.
   if (newLitter) await checkLitterGap(env, { breederId: breeder.id, litterId, f: newLitter, confirm: body.confirm });
   await checkDescription(env, { breederId: breeder.id, litterId, parentIds, f, confirm: body.confirm });
+  checkColor(f, null, { confirm: body.confirm });
+  checkSpelling(f, null, { confirm: body.confirm, names: [f.name] });
   stmts.push(
     env.DB.prepare(
       `INSERT INTO puppies (id, breeder_id, litter_id, slug, ${PUPPY_EDIT_COLS.join(', ')}, created_at, updated_at)
@@ -1681,6 +1689,8 @@ async function updatePuppy(request, env, ctx, id) {
   // A registry since taken off the list stays valid on the puppy that already has it.
   const f = puppyFields(body, [...(await settings(env)).registries, before.registry]);
   await checkDescription(env, { breederId: breeder.id, puppyId: id, litterId: before.litter_id, f, before, confirm: body.confirm });
+  checkColor(f, before, { confirm: body.confirm });
+  checkSpelling(f, before, { confirm: body.confirm, names: [f.name] });
   await checkEditorStatus(env, before, f.availability, body.confirm);
   // The litter's mom and dad, when the form changed them. The puppy's own version is guarded too,
   // so a conflict on either one saves neither.
@@ -2386,6 +2396,7 @@ async function listings(request, env) {
       p.needs = [];
       if (p.price_cents == null) p.needs.push('a price');
       if (!l.born_on) p.needs.push('a birth date on its litter');
+      p.needs.push(...missingFacts(p));
       const short = s.minPhotos - usable;
       if (short > 0) p.needs.push(short === 1 ? (usable ? 'one more photo' : 'a photo') : `${short} more photos`);
       // Plan P2.2. Where buyers see this puppy, once it is live.

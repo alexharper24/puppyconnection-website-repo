@@ -52,8 +52,8 @@ async function makeBreeder(tag, state) {
   if (state === 'pending') return b;
   await admin.post(`/api/breeders/${b.id}/approve`, {});
   const litter = (await c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
-  const draft = (await c.post('/api/puppies', { litter_id: litter, name: `${tag} draft`, price: '1500' })).data.id;
-  const paid = (await c.post('/api/puppies', { litter_id: litter, name: `${tag} paid`, price: '1600' })).data.id;
+  const draft = (await c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter, name: `${tag} draft`, price: '1500' })).data.id;
+  const paid = (await c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter, name: `${tag} paid`, price: '1600' })).data.id;
   const draftPhoto = (await c.req('POST', `/api/puppies/${draft}/photos`, JPG, { headers: { 'content-type': 'image/jpeg' } })).data.id;
   await c.req('POST', `/api/puppies/${paid}/photos`, JPG, { headers: { 'content-type': 'image/jpeg' } });
   // Workplan A3. A video on the draft, through the stand-in Stream.
@@ -225,10 +225,10 @@ async function main() {
   check(3, "a direct insert of A's puppy into B's litter fails too", !directPup.ok && /FOREIGN KEY/i.test(directPup.out), directPup.out.slice(0, 200));
 
   // 4. A cannot insert a row while spoofing breeder_id = B
-  const spoof = await A.c.post('/api/puppies', { litter_id: A.litter, name: 'spoof', price: '100', breeder_id: B.id });
+  const spoof = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: A.litter, name: 'spoof', price: '100', breeder_id: B.id });
   const spoofRow = (await admin.get(`/api/breeders/${A.id}`)).data.litters.flatMap((l) => l.puppies).find((p) => p.id === spoof.data.id);
   check(4, 'a breeder_id in the body is ignored and the row belongs to A', spoof.status === 201 && spoofRow?.breeder_id === A.id);
-  const intoB = await A.c.post('/api/puppies', { litter_id: B.litter, name: 'intrude', price: '100' });
+  const intoB = await A.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: B.litter, name: 'intrude', price: '100' });
   check(4, "A cannot add a puppy to B's litter", intoB.status === 404);
   const spoofCo = await A.c.post('/api/checkouts', { puppy_ids: [B.draft] });
   check(4, "A cannot pay for B's puppy", spoofCo.status === 404);
@@ -239,7 +239,7 @@ async function main() {
   check(5, 'pending C is not in the public export', !(await admin.get('/api/export')).data.listings.some((l) => l.breeder_name?.startsWith('Kennel c-')));
 
   // 6. A suspended breeder cannot create, edit, pay or publish, from the next request
-  check(6, 'suspended D cannot add a puppy', (await D.c.post('/api/puppies', { litter_id: D.litter, name: 'x', price: '1' })).status === 403);
+  check(6, 'suspended D cannot add a puppy', (await D.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: D.litter, name: 'x', price: '1' })).status === 403);
   check(6, 'suspended D cannot edit a puppy', (await D.c.put(`/api/puppies/${D.draft}`, { name: 'x', version: 1 })).status === 403);
   check(6, 'suspended D cannot upload', (await D.c.req('POST', `/api/puppies/${D.draft}/photos`, JPG, { headers: { 'content-type': 'image/jpeg' } })).status === 403);
   check(6, 'suspended D cannot pay', (await D.c.post('/api/checkouts', { puppy_ids: [D.draft] })).status === 403);

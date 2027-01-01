@@ -13,6 +13,7 @@ import { now, ulid, addMinutes, bad, HttpError, timingSafeEqual } from './util.j
 import { owned, settings, auditStmt, dirtyStmt } from './store.js';
 import { sendMail, alertOps, alertOnce } from './mail.js';
 import { handlePlanEvent } from './plans.js';
+import { missingFacts } from './checks.js';
 
 const STRIPE_API = 'https://api.stripe.com/v1';
 const HOLD_MINUTES = 60;
@@ -233,6 +234,9 @@ export async function payability(env, puppy, s, photoCount, heldBy) {
   }
   // Alex, 2026-12-30. A puppy is not listed without a birth date. One already on the site stays as it is.
   if (!(await litterBorn(env, puppy))) return 'Needs a birth date on its litter.';
+  // Alex, 2027-01-01. Nor without its sex and its color.
+  const facts = missingFacts(puppy);
+  if (facts.length) return `Needs ${facts.join(' and ')}.`;
   return null;
 }
 

@@ -69,7 +69,7 @@ async function body() {
   const jpg = { type: 'image/jpeg', bytes: new Uint8Array(fs.readFileSync(path.join(HERE, 'fixtures/gps-test.jpg'))) };
   const ids = [];
   for (const name of ['Soon', 'Gone', 'Cart']) {
-    const p = (await req(PORTAL, 'POST', '/api/puppies', { litter_id: litter.id, name, sex: 'female', price: '1500', deposit: '300', includes: [] })).data;
+    const p = (await req(PORTAL, 'POST', '/api/puppies', { litter_id: litter.id, name, sex: 'female', color: 'Red', price: '1500', deposit: '300', includes: [] })).data;
     await req(PORTAL, 'POST', `/api/puppies/${p.id}/photos?confirm=photo`, undefined, jpg);
     ids.push(p.id);
   }

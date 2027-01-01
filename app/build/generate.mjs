@@ -75,6 +75,10 @@ const STATE_PHOTOS = {
   Michigan: { place: 'Lake Michigan from Empire Bluffs, Sleeping Bear Dunes, Michigan', by: 'Rachel Kramer', license: CC_BY },
   Missouri: { place: 'Alley Mill in the Ozarks, Missouri', by: 'Christopher Friese', license: CC_BY },
   Pennsylvania: { place: 'Farm in West Earl Township, Lancaster County, Pennsylvania', by: 'Nicholas A. Tonelli', license: CC_BY },
+  // Carol M. Highsmith Archive, Library of Congress, no known restrictions (items 2016632520, 2011635771 and 2016631246).
+  Ohio: { place: "Covered bridge at Lanterman's Mill, Youngstown, Ohio" },
+  Kentucky: { place: 'Horse farm in Lexington, Kentucky' },
+  Wisconsin: { place: 'Dairy farm near Westby, Wisconsin' },
 };
 const statePicture = (S) => {
   const v = STATE_PHOTOS[S];
@@ -1411,10 +1415,13 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   // The footer's Browse list names the city pages, starting with Fort Wayne, so it can grow into a "Puppies near" list
   // (Alex, 2026-12-18, from the review of Luke's report).
   const FOOTER_BREEDS = '<li><a href="breeds.html">Breeds</a></li>';
-  const ohioPage = () => D.puppies.some((p) => !p.placed && ['Indiana', 'Ohio'].includes(stateOf(p.br)));
+  // States whose page is made of puppies a drive away, with the states those puppies come from, nearest first. Ohio came
+  // first (Alex, 2027-01-01), then Wisconsin and Kentucky the same day, so each page can be read on its own in Search Console.
+  const NEAR_FROM = { Ohio: ['Indiana', 'Michigan'], Kentucky: ['Indiana', 'Illinois'], Wisconsin: ['Illinois', 'Indiana'] };
+  const nearPage = (S) => D.puppies.some((p) => !p.placed && ['Indiana', S].includes(stateOf(p.br)));
   const FOOTER_CITIES = '<li><a href="puppies-for-sale-near-fort-wayne-indiana.html">Puppies near Fort Wayne</a></li>'
     // Joins on January 19, 2027, because the footer is on the three pages in the search test read the day before.
-    + (buildNow >= Date.parse('2027-01-19') && ohioPage() ? '<li><a href="puppies-for-sale-in-ohio.html">Puppies near Ohio</a></li>' : '');
+    + (buildNow >= Date.parse('2027-01-19') ? Object.keys(NEAR_FROM).filter(nearPage).map((S) => `<li><a href="puppies-for-sale-in-${S.toLowerCase()}.html">Puppies near ${S}</a></li>`).join('') : '');
   // The New arrivals page (Alex, 2026-12-27). It sits in the footer only until the January 18, 2027 search reading,
   // because the menu and the home page are under test until then.
   const FOOTER_NEW = '<li><a href="new-puppies.html">New arrivals</a></li>';
@@ -1435,7 +1442,10 @@ ${SOCIAL_LINKS.map(([href, name]) => `          <li><a href="${href}" target="_b
   // back or across, and it looks like the State filter on the Puppies page (Alex, 2026-12-29). It opens without a script.
   const statePick = (kind, S = null) => {
     // Ohio's page is made of puppies a drive away when nobody there lists one, so the puppies menu names it too (Alex, 2027-01-01). The Indiana page is in a search test read on January 18, so its menu waits.
-    const named = kind === 'puppies' && !(S === 'Indiana' && buildNow < Date.parse('2027-01-19')) && !statesInOrder.includes('Ohio') && statesInOrder.includes('Indiana') ? [...statesInOrder, 'Ohio'] : statesInOrder;
+    // Kentucky and Wisconsin join the Puppies page's own menu that day too, for the same test, and show on the other state pages now.
+    const tested = buildNow < Date.parse('2027-01-19');
+    const near = kind === 'puppies' && !(S === 'Indiana' && tested) && statesInOrder.includes('Indiana') ? Object.keys(NEAR_FROM).filter((x) => !statesInOrder.includes(x) && (x === 'Ohio' || S || !tested)) : [];
+    const named = [...statesInOrder, ...near];
     const states = S && !named.includes(S) ? [...named, S] : named;
     if (!states.length) return '';
     const [all, to] = kind === 'breeders' ? ['breeders.html', pageFor.stateBreeders] : ['puppies.html', pageFor.statePuppies];
@@ -2095,6 +2105,28 @@ ${others.length ? `<section class="band">
       rows: [['Chicago', 120, '2 hr 15 min'], ['Joliet', 127, '2 hr 30 min'], ['Rockford', 208, '4 hr'], ['Champaign', 218, '4 hr']],
       law: '<p>Most of Indiana is on Eastern Time, an hour ahead of Illinois, so allow for that when you set a time to visit.</p>' },
   };
+  Object.assign(DRIVES, {
+    // Wisconsin Statutes 174.05 read 2027-01-01.
+    // Wisconsin and Kentucky each say these parts in their own words, so their pages do not read like Ohio's.
+    Wisconsin: { lawTitle: 'Your Wisconsin dog license',
+      intro: (from) => `These puppies come from small family breeders in ${from}, south and southeast of you. Visit the breeder, meet somewhere between, or book a ride for your puppy.`,
+      place: 'Each dot is a town with a puppy for sale today. Open a puppy to see which town it is in, because one in northern Illinois can save you hours.',
+      deliver: 'If the drive is too long, Furry Freight will bring a puppy to Wisconsin. They are a pet transportation company in Pierceton, Indiana, and you arrange and pay for the trip with them.',
+      popular: 'Labs, Goldens, Dachshunds, Chihuahuas and Cavapoos are the breeds people in Wisconsin search for most, so we show any that are listed first.',
+      tips: 'New to buying from another state? Our <a href="tips-on-buying-a-puppy.html">buying tips</a> explain what to ask and how to do a video call before you travel. The breeder named on the puppy\'s page raises and sells it.', over: 'Milwaukee is about four hours from Goshen and Madison about five, and breeders in Illinois can be closer. Green Bay is about six hours away, so you may want to stay a night.',
+      meet: 'The road from northern Indiana to Wisconsin passes Chicago, which makes it a natural place to meet. Ask the breeder whether they can.',
+      rows: [['Milwaukee', 208, '4 hr'], ['Madison', 270, '5 hr'], ['Green Bay', 324, '6 hr']],
+      law: '<p>A dog in Wisconsin needs a license by 5 months old. Buy it from your city, village or town with proof of a rabies vaccination. The rule is in <a href="https://docs.legis.wisconsin.gov/statutes/statutes/174/05" target="_blank" rel="noopener">Wisconsin Statutes section 174.05</a>.</p>' },
+    Kentucky: { lawTitle: 'Two time zones',
+      intro: (from) => `Kentucky borders Indiana, where most of our breeders live. The puppies here are in ${from}, close enough to visit in a day or a weekend, and delivery is available if you would rather stay home.`,
+      place: 'Most of these towns sit at the top of Indiana, so the drive is nearly the length of the state. Check the town on a puppy\'s page before you set out.',
+      deliver: 'You can have your puppy driven to Kentucky by Furry Freight, a pet transportation company in Pierceton, Indiana. Ask them for a price, then tell the breeder the pickup day.',
+      popular: 'Dachshunds, Goldens, Labs and German Shepherds top the list of breeds searched for in Kentucky. Those we have are at the front of this page.',
+      tips: 'You deal directly with the breeder or their designated representative from the first question to the sale. Read <a href="tips-on-buying-a-puppy.html">how to choose a puppy and a breeder</a> before you call.', over: 'Covington is about four and a half hours from Goshen and Louisville about five. Lexington is closer to six, and from Bowling Green the drive takes about seven.',
+      meet: 'Indianapolis is on the way for most of Kentucky. A breeder who delivers may be glad to meet you there, so ask before you plan the trip.',
+      rows: [['Covington', 225, '4 hr 30 min'], ['Louisville', 264, '5 hr'], ['Lexington', 305, '6 hr'], ['Bowling Green', 376, '7 hr']],
+      law: '<p>Louisville, Lexington and Covington are on Eastern Time, the same as Goshen. Bowling Green and western Kentucky are on Central Time, an hour behind, so agree on whose clock you mean when you set a visit.</p>' },
+  });
   // Breed pages in the February to April 2027 search tests get no new links until the tests are read on April 1, so
   // these sections name those breeds without a link (Alex's tests, approved 2026-12-31).
   const NO_NEW_LINK = new Set([...INDIANA_LINK_BREEDS, 'pomeranian', 'miniature-poodle', 'boston-terrier']);
@@ -2115,7 +2147,7 @@ ${others.length ? `<section class="band">
   const breedsOf = (list) => [...new Map(list.map((p) => [p.b.slug, p.b])).values()].sort((a, c) => a.name.localeCompare(c.name));
   // Ohio's page is made of puppies a drive away, with any listed in Ohio first. It becomes an ordinary state page once
   // eight are listed there, so a first Ohio breeder never shrinks it to one puppy (Alex, 2027-01-01).
-  const acrossTheLine = new Set(['Ohio'].filter((S) => indianaOpen.length && D.puppies.filter((p) => !p.placed && stateOf(p.br) === S).length < 8));
+  const acrossTheLine = new Set(Object.keys(NEAR_FROM).filter((S) => indianaOpen.length && D.puppies.filter((p) => !p.placed && stateOf(p.br) === S).length < 8));
   const breedNames = (bs) => andList(bs.map((x) => (buildNow < TESTS_READ && NO_NEW_LINK.has(x.slug) ? esc(alsoCalled(x)) : `<a href="${pageFor.breed(x.slug)}">${esc(alsoCalled(x))}</a>`)));
   // The breeds these states search for most that nobody here has listed now. Each page shows a puppy the day one is listed.
   const asked = D.breeds.filter((x) => ['french-bulldog', 'doberman-pinscher', 'boxer', 'great-dane', 'cocker-spaniel', 'maltese'].includes(x.slug) && !D.puppies.some((p) => !p.placed && p.b.slug === x.slug));
@@ -2133,13 +2165,13 @@ ${others.length ? `<section class="band">
   <div class="wrap map-split">
     <div>${map.html}<p class="map-key"><i></i>Towns where breeders have puppies listed now. Drive times are to Goshen, Indiana.</p></div>
     <div><h2>Getting your puppy home to ${esc(S)}</h2>
-      <p>${map.nearGoshen ? `Our breeders are in small towns, most of them around Goshen in northern Indiana.` : `Our breeders are in small towns across ${andList(['Indiana', ...statesListed.filter((x) => x !== 'Indiana' && ['Ohio', 'Michigan', 'Illinois'].includes(x))])}.`} Pick a puppy, then see how far its town is from you.</p></div>
+      <p>${map.nearGoshen ? `Our breeders are in small towns, most of them around Goshen in northern Indiana.` : `Our breeders are in small towns across ${andList(['Indiana', ...statesListed.filter((x) => x !== 'Indiana' && ['Ohio', 'Michigan', 'Illinois'].includes(x))])}.`} ${DRIVES[S].place || 'Pick a puppy, then see how far its town is from you.'}</p></div>
   </div>
 </section>
 <section class="band ways-home">
   <div class="wrap three-up">
     ${col('Drive over', `<p>${DRIVES[S].over}</p>`)}
-    ${col('Have your puppy delivered', `<p>Furry Freight delivers puppies throughout the United States, ${esc(S)} included. You book and pay them directly.</p><p><a class="btn btn-gold" href="https://www.furryfreightdelivery.com/schedule-a-delivery" target="_blank" rel="noopener">Get a quote from Furry Freight</a></p>`)}
+    ${col('Have your puppy delivered', `<p>${DRIVES[S].deliver || `Furry Freight delivers puppies throughout the United States, ${esc(S)} included. You book and pay them directly.`}</p><p><a class="btn btn-gold" href="https://www.furryfreightdelivery.com/schedule-a-delivery" target="_blank" rel="noopener">Get a quote from Furry Freight</a></p>`)}
     ${col('Meet part of the way', `<p>${DRIVES[S].meet} Read more about <a href="transportation.html">bringing your puppy home</a>.</p>`)}
   </div>
 </section>
@@ -2299,13 +2331,19 @@ ${hasDrive(S) ? driveSection(S, shown) + aboutPlain : S === 'Indiana' && buildNo
     });
   }
   for (const S of acrossTheLine) {
-    const nearby = D.puppies.filter((p) => !p.placed && p.availability === 'available' && ['Indiana', 'Michigan', S].includes(stateOf(p.br)));
+    const nearby = D.puppies.filter((p) => !p.placed && p.availability === 'available' && [...NEAR_FROM[S], S].includes(stateOf(p.br)));
     const inState = fairPuppies(nearby.filter((p) => stateOf(p.br) === S && p.photos.length));
     const seen = new Set(inState.map((p) => p.b.slug));
-    const shown = fairPuppies(nearby).filter((p) => p.photos.length && !seen.has(p.b.slug) && seen.add(p.b.slug));
+    // Each state starts at its own place in the list, so the pages show different puppies of the same breed.
+    const all = fairPuppies(nearby).filter((p) => p.photos.length), k = Math.round(all.length * { Ohio: 0, Kentucky: .34, Wisconsin: .67 }[S]);
+    const shown = [...all.slice(k), ...all.slice(0, k)].filter((p) => !seen.has(p.b.slug) && seen.add(p.b.slug));
     const from = [...new Set(nearby.map((p) => stateOf(p.br)))].sort();
-    // Breeds Ohio searches for by name most often (keyword pull 2027-01-01), shown first where they are listed.
-    const WANTED = ['miniature-dachshund', 'english-bulldog', 'pembroke-welsh-corgi', 'yorkshire-terrier', 'boston-terrier', 'mini-bernedoodle'];
+    // The breeds each state searches for by name most often (keyword pull 2027-01-01), shown first where they are listed.
+    const WANTED = {
+      Ohio: ['miniature-dachshund', 'english-bulldog', 'pembroke-welsh-corgi', 'yorkshire-terrier', 'boston-terrier', 'mini-bernedoodle'],
+      Wisconsin: ['labrador-retriever', 'golden-retriever', 'miniature-dachshund', 'chihuahua', 'cavapoo', 'german-shepherd', 'shih-tzu', 'pug', 'pembroke-welsh-corgi', 'english-bulldog'],
+      Kentucky: ['miniature-dachshund', 'golden-retriever', 'labrador-retriever', 'german-shepherd', 'chihuahua', 'cane-corso', 'yorkshire-terrier', 'english-bulldog', 'maltipoo', 'cavapoo'],
+    }[S];
     shown.sort((a, c) => ((WANTED.indexOf(a.b.slug) + 1) || 99) - ((WANTED.indexOf(c.b.slug) + 1) || 99));
     shown.unshift(...inState);
     write(pageFor.statePuppies(S), {
@@ -2321,7 +2359,7 @@ ${hasDrive(S) ? driveSection(S, shown) + aboutPlain : S === 'Indiana' && buildNo
     <div>
     <h1>Puppies for sale near ${esc(S)}</h1>
     <div class="prose" style="margin-top:1rem">
-      <p>These puppies are with small family breeders in ${andList(from.map((x) => (x === S ? esc(x) : `<a href="${pageFor.statePuppies(x)}">${esc(x)}</a>`)))}, and they can go home to ${esc(S)}. You can drive over to meet the puppy or have it delivered.</p>
+      <p>${(!inState.length && DRIVES[S].intro || ((x) => `These puppies are with small family breeders in ${x}, and they can go home to ${esc(S)}. You can drive over to meet the puppy or have it delivered.`))(andList(from.map((x) => (x === S ? esc(x) : `<a href="${pageFor.statePuppies(x)}">${esc(x)}</a>`))))}</p>
     </div>
     ${topRow(S)}
     </div>
@@ -2336,10 +2374,11 @@ ${hasDrive(S) ? driveSection(S, shown) + aboutPlain : S === 'Indiana' && buildNo
 </section>${driveSection(S, nearby)}
 <section class="band breeds-near" id="about-these-puppies">
   <div class="wrap">
-    <h2>Breeds a drive from ${esc(S)}</h2>
+    <h2>Breeds a drive from ${esc(S)}</h2>${DRIVES[S].popular ? `
+    <p>${DRIVES[S].popular}</p>` : ''}
     <p>${breedNames(breedsOf(nearby))}.${wholePrices(nearby) ? ` Prices run from${wholePrices(nearby).replace(', priced', '')}.` : ''}</p>
     ${notListed}
-    <p>Before you choose, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>. Each puppy is raised and sold by the breeder named on its page, and you connect with that breeder or their designated representative.</p>
+    <p>${DRIVES[S].tips || `Before you choose, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>. Each puppy is raised and sold by the breeder named on its page, and you connect with that breeder or their designated representative.`}</p>
   </div>
 </section>
 </main>`,

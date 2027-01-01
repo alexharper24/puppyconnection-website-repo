@@ -91,7 +91,7 @@ const me = (await op.get('/api/me')).data;
 check('the portal session is on the new kennel, as the operator', me.id === id && !!me.operator, JSON.stringify({ id: me.id, operator: me.operator }));
 const litter = await op.post('/api/litters', { breed_id: breeds[0].id, born_on: '2026-11-01' });
 check('the operator adds a litter', litter.status === 201 || litter.status === 200, JSON.stringify(litter.data));
-const pup = await op.post('/api/puppies', { litter_id: litter.data.id, name: 'Biscuit', price: '1800' });
+const pup = await op.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter.data.id, name: 'Biscuit', price: '1800' });
 check('the operator adds a puppy', (pup.status === 201 || pup.status === 200) && !!pup.data.id, JSON.stringify(pup.data));
 const detail = (await admin.get(`/api/breeders/${id}`)).data;
 check('the admin shows the litter and the puppy', detail.litters.length === 1 && detail.litters[0].puppies.some((p) => p.name === 'Biscuit'));

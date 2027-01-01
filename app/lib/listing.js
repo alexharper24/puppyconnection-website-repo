@@ -6,6 +6,7 @@
 
 import { now, addDays, bad, notFound } from './util.js';
 import { settings, auditStmt, dirtyStmt } from './store.js';
+import { missingFacts } from './checks.js';
 
 export const COMP_BASES = ['package', 'free'];
 
@@ -43,6 +44,8 @@ export async function listWithoutPayment(env, ids, actor, basis, breederId = nul
     if (p.publication_state !== 'published') {
       const l = await env.DB.prepare('SELECT born_on FROM litters WHERE id = ?').bind(p.litter_id).first();
       if (!l || !l.born_on) throw bad(`${p.name || 'That puppy'} needs a birth date on its litter before it can be listed.`);
+      const facts = missingFacts(p);
+      if (facts.length) throw bad(`${p.name || 'That puppy'} needs ${facts.join(' and ')} before it can be listed.`);
     }
     const base = p.expires_at && p.expires_at > t ? p.expires_at : t;
     stmts.push(

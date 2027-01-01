@@ -72,7 +72,7 @@ async function pay(c, ids) {
 
 /** A priced puppy with a photo, ready to pay for. */
 async function readyPuppy(c, litter, name, extra = {}) {
-  const id = (await c.post('/api/puppies', { litter_id: litter, name, price: 1500, sex: 'female', ...extra })).data.id;
+  const id = (await c.post('/api/puppies', { color: 'Red', litter_id: litter, name, price: 1500, sex: 'female', ...extra })).data.id;
   await c.req('POST', `/api/puppies/${id}/photos`, JPG, { headers: { 'content-type': 'image/jpeg' } });
   return id;
 }
@@ -224,7 +224,7 @@ async function photos() {
   const P = await breeder('photos');
   const O = await breeder('photos-other');
   const litter = (await P.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
-  const id = (await P.c.post('/api/puppies', { litter_id: litter, name: 'Maple', price: 1500 })).data.id;
+  const id = (await P.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter, name: 'Maple', price: 1500 })).data.id;
   const upload = async () => (await P.c.req('POST', `/api/puppies/${id}/photos`, JPG, { headers: { 'content-type': 'image/jpeg' } })).data.id;
   const judge = (c, ph, sim) => c.req('POST', `/api/photos/${ph}/check`, {}, { headers: sim ? { 'x-sim-photo-check': sim } : {} });
   const photo = async (ph) => (await pup(P.c, id)).photos.find((x) => x.id === ph);

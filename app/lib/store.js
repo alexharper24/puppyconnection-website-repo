@@ -211,6 +211,9 @@ export function photoUrl(photo) {
 
 const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Ten digits written 574-555-0144, as on the other profiles. Anything else is kept as typed. */
+export const phoneAs = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length === 10 && /^[\d\s().-]+$/.test(v) ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : v; };
+
 /** A profile edit, checked the same way whether the breeder or an operator makes it. */
 export function profileFields(body) {
   const website = clean(body.website_url, 300);
@@ -220,7 +223,7 @@ export function profileFields(body) {
   const name = clean(body.business_name, 120);
   if (!name) throw bad('Your business name is required.');
   return {
-    business_name: name, contact_name: clean(body.contact_name, 120), public_phone: clean(body.public_phone, 40),
+    business_name: name, contact_name: clean(body.contact_name, 120), public_phone: phoneAs(clean(body.public_phone, 40)),
     public_email: pubEmail, website_url: website, city: clean(body.city, 80), state: clean(body.state, 40),
     description: clean(body.description, 4000),
   };

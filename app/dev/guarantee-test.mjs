@@ -117,7 +117,7 @@ async function portalChecks() {
   const A = await makeBreeder('ga');
   const B = await makeBreeder('gb');
   const litter = (await A.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-09-01' })).data.id;
-  const pup = (await A.c.post('/api/puppies', { litter_id: litter, name: 'Biscuit', price: '1800', description: 'Biscuit is gentle.' })).data.id;
+  const pup = (await A.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter, name: 'Biscuit', price: '1800', description: 'Biscuit is gentle.' })).data.id;
   await raw(A.c, `/api/puppies/${pup}/photos`, JPG, 'image/jpeg');
   const family = `family-${Date.now().toString(36)}@families.test`;
 
@@ -195,7 +195,7 @@ async function portalChecks() {
   // An image guarantee gets a printable page in place of the PDF.
   await raw(B.c, '/api/profile/guarantee', JPG, 'image/jpeg');
   const bl = (await B.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-09-01' })).data.id;
-  const bp = (await B.c.post('/api/puppies', { litter_id: bl, name: 'Pepper', price: '1500', description: 'Pepper is bold.' })).data.id;
+  const bp = (await B.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: bl, name: 'Pepper', price: '1500', description: 'Pepper is bold.' })).data.id;
   const bSent = (await B.c.post(`/api/puppies/${bp}/guarantee-signings`, { family_name: 'The Chen family', family_email: `chen-${Date.now().toString(36)}@families.test` })).data;
   const bToken = bSent.link.split('/guarantee/')[1];
   await sign(bToken, { name: 'Wei Chen', agree: '1' });

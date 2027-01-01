@@ -47,8 +47,8 @@ async function part1() {
     await run("INSERT INTO litters (id, breeder_id, breed_id, born_on, created_at, updated_at) VALUES (?, ?, ?, '2026-11-01', ?, ?)", `L-${id}`, id, 'br1', T, T);
   };
   const puppy = async (id, breederId, name, o = {}) => {
-    await run(`INSERT INTO puppies (id, breeder_id, litter_id, slug, name, price_cents, payment_state, publication_state, availability, operator_hold, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, breederId, `L-${breederId}`, `pup-${id}`, name, o.price === undefined ? 90000 : o.price,
+    await run(`INSERT INTO puppies (id, breeder_id, litter_id, slug, name, sex, color, price_cents, payment_state, publication_state, availability, operator_hold, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'female', 'Red', ?, ?, ?, ?, ?, ?, ?)`, id, breederId, `L-${breederId}`, `pup-${id}`, name, o.price === undefined ? 90000 : o.price,
     o.paid || 'unpaid', o.state || 'draft', o.availability || 'available', o.hold ? 1 : 0, o.at || T, T);
     if (o.photo !== false) await run('INSERT INTO photos (id, breeder_id, puppy_id, r2_key, position, created_at) VALUES (?, ?, ?, ?, 0, ?)', `ph-${id}`, breederId, id, `photos/${id}.jpg`, T);
   };
@@ -169,7 +169,7 @@ async function part2() {
   sql(`INSERT INTO breeder_profiles (breeder_id, business_name, updated_at) VALUES (${q(id)}, 'Draft Test Kennel', ${q(T)})`);
   const breed = sql('SELECT id FROM breeds LIMIT 1')[0].id;
   sql(`INSERT INTO litters (id, breeder_id, breed_id, born_on, created_at, updated_at) VALUES (${q(`L-${id}`)}, ${q(id)}, ${q(breed)}, '2026-11-01', ${q(T)}, ${q(T)})`);
-  sql(`INSERT INTO puppies (id, breeder_id, litter_id, slug, name, price_cents, created_at, updated_at) VALUES (${q(`p-${id}`)}, ${q(id)}, ${q(`L-${id}`)}, ${q(`pup-${id}`)}, 'Biscuit', NULL, ${q(T)}, ${q(T)})`);
+  sql(`INSERT INTO puppies (id, breeder_id, litter_id, slug, name, sex, color, price_cents, created_at, updated_at) VALUES (${q(`p-${id}`)}, ${q(id)}, ${q(`L-${id}`)}, ${q(`pup-${id}`)}, 'Biscuit', 'female', 'Red', NULL, ${q(T)}, ${q(T)})`);
   sql(`INSERT INTO sessions (token_hash, breeder_id, created_at, expires_at, last_seen_at, email) VALUES (${q(hash)}, ${q(id)}, ${q(T)}, '2099-01-01T00:00:00Z', ${q(T)}, ${q(email)})`);
   const cookie = `pc_session=${token}`;
   const admin = (method, p, body) => fetch(ADMIN + p, { method, headers: { origin: ADMIN, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })

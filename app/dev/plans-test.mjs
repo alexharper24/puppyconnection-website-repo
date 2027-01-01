@@ -54,7 +54,7 @@ let seq = 0;
 export function addPuppy(db, breederId, o = {}) {
   seq += 1;
   const id = `p${seq}`;
-  db.prepare('INSERT INTO puppies (id, breeder_id, litter_id, slug, name, price_cents, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+  db.prepare("INSERT INTO puppies (id, breeder_id, litter_id, slug, name, sex, color, price_cents, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'female', 'Red', ?, ?, ?)")
     .run(id, breederId, `l-${breederId}`, `puppy-${id}`, o.name === undefined ? `Pup ${seq}` : o.name, 150000, T, T);
   if (o.photo !== false) {
     db.prepare("INSERT INTO photos (id, breeder_id, puppy_id, external_url, position, created_at) VALUES (?, ?, ?, 'https://example.test/a.jpg', 0, ?)")

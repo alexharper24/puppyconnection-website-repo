@@ -92,7 +92,7 @@ await admin.post(`/api/breeders/${me.id}/approve`, {});
 const litter = (await c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-09-01', ready_on: '2026-10-27' })).data.id;
 const ids = [];
 for (const n of ['S1', 'S2', 'S3', 'S4']) {
-  const r = await c.post('/api/puppies', { litter_id: litter, name: n, sex: 'female', price: '2000' });
+  const r = await c.post('/api/puppies', { color: 'Red', litter_id: litter, name: n, sex: 'female', price: '2000' });
   await c.req('POST', `/api/puppies/${r.data.id}/photos`, jpg, { headers: { 'content-type': 'image/jpeg' } });
   ids.push(r.data.id);
 }

@@ -8,6 +8,7 @@
 // on the server, so the portal, the admin and any older page meet the same one.
 
 import { HttpError, bad } from './util.js';
+import { slips, colorDisagrees } from './words.js';
 
 const DAY = 86400000;
 export const OLDEST_GO_HOME_DAYS = 26 * 7;
@@ -32,6 +33,38 @@ export function checkDates(f, before, { staff = false, confirm } = {}) {
   if (!confirmed(confirm).has('dates')) throw ask('dates', what, { yes: 'The dates are right' });
 }
 
+
+/**
+ * A litter's birth date more than a year ago, which on 2027-01-01 was a wrong year on two of the three litters that had one
+ * (Alex, 2027-01-01). Asked of everybody, because an older dog is listed now and then, and only when the date changes.
+ */
+export function checkOldBirth(f, before, { confirm, at = Date.now() } = {}) {
+  if (!f.born_on || (before && before.born_on === f.born_on) || confirmed(confirm).has('old')) return;
+  const limit = new Date(at); limit.setUTCFullYear(limit.getUTCFullYear() - 1);
+  if (f.born_on >= limit.toISOString().slice(0, 10)) return;
+  throw ask('old', `The birth date is ${longDay(f.born_on)}, more than a year ago. Check the year.`, { yes: 'The date is right', no: 'Change the date' });
+}
+
+const said = (x) => (x.meant === 'nothing' ? `"${x.word}" in "${x.near}" looks left over` : `"${x.word}" in "${x.near}" may be meant as ${x.meant}`);
+
+/** Ask about likely spelling slips in words that were just written. names are right whatever they look like. */
+export function checkSpelling(f, before, { confirm, names = [] } = {}) {
+  if (!f.description || (before && before.description === f.description) || confirmed(confirm).has('spelling')) return;
+  const found = slips(f.description, names);
+  if (!found.length) return;
+  throw ask('spelling', `Check the spelling before this is saved. ${found.slice(0, 4).map((x) => `${said(x)}.`).join(' ')}`, { yes: 'Save it as written', no: 'Fix it' });
+}
+
+/** Ask when the description gives a puppy a coat color its record does not have. */
+export function checkColor(f, before, { confirm } = {}) {
+  if (!f.description || !f.color || confirmed(confirm).has('color')) return;
+  if (before && before.description === f.description && before.color === f.color) return;
+  const words = colorDisagrees(f.description, f.color);
+  if (words) throw ask('color', `The description says "${words}", and the color on the record is ${f.color}. Check which one is right.`, { yes: 'Both are right', no: 'Change one' });
+}
+
+/** What a puppy needs on its record before it is listed, besides a birth date (Alex, 2027-01-01). */
+export const missingFacts = (p) => [...(p.sex ? [] : ['male or female']), ...(p.color ? [] : ['a color'])];
 
 /** A birth date is not taken off a litter that has a puppy on the site. */
 export function checkBirthKept(f, before, isPublic) {

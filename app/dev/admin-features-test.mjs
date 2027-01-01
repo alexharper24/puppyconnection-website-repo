@@ -119,7 +119,7 @@ async function pay(c, ids) {
 }
 async function listedPuppy(b, name) {
   const litter = (await b.c.post('/api/litters', { breed_id: 'breed-havanese', born_on: '2026-11-01' })).data.id;
-  const id = (await b.c.post('/api/puppies', { litter_id: litter, name, price: '1500' })).data.id;
+  const id = (await b.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: litter, name, price: '1500' })).data.id;
   await img(b.c, `/api/puppies/${id}/photos`);
   return { litter, id };
 }
@@ -301,7 +301,7 @@ async function features() {
   await admin.post(`/api/checkouts/${coB}/dispute`, { action: 'won' });
   payB = (await admin.get('/api/checkouts')).data.find((c) => c.id === coB);
   check('P3.8 closing it as won records that', payB.payment_status === 'dispute_won' && payB.dispute_status === 'won' && payB.dispute_open === 0, JSON.stringify(payB));
-  const fresh = (await A.c.post('/api/puppies', { litter_id: a1.litter, name: 'Unpaid', price: '100' })).data.id;
+  const fresh = (await A.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: a1.litter, name: 'Unpaid', price: '100' })).data.id;
   await img(A.c, `/api/puppies/${fresh}/photos`);
   const unpaid = (await A.c.post('/api/checkouts', { puppy_ids: [fresh] })).data.checkout_id;
   const r1 = await admin.post(`/api/checkouts/${unpaid}/refund`, { reason: 'x' });
@@ -353,7 +353,7 @@ async function features() {
   const evil = ['+SUM(1,2)', '-2+3', '@cmd'];
   const evilIds = [];
   for (const n of evil) {
-    const id = (await E.c.post('/api/puppies', { litter_id: eLitter, name: n, price: '100' })).data.id;
+    const id = (await E.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: eLitter, name: n, price: '100' })).data.id;
     evilIds.push(id);
     await img(E.c, `/api/puppies/${id}/photos`);
   }
@@ -579,10 +579,10 @@ async function features() {
   {
     const L = await breeder('lwp', true);
     const one = await listedPuppy(L, 'Pepper');
-    const two = (await L.c.post('/api/puppies', { litter_id: one.litter, name: 'Nutmeg', price: '1500' })).data.id;
+    const two = (await L.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: one.litter, name: 'Nutmeg', price: '1500' })).data.id;
     await img(L.c, `/api/puppies/${two}/photos`);
     const lit2 = await listedPuppy(L, 'Ginger');
-    const three = (await L.c.post('/api/puppies', { litter_id: lit2.litter, name: 'Clove', price: '1500' })).data.id;
+    const three = (await L.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: lit2.litter, name: 'Clove', price: '1500' })).data.id;
     await img(L.c, `/api/puppies/${three}/photos`);
     const row = (id) => sql(`SELECT payment_state, comp_basis, publication_state FROM puppies WHERE id = '${id}'`)[0];
 
@@ -613,7 +613,7 @@ async function features() {
     // The portal. Only an operator's Manage as session lists without payment.
     const M = await breeder('lwpm', true);
     const m1 = await listedPuppy(M, 'Saffron');
-    const m2 = (await M.c.post('/api/puppies', { litter_id: m1.litter, name: 'Sage', price: '1500' })).data.id;
+    const m2 = (await M.c.post('/api/puppies', { sex: 'female', color: 'Red', litter_id: m1.litter, name: 'Sage', price: '1500' })).data.id;
     await img(M.c, `/api/puppies/${m2}/photos`);
     const m3 = await listedPuppy(M, 'Thyme');
     check("the breeder's own session cannot list without payment", (await M.c.post('/api/listings/comp', { puppy_ids: [m1.id], basis: 'free' })).status === 403

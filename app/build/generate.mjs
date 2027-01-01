@@ -2434,8 +2434,8 @@ ${brs.length ? `<section class="band">
   const inState = statesListed.length === 1 ? breedersListing.filter((b) => stateName(b.state) === statesListed[0]).length : 0;
   const stateLink = (S) => `<a href="${pageFor.stateBreeders(S)}">${esc(S)}</a>`;
   const hubLede = statesListed.length === 1 && inState
-    ? `Every puppy on this site is raised and sold by one of these breeders, ${inState === breedersListing.length ? 'all of them' : inState * 2 > breedersListing.length ? 'most of them' : 'including breeders'} in ${stateLink(statesListed[0])}. They list their puppies on our site and they handle the sale, the paperwork and the conversation with your family.`
-    : 'Every puppy on this site is raised and sold by one of these breeders. They list their puppies on our site and they handle the sale, the paperwork and the conversation with your family.';
+    ? `Every puppy on this site is raised and sold by one of these breeders, ${inState === breedersListing.length ? 'all of them' : inState * 2 > breedersListing.length ? 'most of them' : 'including breeders'} in ${stateLink(statesListed[0])}. They list their puppies on our site and they handle the sale and the paperwork. For some of them, we also manage their listings and handle conversations with families.`
+    : 'Every puppy on this site is raised and sold by one of these breeders. They list their puppies on our site and they handle the sale and the paperwork. For some of them, we also manage their listings and handle conversations with families.';
   const byState = statesListed.length > 1
     ? `<p class="lede" style="margin-top:.8rem">Find breeders by state: ${linkList(statesListed.map((S) => [pageFor.stateBreeders(S), S]))}.</p>`
     : '';

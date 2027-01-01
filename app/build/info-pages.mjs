@@ -59,7 +59,7 @@ export const HIW_FAQ = [
  [
   "Who do I communicate with?",
   [
-   "You'll usually deal directly with the breeder, though some breeders ask Puppy Connection to take calls and look after their listings for them. Either way, you can ask about their puppies, breeding program, contracts, pricing, and availability."
+   "Most conversations take place with the breeder directly. Puppy Connection also acts as an advocate for some of our breeders, managing their listings and handling calls and conversations with families for them. Either way, you can ask about their puppies, breeding program, contracts, pricing, and availability."
   ]
  ],
  [
@@ -127,7 +127,7 @@ export const INFO_PAGES = [
 <li>Accurate dates and pricing</li>
 <li>Ongoing support for the families who buy from them</li>
 </ul>
-<p>Puppy Connection lists puppies and does not sell them, so the sale, the paperwork and the conversation are between you and the breeder.</p>
+<p>Puppy Connection lists puppies and does not sell them, so the sale and the paperwork are between you and the breeder. For some of our breeders, we also manage their listings and handle conversations with families.</p>
 </div>
 <aside class="aside-still"><div class="breeder-box"><p class="eyebrow">Find your puppy</p><p class="breeder-note">Browse the puppies listed now, or look by breed or by breeder.</p>
 <div class="btn-row"><a class="btn btn-primary" href="puppies.html">See available puppies</a></div>
@@ -155,7 +155,7 @@ export const INFO_PAGES = [
 <ol class="hiw-steps">
 <li><div class="hiw-arch">${photoImg(10, HIW_SIZES).replace('<img ', '<img style="object-position:50% 0%" ')}</div><span class="hiw-num" aria-hidden="true">1</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><h3>Browse</h3><span class="hiw-rule" aria-hidden="true"></span><p>Explore <a href="puppies.html">puppies</a> from family breeders across a <a href="breeds.html">variety of breeds</a>. Use filters to find the perfect match for your family.</p></li>
 <li><div class="hiw-arch">${photoImg(11, HIW_SIZES).replace('<img ', '<img style="object-position:50% 0%" ')}</div><span class="hiw-num" aria-hidden="true">2</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5c3-1.5 6-1.5 9 0v14c-3-1.5-6-1.5-9 0z"/><path d="M21 5.5c-3-1.5-6-1.5-9 0v14c3-1.5 6-1.5 9 0z"/></svg><h3>Learn</h3><span class="hiw-rule" aria-hidden="true"></span><p>Review <a href="breeders.html">breeder profiles</a>, puppy details, health information and <a href="guides.html">helpful resources</a> so you can make an informed decision.</p></li>
-<li><div class="hiw-arch">${photoImg(12, HIW_SIZES)}</div><span class="hiw-num" aria-hidden="true">3</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><h3>Connect</h3><span class="hiw-rule" aria-hidden="true"></span><p>Connect with the breeder or their designated representative by phone or email from the puppy's page. Ask questions and start the conversation. You'll usually talk with the breeder, though some breeders ask us to take calls for them.</p></li>
+<li><div class="hiw-arch">${photoImg(12, HIW_SIZES)}</div><span class="hiw-num" aria-hidden="true">3</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><h3>Connect</h3><span class="hiw-rule" aria-hidden="true"></span><p>Connect with the breeder or their designated representative by phone or email from the puppy's page. Ask questions and start the conversation. You'll usually talk with the breeder, and for some of our breeders, Puppy Connection handles those conversations.</p></li>
 <li><div class="hiw-arch">${photoImg(13, HIW_SIZES)}</div><span class="hiw-num" aria-hidden="true">4</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/><path d="M12 17s-3-1.8-3-3.6a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 1.8-3 3.6-3 3.6z"/></svg><h3>Welcome home</h3><span class="hiw-rule" aria-hidden="true"></span><p>When you've found the one, work with the breeder or their designated representative to complete the adoption and prepare for your new family member. If you are not local, <a href="transportation.html">Furry Freight can deliver your puppy</a>.</p></li>
 </ol>
 <p class="disclaimer" style="margin-top:1.2rem">Puppy Connection does not sell puppies. Read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a> before you choose.</p>

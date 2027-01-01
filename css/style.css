@@ -1351,3 +1351,12 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
 .brc-text{display:flex;flex-direction:column;gap:.35rem;min-width:0;overflow-wrap:break-word}
 @media(max-width:1080px){#breederStrip{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){#breederStrip{grid-template-columns:1fr;gap:.9rem}.card.brc{grid-template-columns:84px minmax(0,1fr)}.brc-pic{width:84px}}
+
+/* State pages: the drive table beside the words (Alex, 2027-01-01) */
+.drive-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(1.75rem,4vw,3.5rem);align-items:start}
+.drive{width:100%;border-collapse:collapse;background:#fff;font-size:1rem}
+.drive caption{text-align:left;font-weight:600;padding:0 0 .7rem}
+.drive th,.drive td{text-align:left;padding:.75rem 1rem;border-top:1px solid rgba(0,0,0,.12)}
+.drive thead th{font-size:.88rem;border-top:0}
+@media(max-width:940px){.drive-split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.drive{font-size:.92rem}.drive th,.drive td{padding:.65rem .6rem}}

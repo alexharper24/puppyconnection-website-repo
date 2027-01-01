@@ -23,7 +23,7 @@ const VIEW = {
   Ohio: { frame: [-87.5, -80.35, 38.3, 42.3], with: ['Michigan', 'Indiana', 'Kentucky', 'West Virginia', 'Pennsylvania'],
     at: { Lima: [40.74, -84.11, 'r'], Toledo: [41.65, -83.54, 'b'], Dayton: [39.76, -84.19, 't'], Columbus: [39.96, -83, 'r'], Cleveland: [41.5, -81.69, 'b'], Cincinnati: [39.15, -84.46, 'r'] } },
   Michigan: { frame: [-87.9, -82.1, 40.8, 43.9], with: ['Indiana', 'Ohio', 'Illinois'],
-    at: { Kalamazoo: [42.29, -85.59, 'r'], 'Grand Rapids': [42.96, -85.67, 'l'], Lansing: [42.73, -84.56, 'r'], Detroit: [42.33, -83.05, 't'] } },
+    at: { Kalamazoo: [42.29, -85.59, 'r'], 'Grand Rapids': [42.96, -85.67, 'l'], Lansing: [42.73, -84.56, 'r'], Detroit: [42.33, -83.05, 'b'] } },
   Illinois: { frame: [-91.8, -84.7, 38.3, 42.75], with: ['Indiana', 'Missouri', 'Iowa', 'Michigan', 'Kentucky'],
     at: { Chicago: [41.88, -87.63, 't'], Joliet: [41.53, -88.08, 'l'], Rockford: [42.27, -89.09, 'l'], Champaign: [40.12, -88.24, 'l'] } },
 };

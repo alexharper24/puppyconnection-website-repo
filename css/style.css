@@ -1365,10 +1365,12 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
 .chips a{display:block;padding:.5rem .8rem;background:#fff;border:1px solid var(--line-strong);border-radius:4px;color:#6a5b34;font-weight:600;font-size:.98rem;line-height:1.35;text-decoration:none}
 .chips:has(+ .chips-also){margin-bottom:.9rem}
 .chips-also{max-width:none;margin:0 0 1.9rem}
+.st-lead + .chips-also{margin-top:-.6rem;font-weight:600}
 .chips a:hover{border-color:var(--bronze);text-decoration:underline}
 .st-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem}
 .st-pair > :only-child{grid-column:1/-1}
 .st-stack{display:grid;gap:1.4rem;align-content:stretch}
+.st-wide{margin-top:1.4rem}
 .st-box{background:#fff;border:1px solid var(--line-strong);border-radius:4px;padding:clamp(1.2rem,2vw,1.7rem)}
 #about-these-puppies .st-box{background:var(--paper-warm)}
 .st-box h3{font-size:1.3rem;margin:0 0 .6rem}

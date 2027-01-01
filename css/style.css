@@ -1353,13 +1353,6 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
 @media(max-width:700px){#breederStrip{grid-template-columns:1fr;gap:.9rem}.card.brc{grid-template-columns:84px minmax(0,1fr)}.brc-pic{width:84px}}
 
 /* State pages: the drive table beside the words (Alex, 2027-01-01) */
-.drive-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(1.75rem,4vw,3.5rem);align-items:start}
-.drive{width:100%;border-collapse:collapse;background:#fff;font-size:1rem}
-.drive caption{text-align:left;font-weight:600;padding:0 0 .7rem}
-.drive th,.drive td{text-align:left;padding:.75rem 1rem;border-top:1px solid rgba(0,0,0,.12)}
-.drive thead th{font-size:.88rem;border-top:0}
-@media(max-width:940px){.drive-split{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:480px){.drive{font-size:.92rem}.drive th,.drive td{padding:.65rem .6rem}}
 .st-lead{max-width:70ch;margin:.85rem 0 1.1rem}
 .chips{list-style:none;display:flex;flex-wrap:wrap;gap:.55rem;margin:0 0 1.9rem;padding:0}
 .chips a{display:block;padding:.5rem .8rem;background:#fff;border:1px solid var(--line-strong);border-radius:4px;color:#6a5b34;font-weight:600;font-size:.98rem;line-height:1.35;text-decoration:none}
@@ -1369,14 +1362,54 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
 .chips a:hover{border-color:var(--bronze);text-decoration:underline}
 .st-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem}
 .st-pair > :only-child{grid-column:1/-1}
-.st-stack{display:grid;gap:1.4rem;align-content:stretch}
 .st-wide{margin-top:1.4rem}
+/* The Ohio, Michigan and Illinois pages: breeder towns on a map, the ways home, then the facts, each on its own color (Alex, 2027-01-01). */
+.top-row{display:flex;flex-wrap:wrap;gap:.8rem;margin-top:1.1rem}
+.top-row .state-pick{margin:0}
+.top-row .btn{min-height:44px;padding-block:0;display:inline-flex;align-items:center}
+.map-split{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(2rem,5vw,4.5rem);align-items:center}
+.map-split p{max-width:58ch}
+.map-split h2 + p{margin-top:.8rem;font-size:1.1rem}
+.town-map{position:relative;width:100%;color:var(--ink)}
+.town-map svg{display:block;width:100%;height:100%;overflow:hidden}
+.town-map path{fill:#fbf9f4;stroke:#b9b19d;stroke-width:1}
+.town-map path.here{fill:#dfe3d6;stroke:var(--sage);stroke-width:1.5}
+.town-map ul{list-style:none;margin:0;padding:0}
+.town-map li,.town-map > i,.town-map > .to{position:absolute;margin:0;width:0;height:0;white-space:nowrap}
+.town-map > i::before,.map-key i{content:"";display:block;width:9px;height:9px;border-radius:50%;background:#a8792a}
+.town-map > i::before{margin:-4.5px 0 0 -4.5px}
+.town-map li{font-size:.92rem;line-height:1.25}
+.town-map li::before{content:"";position:absolute;width:8px;height:8px;left:-4px;top:-4px;border-radius:50%;background:var(--sage)}
+.town-map li :is(b,span){position:absolute;display:block}
+.town-map b{font-family:var(--serif);font-weight:700}
+.at-r b{left:12px;bottom:-4px}.at-r span{left:12px;top:3px}
+.at-l b{right:12px;bottom:-4px}.at-l span{right:12px;top:3px}
+.at-t :is(b,span),.at-b :is(b,span){transform:translateX(-50%)}
+.at-t b{bottom:25px}.at-t span{bottom:8px}.at-b b{top:9px}.at-b span{top:27px}
+.town-map > .to{display:flex;justify-content:flex-end;align-items:center;font-size:1.05rem}
+.map-key{font-size:.95rem;margin-top:1rem}
+.map-key i{display:inline-block;margin-right:.6rem}
+.three-up{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:2rem clamp(2rem,4vw,4rem)}
+.three-up h3{font-size:1.3rem;margin:0 0 .4rem}
+.three-up p{margin:0}
+.three-up p + p{margin-top:.9rem}
+.ways-home{background:var(--sage);color:#fff;padding-block:clamp(2.2rem,4vw,3.2rem)}
+.ways-home :is(h3,p){color:inherit}
+.ways-home a:not(.btn){color:inherit;text-decoration:underline;text-underline-offset:3px}
+.good-to-know{padding-block:clamp(2.2rem,4vw,3.2rem)}
+.breeds-near h2{font-size:clamp(1.5rem,2.4vw,1.9rem)}
+.breeds-near p{max-width:none;margin:.8rem 0 0;line-height:1.9}
+@media(max-width:900px){
+  .map-split{grid-template-columns:minmax(0,1fr);gap:1.6rem}
+  .map-split > :last-child{order:-1}
+  .town-map > i::before{width:6px;height:6px;margin:-3px 0 0 -3px}
+  .town-map li{font-size:.8rem}
+  .at-b span{top:24px}.at-t b{bottom:22px}
+  .town-map > .to{font-size:.86rem}
+}
 .st-box{background:#fff;border:1px solid var(--line-strong);border-radius:4px;padding:clamp(1.2rem,2vw,1.7rem)}
 #about-these-puppies .st-box{background:var(--paper-warm)}
 .st-box h3{font-size:1.3rem;margin:0 0 .6rem}
 .st-box p{margin:0 0 .8rem}
 .st-box p:last-child{margin-bottom:0}
-.drive-split{align-items:stretch;gap:1.4rem}
-.st-note{margin-top:1.4rem;padding:1rem 0 0;border-top:1px solid var(--line-strong)}
-.st-note p{max-width:none;margin:0}
 @media(max-width:940px){.st-pair{grid-template-columns:minmax(0,1fr)}}

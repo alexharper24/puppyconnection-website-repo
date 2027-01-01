@@ -1351,3 +1351,30 @@ body.nav-open .chat-fab,body.nav-open .chat-panel{display:none}
 .brc-text{display:flex;flex-direction:column;gap:.35rem;min-width:0;overflow-wrap:break-word}
 @media(max-width:1080px){#breederStrip{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){#breederStrip{grid-template-columns:1fr;gap:.9rem}.card.brc{grid-template-columns:84px minmax(0,1fr)}.brc-pic{width:84px}}
+
+/* State pages: the drive table beside the words (Alex, 2027-01-01) */
+.drive-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(1.75rem,4vw,3.5rem);align-items:start}
+.drive{width:100%;border-collapse:collapse;background:#fff;font-size:1rem}
+.drive caption{text-align:left;font-weight:600;padding:0 0 .7rem}
+.drive th,.drive td{text-align:left;padding:.75rem 1rem;border-top:1px solid rgba(0,0,0,.12)}
+.drive thead th{font-size:.88rem;border-top:0}
+@media(max-width:940px){.drive-split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.drive{font-size:.92rem}.drive th,.drive td{padding:.65rem .6rem}}
+.st-lead{max-width:70ch;margin:.85rem 0 1.1rem}
+.chips{list-style:none;display:flex;flex-wrap:wrap;gap:.55rem;margin:0 0 1.9rem;padding:0}
+.chips a{display:block;padding:.5rem .8rem;background:#fff;border:1px solid var(--line-strong);border-radius:4px;color:#6a5b34;font-weight:600;font-size:.98rem;line-height:1.35;text-decoration:none}
+.chips:has(+ .chips-also){margin-bottom:.9rem}
+.chips-also{max-width:none;margin:0 0 1.9rem}
+.chips a:hover{border-color:var(--bronze);text-decoration:underline}
+.st-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem}
+.st-pair > :only-child{grid-column:1/-1}
+.st-stack{display:grid;gap:1.4rem;align-content:stretch}
+.st-box{background:#fff;border:1px solid var(--line-strong);border-radius:4px;padding:clamp(1.2rem,2vw,1.7rem)}
+#about-these-puppies .st-box{background:var(--paper-warm)}
+.st-box h3{font-size:1.3rem;margin:0 0 .6rem}
+.st-box p{margin:0 0 .8rem}
+.st-box p:last-child{margin-bottom:0}
+.drive-split{align-items:stretch;gap:1.4rem}
+.st-note{margin-top:1.4rem;padding:1rem 0 0;border-top:1px solid var(--line-strong)}
+.st-note p{max-width:none;margin:0}
+@media(max-width:940px){.st-pair{grid-template-columns:minmax(0,1fr)}}

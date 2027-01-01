@@ -2100,6 +2100,8 @@ ${others.length ? `<section class="band">
     return `${linked.length ? `<ul class="chips">${linked.map((x) => `<li><a href="${pageFor.breed(x.slug)}">${esc(alsoCalled(x))}</a></li>`).join('')}</ul>` : ''}${plain.length ? `<p class="chips-also">${linked.length ? 'Also listed: ' : ''}${andList(plain.map((x) => esc(alsoCalled(x))))}.</p>` : ''}`;
   };
   const box = (h, inner) => `<div class="st-box"><h3>${h}</h3>${inner}</div>`;
+  // Furry Freight is the delivery company the transportation page shares, so each state page names it too (Alex, 2027-01-01).
+  const deliveryBox = (S, h) => box(h, `<p>Furry Freight is a pet transportation company in Pierceton, Indiana, that we are happy to share with families. They deliver puppies throughout the United States, ${esc(S)} included, and you book and pay them directly.</p><p><a href="https://www.furryfreightdelivery.com/schedule-a-delivery" target="_blank" rel="noopener"><b>Get a quote from Furry Freight</b></a> or read about <a href="transportation.html">bringing your puppy home</a>. You can also ask the breeder whether they deliver or meet families part of the way.</p>`);
   const indianaOpen = D.puppies.filter((p) => !p.placed && stateOf(p.br) === 'Indiana');
   const breedsOf = (list) => [...new Map(list.map((p) => [p.b.slug, p.b])).values()].sort((a, c) => a.name.localeCompare(c.name));
   // The states whose page is made of puppies a drive away, because nobody there has one listed now.
@@ -2121,7 +2123,7 @@ ${others.length ? `<section class="band">
     <div class="drive-split">
       <div class="st-box">${driveTable(S)}</div>
       <div class="st-stack">
-        ${box('If the drive is too long', `<p>Ask the breeder how they can help. Some deliver or meet families part of the way, and pet transport companies and flight nannies serve ${esc(S)} too. You settle the plan and the cost with the breeder.</p>`)}
+        ${deliveryBox(S, 'Have your puppy delivered')}
         ${box(DRIVES[S].lawTitle, DRIVES[S].law)}
       </div>
     </div>
@@ -2155,11 +2157,12 @@ ${others.length ? `<section class="band">
     const aboutCards = `<section class="band" id="about-these-puppies">
   <div class="wrap">
     <h2>Breeds and buying tips</h2>
-    ${breedsHere.length ? `<p class="st-lead">Breeds listed in ${esc(S)} right now</p>\n    ${breedChips(breedsHere)}` : ''}
+    ${breedsHere.length ? `<p class="st-lead">Breeds listed in ${esc(S)} right now${buildNow < TESTS_READ && breedsHere.every((x) => NO_NEW_LINK.has(x.slug)) ? ':' : ''}</p>\n    ${breedChips(breedsHere)}` : ''}
     <div class="st-pair">
       ${stateFacts(shown) ? box('Deposits and health', stateFacts(shown)) : ''}
       ${box('Before you choose', `<p>Read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>, and ask the breeder about the parents, their health testing and what the puppy goes home with.</p><p>See the <a href="${pageFor.stateBreeders(S)}">dog breeders in ${esc(S)}</a> who list here, or <a href="puppies.html">every puppy on Puppy Connection</a>.</p>`)}
     </div>
+    ${DRIVES[S] && indianaOpen.length ? '' : `<div class="st-wide">${deliveryBox(S, 'Have your puppy delivered')}</div>`}
   </div>
 </section>`;
     const pupBody = `<main id="statePuppies">\n<span id="content" tabindex="-1"></span>
@@ -2284,7 +2287,7 @@ ${S === 'Indiana' && buildNow < TESTS_READ ? aboutAsBefore : aboutCards}${driveS
     <div>
     <h1>Puppies for sale near ${esc(S)}</h1>
     <div class="prose" style="margin-top:1rem">
-      <p>These puppies are with small family breeders in ${andList(from.map((x) => `<a href="${pageFor.statePuppies(x)}">${esc(x)}</a>`))}, and they can go home to ${esc(S)}. You can drive over to meet the puppy, or ask the breeder about delivery.</p>
+      <p>These puppies are with small family breeders in ${andList(from.map((x) => `<a href="${pageFor.statePuppies(x)}">${esc(x)}</a>`))}, and they can go home to ${esc(S)}. You can drive over to meet the puppy or have it delivered.</p>
       <p><a href="#within-a-drive">Drive times and delivery</a></p>
     </div>
     ${statePick('puppies', S)}

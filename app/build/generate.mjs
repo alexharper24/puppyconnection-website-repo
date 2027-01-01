@@ -2079,12 +2079,12 @@ ${others.length ? `<section class="band">
   // sits among most of the Indiana breeders. The license rules were read the same day at codes.ohio.gov (955.02, 955.05)
   // and legislature.mi.gov (MCL 287.266).
   const DRIVES = {
-    Ohio: { near: 'Toledo', rows: [['Lima', 126, '2 hr 30 min'], ['Toledo', 139, '2 hr 30 min'], ['Dayton', 185, '3 hr 30 min'], ['Columbus', 220, '4 hr 15 min'], ['Cleveland', 241, '4 hr 15 min'], ['Cincinnati', 223, '4 hr 30 min']],
+    Ohio: { lawTitle: 'Your Ohio dog license', near: 'Toledo', rows: [['Lima', 126, '2 hr 30 min'], ['Toledo', 139, '2 hr 30 min'], ['Dayton', 185, '3 hr 30 min'], ['Columbus', 220, '4 hr 15 min'], ['Cleveland', 241, '4 hr 15 min'], ['Cincinnati', 223, '4 hr 30 min']],
       law: '<p>Ohio families register a dog with the auditor in the county where they live. A puppy from another state needs to be registered right away, and the county adds a penalty after 30 days. The rule is in <a href="https://codes.ohio.gov/ohio-revised-code/section-955.05" target="_blank" rel="noopener">Ohio Revised Code section 955.05</a>.</p>' },
-    Michigan: { near: 'Kalamazoo', rows: [['Kalamazoo', 58, '1 hr 15 min'], ['Grand Rapids', 103, '2 hr'], ['Lansing', 133, '2 hr 30 min'], ['Detroit', 182, '3 hr 30 min']],
+    Michigan: { lawTitle: 'Your Michigan dog license', near: 'Kalamazoo', rows: [['Kalamazoo', 58, '1 hr 15 min'], ['Grand Rapids', 103, '2 hr'], ['Lansing', 133, '2 hr 30 min'], ['Detroit', 182, '3 hr 30 min']],
       law: '<p>Michigan dogs need a license from 4 months old. You apply to the treasurer for your county, township or city with a current rabies certificate. The rule is in <a href="https://www.legislature.mi.gov/Laws/MCL?objectName=mcl-287-266" target="_blank" rel="noopener">Michigan\'s Dog Law</a>.</p>' },
-    Illinois: { near: 'Chicago', rows: [['Chicago', 120, '2 hr 15 min'], ['Joliet', 127, '2 hr 30 min'], ['Rockford', 208, '4 hr'], ['Champaign', 218, '4 hr']],
-      law: '<p>Most of Indiana is on Eastern Time, an hour ahead of Illinois, so allow for that when you agree a time to visit.</p>' },
+    Illinois: { lawTitle: 'The time difference', near: 'Chicago', rows: [['Chicago', 120, '2 hr 15 min'], ['Joliet', 127, '2 hr 30 min'], ['Rockford', 208, '4 hr'], ['Champaign', 218, '4 hr']],
+      law: '<p>Most of Indiana is on Eastern Time, an hour ahead of Illinois, so allow for that when you set a time to visit.</p>' },
   };
   // Breed pages in the February to April 2027 search tests get no new links until the tests are read on April 1, so
   // these sections name those breeds without a link (Alex's tests, approved 2026-12-31).
@@ -2092,7 +2092,14 @@ ${others.length ? `<section class="band">
   const TESTS_READ = Date.parse('2027-04-02');
   // Families search for the Yorkie by its short name far more than by its full one (keyword pull 2027-01-01).
   const alsoCalled = (x) => (x.slug === 'yorkshire-terrier' ? 'Yorkshire Terrier (Yorkie)' : x.name);
-  const nameList = (bs) => andList(bs.map((x) => (buildNow < TESTS_READ && NO_NEW_LINK.has(x.slug) ? esc(alsoCalled(x)) : `<a href="${pageFor.breed(x.slug)}">${esc(alsoCalled(x))}</a>`)));
+  // The same names as small square links, easier to scan than a sentence of twenty breeds (Alex, 2027-01-01).
+  // A breed that takes no new link yet is named in a line below them.
+  const breedChips = (bs) => {
+    const plain = bs.filter((x) => buildNow < TESTS_READ && NO_NEW_LINK.has(x.slug));
+    const linked = bs.filter((x) => !plain.includes(x));
+    return `${linked.length ? `<ul class="chips">${linked.map((x) => `<li><a href="${pageFor.breed(x.slug)}">${esc(alsoCalled(x))}</a></li>`).join('')}</ul>` : ''}${plain.length ? `<p class="chips-also">${linked.length ? 'Also listed: ' : ''}${andList(plain.map((x) => esc(alsoCalled(x))))}.</p>` : ''}`;
+  };
+  const box = (h, inner) => `<div class="st-box"><h3>${h}</h3>${inner}</div>`;
   const indianaOpen = D.puppies.filter((p) => !p.placed && stateOf(p.br) === 'Indiana');
   const breedsOf = (list) => [...new Map(list.map((p) => [p.b.slug, p.b])).values()].sort((a, c) => a.name.localeCompare(c.name));
   // The states whose page is made of puppies a drive away, because nobody there has one listed now.
@@ -2107,17 +2114,18 @@ ${others.length ? `<section class="band">
     const more = breedsOf(indianaOpen).filter((x) => !here.has(x.slug));
     return `
 <section class="band band-warm" id="within-a-drive">
-  <div class="wrap drive-split">
-    <div>
-      <h2>${own.length ? `More puppies within a drive of ${esc(S)}` : `Getting your puppy home to ${esc(S)}`}</h2>
-      <div class="prose" style="margin-top:1rem">
-        ${own.length ? `<p>Many of our breeders are in northern Indiana, so a family near ${DRIVES[S].near} can often visit in a day.${more.length ? ` Breeders there also have ${nameList(more)}.` : ''} See the <a href="${pageFor.statePuppies('Indiana')}">puppies for sale in Indiana</a>.</p>` : `<p>Many of our breeders are in northern Indiana, so a family near ${DRIVES[S].near} can often visit and drive home the same day.</p>`}
-        <p>If the drive is too long, ask the breeder how they can help. Some deliver or meet families part of the way, and pet transport companies and flight nannies serve ${esc(S)} too. You agree the plan and the cost with the breeder.</p>
-        ${notListed}
-        ${DRIVES[S].law}
+  <div class="wrap">
+    <h2>${own.length ? `More puppies within a drive of ${esc(S)}` : `Getting your puppy home to ${esc(S)}`}</h2>
+    <p class="st-lead">Many of our breeders are in northern Indiana, so a family near ${DRIVES[S].near} can often visit ${own.length ? 'in a day' : 'and drive home the same day'}.${own.length ? ` See the <a href="${pageFor.statePuppies('Indiana')}">puppies for sale in Indiana</a>${more.length ? ', where breeders also have these breeds' : ''}.` : ''}</p>
+    ${own.length && more.length ? breedChips(more) : ''}
+    <div class="drive-split">
+      <div class="st-box">${driveTable(S)}</div>
+      <div class="st-stack">
+        ${box('If the drive is too long', `<p>Ask the breeder how they can help. Some deliver or meet families part of the way, and pet transport companies and flight nannies serve ${esc(S)} too. You settle the plan and the cost with the breeder.</p>`)}
+        ${box(DRIVES[S].lawTitle, DRIVES[S].law)}
       </div>
     </div>
-    ${driveTable(S)}
+    ${notListed ? `<div class="st-note">${notListed}</div>` : ''}
   </div>
 </section>`;
   };
@@ -2132,6 +2140,28 @@ ${others.length ? `<section class="band">
     const price = priceSpan(shown);
     // The opening is one paragraph, then the puppies, then the rest, so a phone reaches the puppies on its first
     // screen (Alex, 2026-12-28).
+    // Indiana keeps its earlier layout until its search tests are read on April 1, 2027.
+    const aboutAsBefore = `<section class="band" id="about-these-puppies">
+  <div class="wrap">
+    <h2>Breeds and buying tips</h2>
+    <div class="prose no-cap" style="margin-top:1rem">
+      ${breedsHere.length ? `<p>Breeds listed in ${esc(S)} right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}${S === 'Indiana' && indianaBreedLinks() ? `\n      <p>${indianaBreedLinks()}</p>` : ''}
+      ${stateFacts(shown)}
+      <p>Before you choose, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>, and ask the breeder about the parents, their health testing and what the puppy goes home with.</p>
+      <p>See the <a href="${pageFor.stateBreeders(S)}">dog breeders in ${esc(S)}</a> who list here, or <a href="puppies.html">every puppy on Puppy Connection</a>.${S === 'Indiana' ? ` Coming from the Fort Wayne area? See the <a href="${pageFor.nearFortWayne}">puppies near Fort Wayne</a>.` : ''}</p>
+    </div>
+  </div>
+</section>`;
+    const aboutCards = `<section class="band" id="about-these-puppies">
+  <div class="wrap">
+    <h2>Breeds and buying tips</h2>
+    ${breedsHere.length ? `<p class="st-lead">Breeds listed in ${esc(S)} right now</p>\n    ${breedChips(breedsHere)}` : ''}
+    <div class="st-pair">
+      ${stateFacts(shown) ? box('Deposits and health', stateFacts(shown)) : ''}
+      ${box('Before you choose', `<p>Read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>, and ask the breeder about the parents, their health testing and what the puppy goes home with.</p><p>See the <a href="${pageFor.stateBreeders(S)}">dog breeders in ${esc(S)}</a> who list here, or <a href="puppies.html">every puppy on Puppy Connection</a>.</p>`)}
+    </div>
+  </div>
+</section>`;
     const pupBody = `<main id="statePuppies">\n<span id="content" tabindex="-1"></span>
 <section class="band" style="padding-bottom:1.4rem">
   <div class="wrap ${stateTop(S)}">
@@ -2152,17 +2182,7 @@ ${others.length ? `<section class="band">
     ${fairGrid(shown, `No puppies are listed in ${esc(S)} at the moment.`)}
   </div>
 </section>
-<section class="band" id="about-these-puppies">
-  <div class="wrap">
-    <h2>Breeds and buying tips</h2>
-    <div class="prose no-cap" style="margin-top:1rem">
-      ${breedsHere.length ? `<p>Breeds listed in ${esc(S)} right now: ${linkList(breedsHere.map((x) => [pageFor.breed(x.slug), x.name]))}.</p>` : ''}${S === 'Indiana' && indianaBreedLinks() ? `\n      <p>${indianaBreedLinks()}</p>` : ''}
-      ${stateFacts(shown)}
-      <p>Before you choose, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>, and ask the breeder about the parents, their health testing and what the puppy goes home with.</p>
-      <p>See the <a href="${pageFor.stateBreeders(S)}">dog breeders in ${esc(S)}</a> who list here, or <a href="puppies.html">every puppy on Puppy Connection</a>.${S === 'Indiana' ? ` Coming from the Fort Wayne area? See the <a href="${pageFor.nearFortWayne}">puppies near Fort Wayne</a>.` : ''}</p>
-    </div>
-  </div>
-</section>${driveSection(S, open)}
+${S === 'Indiana' && buildNow < TESTS_READ ? aboutAsBefore : aboutCards}${driveSection(S, open)}
 </main>`;
     if (open.length || !acrossTheLine.has(S)) write(pageFor.statePuppies(S), {
       noindex: !pups.length,
@@ -2281,10 +2301,11 @@ ${others.length ? `<section class="band">
 <section class="band" id="about-these-puppies">
   <div class="wrap">
     <h2>Breeds and prices</h2>
-    <div class="prose no-cap" style="margin-top:1rem">
-      <p>Breeds a drive from ${esc(S)} right now: ${nameList(breedsOf(nearby))}.${wholePrices(nearby) ? ` Prices run from${wholePrices(nearby).replace(', priced', '')}.` : ''}</p>
-      ${stateFacts(nearby)}
-      <p>Before you choose, read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>. Each puppy is raised and sold by the breeder named on its page, and you connect with that breeder or their designated representative.</p>
+    <p class="st-lead">Breeds a drive from ${esc(S)} right now.${wholePrices(nearby) ? ` Prices run from${wholePrices(nearby).replace(', priced', '')}.` : ''}</p>
+    ${breedChips(breedsOf(nearby))}
+    <div class="st-pair">
+      ${stateFacts(nearby) ? box('Deposits and health', stateFacts(nearby)) : ''}
+      ${box('Before you choose', '<p>Read our <a href="tips-on-buying-a-puppy.html">tips on buying a puppy</a>. Each puppy is raised and sold by the breeder named on its page, and you connect with that breeder or their designated representative.</p>')}
     </div>
   </div>
 </section>

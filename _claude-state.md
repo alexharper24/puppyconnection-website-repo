@@ -2,7 +2,7 @@
 name: puppyconnection-website-repo
 description: Project state for Puppy Connection, read first every session
 kind: other                 # listing directory, not a breeder. See pc-strategy-row
-updated: 2026-12-29
+updated: 2027-01-01
 gate: G5                    # live since 2026-11-01 and in Grow (moved from G1 on 2026-12-18 by the search review). Earlier-gate items still open below stay open until each is verified
 review_url: "https://alexharper24.github.io/puppyconnection-website-repo/"
 live_url: "https://www.puppy-connection.com/"
@@ -114,6 +114,7 @@ open:
   - {id: pc-guide-phone-button-read, gate: G5, blocked_on: claude, item: "Phone button under the opening answer on single-breed guides, live 2026-12-30 (Alex: go ahead now, not February 16). Read the first 60 phone visits from search landing on /guide- pages. 17 or more reaching a puppy, puppy list, breed or breeder page is a go, against 15 of 85 before. 16 or fewer, or 60 not reached by 2027-06-30, stops work on guides. Entry in the experiment log in hs-seo-data"}
   - {id: pc-publish-test-stale, gate: G5, blocked_on: claude, item: "Two checks in app/dev/publish-test.mjs fail on main. The public field list in part 4 lacks the puppy's socialization field, and the seed data builds a Fort Wayne page linking dog-breeders-in-indiana.html, which that data does not build. The live site has neither fault"}
 closed:
+  - {id: pc-state-pages-2027, closed: 2027-01-01, evidence: "Alex approved publishing on 2027-01-01. New Ohio page, and the Michigan and Illinois pages updated. Site repository commit a4ae05e. The Indiana page keeps its layout until its tests are read April 1. PR 395, merge 1e93118f, checked live the same day, and indexing of the new pages requested in Search Console. Notes in hs-seo-data/puppy-market/2027-01-01-state-pages/_batch.md"}
   - {id: audit-1231-headings, closed: 2026-12-31, item: "Site audit 2026-12-31 fix", evidence: "Parent names are h2 at the same size"}
   - {id: audit-1231-pending, closed: 2026-12-31, item: "Site audit 2026-12-31 fix", evidence: "The five pending puppies send Reserved, and Alex approved it now on 2026-12-31"}
   - {id: pc-reports-redesign, closed: 2026-12-29, evidence: "Alex chose the list under a short chart, with one filter row, source checkboxes, and Show all or Hide all. PR 382 merged (ac3898e) and the admin deployed from main as 66473734. Three tabs replace eight, old report links open the tab they moved to, and the overview has a What is moving card. The live 30-day totals match the database. Clicks on the chart's buttons then changed to count at once, since quick clicks in a row could be lost. admin-features 173 passed, traffic 36 passed"}
